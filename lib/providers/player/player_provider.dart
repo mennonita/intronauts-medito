@@ -75,8 +75,8 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
 
   /// Publica el `runId` de un temporizador que no pudo iniciar (R56, R68):
   /// `play` lanzó un error, Android reportó un error de ese mismo `runId`
-  /// antes de confirmar, o no llegó un estado «sonando» en 10 s. PlayerView
-  /// (W2-RUNNING) muestra `timerStartError` solo para su propio `runId`.
+  /// antes de confirmar o venció el plazo de inicio. PlayerView (W2-RUNNING)
+  /// muestra `timerStartError` solo para su propio `runId`.
   final timerStartFailed = ValueNotifier<String?>(null);
 
   Object get playbackIdentity => (_start, _start?.cancelled);
@@ -838,6 +838,13 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
         if (!started) {
           start.requested = false;
           throw StateError('El reproductor no pudo iniciar el audio');
+        }
+
+        // Android aceptó la carga. Dale su propio plazo al primer avance del
+        // reloj, salvo que ya se haya confirmado o esté esperando foco.
+        final watch = _startWatch;
+        if (watch != null && identical(watch.start, start) && !watch.held) {
+          watch.arm(_startConfirmTimeout, () => unawaited(_failStart(watch)));
         }
 
         AppLogger.d('PLAYER', 'playAudio call succeeded');

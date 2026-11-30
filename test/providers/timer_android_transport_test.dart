@@ -451,21 +451,53 @@ void main() {
     },
   );
 
-  test('sin estado «sonando» en el plazo el inicio falla', () async {
-    container = await open(
-      startConfirmTimeout: const Duration(milliseconds: 20),
-    );
-    player = container.read(playerProvider.notifier);
-    expect(player.reserveStart(request.timerRunId), isTrue);
+  testWidgets('aceptar el audio sin avance también vence', (tester) async {
     audioHost(
       'stopTimerPlayback',
       (_) => TimerStopReport(positionMs: 0, stopped: true, endCueRang: false),
     );
-    await player.play(request);
-    await Future<void>.delayed(const Duration(milliseconds: 60));
+    final starting = player.play(request);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    await starting;
+    expect(playCalls, 1);
+    await tester.pump(const Duration(seconds: 10));
     expect(player.timerStartFailed.value, request.timerRunId);
     expect(player.hasActiveSession, isFalse);
   });
+
+  testWidgets(
+    'Android acepta el inicio cerca del límite y la posición llega después',
+    (tester) async {
+      final nativeCall = Completer<void>();
+      final nativeReply = Completer<bool>();
+      audioHost('playAudio', (_) {
+        nativeCall.complete();
+        return nativeReply.future;
+      });
+      audioHost(
+        'stopTimerPlayback',
+        (_) => TimerStopReport(positionMs: 0, stopped: true, endCueRang: false),
+      );
+
+      final starting = player.play(request);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(nativeCall.isCompleted, isTrue);
+      await tester.pump(const Duration(seconds: 9));
+      nativeReply.complete(true);
+      await tester.pump();
+      await starting;
+
+      await tester.pump(const Duration(seconds: 1));
+      expect(player.timerStartFailed.value, isNull);
+      expect(player.hasActiveSession, isTrue);
+      playing(request, position: 500);
+      await tester.pump(const Duration(seconds: 10));
+      expect(player.timerStartFailed.value, isNull);
+      expect(player.hasActiveSession, isTrue);
+    },
+  );
 
   test('«Repetir» se guarda solo cuando la sesión de verdad suena', () async {
     container = await open(
@@ -538,24 +570,33 @@ void main() {
     verifyNever(() => preview.play(any(), assetKey: any(named: 'assetKey')));
   });
 
-  test('el plazo de inicio corre aunque la carga no termine', () async {
-    container = await open(
-      startConfirmTimeout: const Duration(milliseconds: 20),
-    );
-    player = container.read(playerProvider.notifier);
-    expect(player.reserveStart(request.timerRunId), isTrue);
-    final never = Completer<Object?>();
-    audioHost('playAudio', (_) => never.future);
-    audioHost(
-      'stopTimerPlayback',
-      (_) => TimerStopReport(positionMs: 0, stopped: true, endCueRang: false),
-    );
-    unawaited(player.play(request));
-    await Future<void>.delayed(const Duration(milliseconds: 80));
-    expect(player.timerStartFailed.value, request.timerRunId);
-    expect(player.hasActiveSession, isFalse);
-    expect(player.reserveStart('siguiente'), isTrue);
-  });
+  testWidgets(
+    'el plazo inicial vence mientras Android no responde a playAudio',
+    (tester) async {
+      final nativeReply = Completer<bool>();
+      audioHost('playAudio', (_) {
+        playCalls++;
+        return nativeReply.future;
+      });
+      audioHost(
+        'stopTimerPlayback',
+        (_) => TimerStopReport(positionMs: 0, stopped: true, endCueRang: false),
+      );
+      final starting = player.play(request);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(playCalls, 1);
+      await tester.pump(const Duration(milliseconds: 9500));
+      expect(player.timerStartFailed.value, request.timerRunId);
+      expect(player.hasActiveSession, isFalse);
+      expect(player.reserveStart('siguiente'), isTrue);
+
+      nativeReply.complete(true);
+      await tester.pump();
+      await starting;
+      expect(player.isReserved('siguiente'), isTrue);
+    },
+  );
 
   test('cambiar de cuenta suelta la reserva y la sesión', () async {
     audioHost(

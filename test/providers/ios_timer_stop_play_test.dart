@@ -41,8 +41,9 @@ class _Handler extends IosAudioHandler {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  setUpAll(() => registerFallbackValue(_Source()));
+
   test('Play queda bloqueado hasta instalar otra fuente', () async {
-    registerFallbackValue(_Source());
     final player = _AudioPlayer();
     final bells = _Bells();
     when(player.pause).thenAnswer((_) async {});
@@ -94,7 +95,6 @@ void main() {
   test(
     'cambiar de cuenta para el fondo de inmediato; el cierre propio no (R38)',
     () async {
-      registerFallbackValue(_Source());
       final player = _AudioPlayer();
       final bells = _Bells();
       when(player.pause).thenAnswer((_) async {});
@@ -234,7 +234,6 @@ void main() {
 
   test('el final natural publica la campana final con su runId antes de '
       'soltar las campanas (SIT-01)', () async {
-    registerFallbackValue(_Source());
     final player = _AudioPlayer();
     final bells = _Bells();
     final runs = _RunStore();
