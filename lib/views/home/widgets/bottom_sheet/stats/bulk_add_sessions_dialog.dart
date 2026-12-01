@@ -45,7 +45,7 @@ class _BulkAddSessionsDialogState extends State<BulkAddSessionsDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final dateFmt = DateFormat('MMM d, y');
+    final dateFmt = DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag());
     final alreadyFilled = widget.dayCount - widget.newSessionsCount;
     final returnsChanged = widget.projectedReturns != widget.currentReturns;
 

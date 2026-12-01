@@ -385,6 +385,7 @@ class _MeditationCalendarWidgetState
           return isSameDay(_selectedDay, day);
         },
         calendarFormat: CalendarFormat.month,
+        locale: Localizations.localeOf(context).toLanguageTag(),
         startingDayOfWeek: StartingDayOfWeek.monday,
         headerStyle: _calendarHeaderStyle(context),
         calendarStyle: _calendarStyle(context),
@@ -649,7 +650,7 @@ class _MeditationCalendarWidgetState
     return Text(
       _hasCompleteRange
           ? AppLocalizations.of(context)!.daysSelected(rangeDays.length)
-          : DateFormat('EEEE, MMMM d, y').format(_selectedDayForSessions),
+          : DateFormat.yMMMMEEEEd(Localizations.localeOf(context).toLanguageTag()).format(_selectedDayForSessions),
       style: Theme.of(context).textTheme.titleLarge?.copyWith(
         fontFamily: googleSans,
         fontWeight: FontWeight.w600,
@@ -666,7 +667,7 @@ class _MeditationCalendarWidgetState
 
     if (_hasCompleteRange) {
       return Text(
-        '${DateFormat('MMM d').format(_rangeStart!)} – ${DateFormat('MMM d, y').format(_rangeEnd!)}',
+        '${DateFormat.MMMd(Localizations.localeOf(context).toLanguageTag()).format(_rangeStart!)} – ${DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag()).format(_rangeEnd!)}',
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
           fontFamily: googleSans,
           color: Theme.of(context).colorScheme.onSurface,
@@ -860,7 +861,7 @@ class _SessionItemWidget extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final date = DateTime.fromMillisecondsSinceEpoch(session.timestamp);
-    final timeFormat = DateFormat('h:mm a');
+    final timeFormat = DateFormat.jm(Localizations.localeOf(context).toLanguageTag());
     final isManual = isManualSession(session);
     final timerLength = timerSessionDuration(session.id);
     final isTimer = timerLength != null;

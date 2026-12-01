@@ -471,7 +471,7 @@ class _ManualSessionDialogState extends State<ManualSessionDialog>
     required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
-    final fmt = DateFormat('MMM d, y');
+    final fmt = DateFormat.yMMMd(Localizations.localeOf(context).toLanguageTag());
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(12),
