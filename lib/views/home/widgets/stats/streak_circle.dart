@@ -95,7 +95,7 @@ class StreakCircleState extends ConsumerState<StreakCircle>
                         ),
                       ),
                       Text(
-                        l10n.returnsHomeCaption,
+                        l10n.returnsHomeCaption(returns),
                         style: theme.textTheme.labelSmall,
                       ),
                     ],

@@ -2049,9 +2049,14 @@
   "@returnsHomeLabel": {
     "description": "Etiqueta del contador de regresos en Inicio."
   },
-  "returnsHomeCaption": "times to your practice",
+  "returnsHomeCaption": "{count, plural, =1{time to your practice} other{times to your practice}}",
   "@returnsHomeCaption": {
-    "description": "Texto debajo del contador de regresos en Inicio."
+    "description": "Texto debajo del contador de regresos en Inicio.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "returnsLabel": "Returns",
   "@returnsLabel": {

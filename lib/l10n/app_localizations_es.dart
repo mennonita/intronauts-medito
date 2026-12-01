@@ -369,13 +369,13 @@ class AppLocalizationsEs extends AppLocalizations {
   String get statsErrorRetry => 'Reintentar';
 
   @override
-  String get consistencyScore => 'Puntuación de Consistencia';
+  String get consistencyScore => 'Constancia';
 
   @override
-  String get totalTracksCompleted => 'Total de Pistas Completadas';
+  String get totalTracksCompleted => 'Prácticas completas';
 
   @override
-  String get totalTimeListened => 'Tiempo Total Escuchado';
+  String get totalTimeListened => 'Tiempo de práctica';
 
   @override
   String get days => 'días';
@@ -396,7 +396,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get minute => 'minuto';
 
   @override
-  String get showConsistencyScore => 'Mostrar Puntuación de Consistencia';
+  String get showConsistencyScore => 'Mostrar constancia';
 
   @override
   String get gotIt => 'Entendido';
@@ -1630,7 +1630,7 @@ class AppLocalizationsEs extends AppLocalizations {
   String get noResultsFound => 'No se encontraron resultados para tu búsqueda';
 
   @override
-  String get consistencyScoreInfoTitle => 'Puntuación de Consistencia';
+  String get consistencyScoreInfoTitle => 'Constancia';
 
   @override
   String get consistencyScoreInfoMessage =>
@@ -2812,7 +2812,15 @@ class AppLocalizationsEs extends AppLocalizations {
   String get returnsHomeLabel => 'Has vuelto';
 
   @override
-  String get returnsHomeCaption => 'veces a tu práctica';
+  String returnsHomeCaption(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'veces a tu práctica',
+      one: 'vez a tu práctica',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get returnsLabel => 'Regresos';

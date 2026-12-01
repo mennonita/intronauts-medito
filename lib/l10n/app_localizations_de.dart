@@ -2833,7 +2833,15 @@ class AppLocalizationsDe extends AppLocalizations {
   String get returnsHomeLabel => 'You\'ve returned';
 
   @override
-  String get returnsHomeCaption => 'times to your practice';
+  String returnsHomeCaption(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'times to your practice',
+      one: 'time to your practice',
+    );
+    return '$_temp0';
+  }
 
   @override
   String get returnsLabel => 'Returns';

@@ -300,7 +300,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Has vuelto'), findsOneWidget);
     expect(find.text('1'), findsOneWidget);
-    expect(find.text('veces a tu práctica'), findsOneWidget);
+    expect(find.text('vez a tu práctica'), findsOneWidget);
 
     await tester.tap(find.text('Has vuelto'));
     await tester.pumpAndSettle();

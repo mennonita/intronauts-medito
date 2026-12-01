@@ -115,9 +115,9 @@
   "statsLoading": "Cargando estadísticas...",
   "loading": "Cargando...",
   "statsErrorRetry": "Reintentar",
-  "consistencyScore": "Puntuación de Consistencia",
-  "totalTracksCompleted": "Total de Pistas Completadas",
-  "totalTimeListened": "Tiempo Total Escuchado",
+  "consistencyScore": "Constancia",
+  "totalTracksCompleted": "Prácticas completas",
+  "totalTimeListened": "Tiempo de práctica",
   "days": "días",
   "day": "día",
   "hours": "h",
@@ -125,7 +125,7 @@
   "hourFull": "hora",
   "minutes": "Minutos",
   "minute": "minuto",
-  "showConsistencyScore": "Mostrar Puntuación de Consistencia",
+  "showConsistencyScore": "Mostrar constancia",
   "gotIt": "Entendido",
   "signUpLogInTitle": "Iniciar sesión en Intronauts",
   "createAccountTitle": "Crear cuenta",
@@ -547,7 +547,7 @@
   "packsSectionHeader": "Paquetes",
   "tracksSectionHeader": "Pistas",
   "noResultsFound": "No se encontraron resultados para tu búsqueda",
-  "consistencyScoreInfoTitle": "Puntuación de Consistencia",
+  "consistencyScoreInfoTitle": "Constancia",
   "consistencyScoreInfoMessage": "Tu puntuación de consistencia refleja qué tan seguido has meditado desde que empezaste. Los días recientes pesan más.",
   "accountDeletionInitiated": "Proceso de eliminación de cuenta iniciado. Por favor completa los pasos en tu navegador.",
   "reportError": "Reportar Error",
@@ -1326,9 +1326,14 @@
   "@returnsHomeLabel": {
     "description": "Etiqueta del contador de regresos en Inicio."
   },
-  "returnsHomeCaption": "veces a tu práctica",
+  "returnsHomeCaption": "{count, plural, =1{vez a tu práctica} other{veces a tu práctica}}",
   "@returnsHomeCaption": {
-    "description": "Texto debajo del contador de regresos en Inicio."
+    "description": "Texto debajo del contador de regresos en Inicio.",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
   },
   "returnsLabel": "Regresos",
   "@returnsLabel": {

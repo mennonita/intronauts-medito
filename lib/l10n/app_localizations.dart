@@ -5125,8 +5125,8 @@ abstract class AppLocalizations {
   /// Texto debajo del contador de regresos en Inicio.
   ///
   /// In en, this message translates to:
-  /// **'times to your practice'**
-  String get returnsHomeCaption;
+  /// **'{count, plural, =1{time to your practice} other{times to your practice}}'**
+  String returnsHomeCaption(int count);
 
   /// Nombre del total de días de práctica.
   ///
