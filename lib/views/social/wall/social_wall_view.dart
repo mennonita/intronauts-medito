@@ -6,6 +6,7 @@ import 'package:medito/models/social/social_models.dart';
 import 'package:medito/models/social/social_pending_item.dart';
 import 'package:medito/providers/social/social_actions.dart';
 import 'package:medito/providers/social/social_lists_provider.dart';
+import 'package:medito/views/social/social_gate.dart';
 import 'package:medito/views/social/wall/social_post_detail_view.dart';
 import 'package:medito/views/social/widgets/social_compose.dart';
 import 'package:medito/views/social/widgets/social_feed_view.dart';
@@ -70,7 +71,12 @@ class SocialWallView extends ConsumerWidget {
             post: post,
             onOpen: () => Navigator.of(context).push(
               MaterialPageRoute(
-                builder: (_) => SocialPostDetailView(postId: post.id),
+                // También pasa por la puerta: si llega una expulsión, el
+                // detalle y su redacción desaparecen (CM-78).
+                builder: (_) => SocialGate(
+                  title: l10n.socialWallTitle,
+                  builder: (_) => SocialPostDetailView(postId: post.id),
+                ),
               ),
             ),
           ),

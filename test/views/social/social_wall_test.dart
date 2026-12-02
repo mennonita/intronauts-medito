@@ -2,9 +2,11 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/social/social_models.dart';
+import 'package:medito/providers/social/social_profile_provider.dart';
 import 'package:medito/views/social/wall/social_wall_view.dart';
 
 import 'fake_social_repository.dart';
@@ -364,5 +366,59 @@ void main() {
 
     expect(find.byKey(const ValueKey('social_muted_banner')), findsNothing);
     expect(repository.count('fetchMe'), 2);
+  });
+
+  testWidgets('CM-78: una expulsión cierra el detalle abierto', (tester) async {
+    repository.posts = [post('p1')];
+    await pump(tester);
+    await tester.tap(find.text('Texto de prueba'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('social_comment_field')), findsOneWidget);
+
+    repository.profile = const SocialProfile(
+      registered: true,
+      name: 'Persona de Prueba',
+      sanction: SocialSanction(kind: SocialSanctionKind.banned),
+    );
+    final container = ProviderScope.containerOf(
+      tester.element(find.byKey(const ValueKey('social_comment_field'))),
+    );
+    container.invalidate(socialProfileProvider);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('social_comment_field')), findsNothing);
+    expect(find.byKey(const ValueKey('social_banned')), findsWidgets);
+  });
+
+  testWidgets('CM-81: tras un rechazo, el envío corregido lleva otra llave', (
+    tester,
+  ) async {
+    await pump(tester);
+    repository.errors['createPost'] = const ApiRejectedError(
+      statusCode: 422,
+      code: 'blocked_word',
+    );
+    await tester.tap(find.byKey(const ValueKey('social_wall_compose')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('social_compose_text')),
+      'texto con palabra bloqueada',
+    );
+    await submitCompose(tester);
+    expect(find.text('texto con palabra bloqueada'), findsOneWidget);
+
+    repository.errors.remove('createPost');
+    await tester.enterText(
+      find.byKey(const ValueKey('social_compose_text')),
+      'texto corregido',
+    );
+    await submitCompose(tester);
+
+    final keys = repository.sent
+        .where((s) => s.method == 'createPost')
+        .map((s) => s.args['clientKey'])
+        .toSet();
+    expect(keys, hasLength(2));
+    expect(find.byKey(const ValueKey('social_compose_text')), findsNothing);
   });
 }

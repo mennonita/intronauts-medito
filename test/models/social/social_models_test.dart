@@ -211,6 +211,11 @@ void main() {
       );
     });
 
+    test('CM-84: el apóstrofo tipográfico se cambia por el recto', () {
+      expect(checkSocialName('Seán O\u2019Brien'), isNull);
+      expect(normalizeSocialName(' Seán  O\u2019Brien '), "Seán O'Brien");
+    });
+
     test('rechaza lo que no es un nombre', () {
       expect(checkSocialName('A'), SocialNameProblem.length);
       expect(checkSocialName('x' * 61), SocialNameProblem.length);
@@ -234,6 +239,14 @@ void main() {
     test('se puede reintentar hasta antes de 24 horas', () {
       expect(item.canRetryAt(first.add(const Duration(hours: 23))), isTrue);
       expect(item.canRetryAt(first.add(const Duration(hours: 24))), isFalse);
+    });
+
+    test('CM-80: con el reloj antes del primer intento ya venció', () {
+      expect(
+        item.canRetryAt(first.subtract(const Duration(minutes: 1))),
+        isFalse,
+      );
+      expect(item.canRetryAt(first), isTrue);
     });
 
     test('se guarda y se lee igual', () {

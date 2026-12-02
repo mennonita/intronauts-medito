@@ -183,12 +183,21 @@ void main() {
       expect(find.textContaining('Nadie sabrá'), findsNothing);
       expect(
         find.text(
-          'La comunidad verá tu pregunta y la respuesta, sin tu nombre. El '
-          'equipo que responde y el equipo de moderación sí pueden ver quién '
-          'la escribió.',
+          'El equipo puede decidir publicar tu pregunta y su respuesta, sin '
+          'tu nombre. Solo el equipo que responde puede ver quién la '
+          'escribió.',
         ),
         findsOneWidget,
       );
+      // CM-82: publicar es decisión del equipo, no una promesa.
+      expect(
+        find.text(
+          'El equipo puede decidir publicar tu pregunta y su respuesta, con '
+          'tu nombre.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('moderación'), findsNothing);
       expect(
         find.text(
           'Solo tú y el equipo que responde la verán. Nunca se publica.',
@@ -316,6 +325,45 @@ void main() {
       );
       expect(find.byKey(const ValueKey('social_pending_retry')), findsNothing);
       expect(find.byKey(const ValueKey('social_post_error')), findsOneWidget);
+    });
+
+    testWidgets('CM-81: tras un rechazo el texto queda y va con otra llave', (
+      tester,
+    ) async {
+      repository.posts = [post('p1')];
+      await pump(tester, const SocialPostDetailView(postId: 'p1'));
+      repository.errors['createComment'] = const ApiRejectedError(
+        statusCode: 422,
+        code: 'blocked_word',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('social_comment_field')),
+        'Texto con palabra bloqueada',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('social_comment_send')));
+      await tester.pumpAndSettle();
+      expect(find.text('Texto con palabra bloqueada'), findsOneWidget);
+      // Que el aviso de abajo se vaya y no tape el botón de enviar.
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+
+      repository.errors.remove('createComment');
+      await tester.enterText(
+        find.byKey(const ValueKey('social_comment_field')),
+        'Texto corregido',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('social_comment_send')));
+      await tester.pumpAndSettle();
+
+      final keys = repository.sent
+          .where((s) => s.method == 'createComment')
+          .map((s) => s.args['clientKey'])
+          .toList();
+      expect(keys, hasLength(2));
+      expect(keys.toSet(), hasLength(2));
+      expect(find.text('Texto corregido'), findsOneWidget);
     });
 
     testWidgets('una publicación bloqueada u oculta dice que no está', (

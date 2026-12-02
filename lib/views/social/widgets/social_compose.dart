@@ -110,7 +110,7 @@ class SocialComposeSheet extends ConsumerStatefulWidget {
 }
 
 class _SocialComposeSheetState extends ConsumerState<SocialComposeSheet> {
-  final _clientKey = const Uuid().v4();
+  var _clientKey = const Uuid().v4();
   final _text = TextEditingController();
   DateTime? _firstAttemptAt;
   bool _sending = false;
@@ -146,10 +146,19 @@ class _SocialComposeSheetState extends ConsumerState<SocialComposeSheet> {
     });
     final result = await ref.read(socialActionsProvider).send(item);
     if (!mounted) return;
-    if (result.status == SocialSendStatus.rejected) {
+    // Un rechazo es definitivo: el texto se queda para corregirlo y el
+    // siguiente intento es un envío nuevo, con otra llave. Si el plazo de la
+    // llave venció, el texto tampoco se pierde (CM-81).
+    if (result.status == SocialSendStatus.rejected ||
+        result.status == SocialSendStatus.expired) {
+      final l10n = AppLocalizations.of(context)!;
       setState(() {
         _sending = false;
-        _error = socialSendErrorMessage(context, item.kind, result.error!);
+        _clientKey = const Uuid().v4();
+        _firstAttemptAt = null;
+        _error = result.status == SocialSendStatus.expired
+            ? l10n.socialPendingExpired
+            : socialSendErrorMessage(context, item.kind, result.error!);
       });
       return;
     }
@@ -158,7 +167,6 @@ class _SocialComposeSheetState extends ConsumerState<SocialComposeSheet> {
     final message = switch (result.status) {
       SocialSendStatus.pending => l10n.socialSentPending,
       SocialSendStatus.replayDeleted => l10n.socialReplayDeleted,
-      SocialSendStatus.expired => l10n.socialPendingExpired,
       _ => null,
     };
     final messenger = ScaffoldMessenger.maybeOf(context);

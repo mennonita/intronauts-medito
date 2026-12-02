@@ -72,9 +72,14 @@ class SocialPendingItem {
     owner: account,
   );
 
-  /// Si todavía se puede reintentar con la misma llave.
-  bool canRetryAt(DateTime now) =>
-      now.difference(firstAttemptAt) < kSocialRetryWindow;
+  /// Si todavía se puede reintentar con la misma llave. Si el reloj quedó
+  /// antes del primer intento (se atrasó), no hay forma de saber cuánto
+  /// pasó: se trata como vencido y solo se ofrece copiar o descartar
+  /// (CM-80).
+  bool canRetryAt(DateTime now) {
+    if (now.isBefore(firstAttemptAt)) return false;
+    return now.difference(firstAttemptAt) < kSocialRetryWindow;
+  }
 
   Map<String, dynamic> toJson() => {
     'clientKey': clientKey,

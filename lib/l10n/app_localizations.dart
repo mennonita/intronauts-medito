@@ -7633,7 +7633,7 @@ abstract class AppLocalizations {
   /// Comunidad social
   ///
   /// In en, this message translates to:
-  /// **'The community will see your question and the answer, without your name. The answering team and the moderation team can see who wrote it.'**
+  /// **'The team may choose to publish your question and its answer, without your name. Only the answering team can see who wrote it.'**
   String get socialSharePublicAnonymousHelp;
 
   /// Comunidad social
@@ -7645,7 +7645,7 @@ abstract class AppLocalizations {
   /// Comunidad social
   ///
   /// In en, this message translates to:
-  /// **'The community will see your question with your name and the answer.'**
+  /// **'The team may choose to publish your question and its answer, with your name.'**
   String get socialSharePublicNamedHelp;
 
   /// Comunidad social

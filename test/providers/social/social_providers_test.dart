@@ -14,6 +14,7 @@ import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/social/social_lists_provider.dart';
 import 'package:medito/providers/social/social_pending_provider.dart';
 import 'package:medito/providers/social/social_profile_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../views/social/fake_social_repository.dart';
 
@@ -596,4 +597,174 @@ void main() {
       expect(repository.count('fetchMe'), 1);
     });
   });
+
+  group('revisión 2 (CM-77 a CM-83)', () {
+    test('CM-77: si el disco no confirma el borrado, clearAll avisa', () async {
+      final c = ProviderContainer(
+        overrides: await socialOverrides(
+          repository: repository,
+          clock: clock,
+          sharedPreferences: _UnconfirmedRemovePrefs(),
+        ),
+        retry: (_, _) => null,
+      );
+      addTearDown(c.dispose);
+      await expectLater(
+        c.read(socialGenerationProvider.notifier).clearAll(),
+        throwsStateError,
+      );
+      // La generación ya subió: nada en camino vuelve a guardar.
+      expect(c.read(socialGenerationProvider), 1);
+    });
+
+    test('CM-77: el borrado espera a la escritura que ya iba', () async {
+      final storage = container.read(socialPendingStorageProvider);
+      final order = <String>[];
+      final write = Completer<void>();
+      final saving = storage.run(() async {
+        await write.future;
+        order.add('guardar');
+      });
+      final clearing = container
+          .read(socialGenerationProvider.notifier)
+          .clearAll()
+          .then((_) => order.add('borrar'));
+      await pumpEventQueue();
+      expect(order, isEmpty);
+      write.complete();
+      await saving;
+      await clearing;
+      expect(order, ['guardar', 'borrar']);
+    });
+
+    test(
+      'CM-79: un comentario nuevo no queda antes de los que faltan',
+      () async {
+        SocialComment comment(String id) => SocialComment(
+          id: id,
+          author: member('u-$id', 'Juan Pérez'),
+          body: 'Comentario $id',
+          createdAt: kSocialNow,
+        );
+        final provider = postCommentsProvider('p1');
+        repository.comments['p1'] = [comment('c1'), comment('c2')];
+        repository.commentsNextCursor['p1'] = 'c2';
+        final sub = container.listen(provider, (_, _) {});
+        addTearDown(sub.close);
+        await container.read(provider.future);
+
+        await container
+            .read(socialActionsProvider)
+            .send(
+              pending('k1', kind: SocialPendingKind.comment, parentId: 'p1'),
+            );
+        expect(container.read(provider).value!.items.map((c) => c.id), [
+          'c1',
+          'c2',
+          'c-k1',
+        ]);
+
+        // La página siguiente trae comentarios anteriores y la copia del nuevo.
+        repository.comments['p1'] = [comment('c3'), comment('c-k1')];
+        repository.commentsNextCursor['p1'] = 'c-k1';
+        await container.read(provider.notifier).loadMore();
+        expect(container.read(provider).value!.items.map((c) => c.id), [
+          'c1',
+          'c2',
+          'c3',
+          'c-k1',
+        ]);
+
+        repository.comments['p1'] = [comment('c4')];
+        repository.commentsNextCursor['p1'] = null;
+        await container.read(provider.notifier).loadMore();
+        expect(container.read(provider).value!.items.map((c) => c.id), [
+          'c1',
+          'c2',
+          'c3',
+          'c-k1',
+          'c4',
+        ]);
+      },
+    );
+
+    test('CM-79: si el servidor aún no lo entrega, sigue al final', () async {
+      SocialComment comment(String id) => SocialComment(
+        id: id,
+        author: member('u-$id', 'Juan Pérez'),
+        body: 'Comentario $id',
+        createdAt: kSocialNow,
+      );
+      final provider = postCommentsProvider('p1');
+      repository.comments['p1'] = [comment('c1')];
+      repository.commentsNextCursor['p1'] = 'c1';
+      final sub = container.listen(provider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(provider.future);
+      await container
+          .read(socialActionsProvider)
+          .send(pending('k1', kind: SocialPendingKind.comment, parentId: 'p1'));
+
+      repository.comments['p1'] = [comment('c2')];
+      await container.read(provider.notifier).loadMore();
+      expect(container.read(provider).value!.items.map((c) => c.id), [
+        'c1',
+        'c2',
+        'c-k1',
+      ]);
+    });
+
+    test('CM-80: con el reloj atrasado ya no se reintenta', () async {
+      final item = pending(
+        'k1',
+        at: clock.now.add(const Duration(hours: 1)),
+        owner: 'account-1',
+      );
+      final result = await container.read(socialActionsProvider).send(item);
+      expect(result.status, SocialSendStatus.expired);
+      expect(repository.count('createPost'), 0);
+    });
+
+    test('CM-83: un GET /me viejo no vuelve a encender el punto', () async {
+      repository.profile = const SocialProfile(
+        registered: true,
+        name: 'Ana López',
+        answeredUnseen: 2,
+      );
+      final profile = container.listen(socialProfileProvider, (_, _) {});
+      addTearDown(profile.close);
+      await container.read(socialProfileProvider.future);
+
+      // Sale una lectura que todavía dice «2 sin ver»...
+      repository.gates['fetchMe'] = Completer<void>();
+      clock.now = clock.now.add(const Duration(minutes: 2));
+      container.read(socialProfileProvider.notifier).refreshIfStale();
+      await pumpEventQueue();
+      // ...y mientras tanto se abre «Mis preguntas».
+      final mine = container.listen(
+        questionsFeedProvider(QuestionScope.mine),
+        (_, _) {},
+      );
+      addTearDown(mine.close);
+      await container.read(questionsFeedProvider(QuestionScope.mine).future);
+      repository.gates.remove('fetchMe')!.complete();
+
+      final now = await container.read(socialProfileProvider.future);
+      expect(now.answeredUnseen, 0);
+      expect(now.hasNews, isFalse);
+    });
+  });
+}
+
+/// Teléfono que no confirma el borrado en disco, aunque ya no tenga la clave
+/// en memoria (así se porta SharedPreferences 2.5.5).
+class _UnconfirmedRemovePrefs extends Fake implements SharedPreferences {
+  @override
+  String? getString(String key) => null;
+
+  @override
+  bool containsKey(String key) => false;
+
+  @override
+  Future<bool> remove(String key) async => false;
 }

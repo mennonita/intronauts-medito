@@ -4473,14 +4473,14 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get socialSharePublicAnonymousHelp =>
-      'La comunidad verá tu pregunta y la respuesta, sin tu nombre. El equipo que responde y el equipo de moderación sí pueden ver quién la escribió.';
+      'El equipo puede decidir publicar tu pregunta y su respuesta, sin tu nombre. Solo el equipo que responde puede ver quién la escribió.';
 
   @override
   String get socialSharePublicNamed => 'Publicarla con mi nombre';
 
   @override
   String get socialSharePublicNamedHelp =>
-      'La comunidad verá tu pregunta con tu nombre y la respuesta.';
+      'El equipo puede decidir publicar tu pregunta y su respuesta, con tu nombre.';
 
   @override
   String get socialSharePrivate => 'Solo para mí';

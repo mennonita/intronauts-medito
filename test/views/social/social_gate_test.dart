@@ -101,6 +101,16 @@ void main() {
     expect(args['entryCode'], isNull);
   });
 
+  testWidgets('CM-84: acepta «Seán O’Brien» y lo manda con apóstrofo recto', (
+    tester,
+  ) async {
+    await pump(tester);
+    await fillAndSubmit(tester, name: 'Seán O\u2019Brien');
+    expect(find.text('CONTENIDO DEL MURO'), findsOneWidget);
+    final args = repository.sent.firstWhere((s) => s.method == 'register').args;
+    expect(args['name'], "Seán O'Brien");
+  });
+
   testWidgets('cada código de rechazo tiene su mensaje', (tester) async {
     await pump(tester);
     const cases = {

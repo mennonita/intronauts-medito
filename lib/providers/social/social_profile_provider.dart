@@ -25,6 +25,10 @@ class SocialProfileNotifier extends AsyncNotifier<SocialProfile> {
   int _saves = 0;
   SocialProfile? _saved;
 
+  /// Sube cada vez que «Mis preguntas» marca las respuestas como vistas. Una
+  /// lectura que salió antes no vuelve a encender el punto (CM-83).
+  int _answersSeen = 0;
+
   Timer? _muteEnds;
 
   @override
@@ -42,10 +46,12 @@ class SocialProfileNotifier extends AsyncNotifier<SocialProfile> {
     _muteEnds?.cancel();
     _saved = null;
     final saves = _saves;
+    final answersSeen = _answersSeen;
     _fetchedAt = ref.read(socialClockProvider)();
     final fetched = await ref.read(socialRepositoryProvider).fetchMe();
     final saved = _saved;
-    final profile = saves != _saves && saved != null ? saved : fetched;
+    var profile = saves != _saves && saved != null ? saved : fetched;
+    if (answersSeen != _answersSeen) profile = profile.withAnswersSeen();
     _scheduleMuteEnd(profile);
     return profile;
   }
@@ -66,6 +72,7 @@ class SocialProfileNotifier extends AsyncNotifier<SocialProfile> {
 
   /// `GET /questions?scope=mine` ya marcó las respuestas como vistas.
   void markAnswersSeen() {
+    _answersSeen++;
     final current = state.value;
     if (current == null || current.answeredUnseen == 0) return;
     state = AsyncData(current.withAnswersSeen());

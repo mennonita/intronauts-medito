@@ -45,9 +45,15 @@ abstract class SocialFeedNotifier<T> extends AsyncNotifier<SocialFeed<T>> {
   /// aunque Riverpod siga mostrando la lista anterior mientras carga (CM-66).
   int _version = 0;
 
+  /// Agregados aquí al final (comentarios nuevos) mientras faltan páginas
+  /// por cargar. Se quedan al final hasta que el servidor los entrega en su
+  /// lugar; entonces se usa esa copia (CM-79).
+  final _localTail = <String>{};
+
   @override
   Future<SocialFeed<T>> build() async {
     _version++;
+    _localTail.clear();
     ref.watch(socialGenerationProvider);
     ref.watch(socialBlockEpochProvider);
     final page = await fetchPage(null);
@@ -74,13 +80,24 @@ abstract class SocialFeedNotifier<T> extends AsyncNotifier<SocialFeed<T>> {
       if (stale()) return;
       final latest = state.value;
       if (latest == null || !latest.isLoadingMore) return;
-      final seen = latest.items.map(idOf).toSet();
+      final base = [
+        for (final item in latest.items)
+          if (!_localTail.contains(idOf(item))) item,
+      ];
+      final seen = base.map(idOf).toSet();
+      final merged = [...base];
+      for (final item in page.results) {
+        if (seen.add(idOf(item))) merged.add(item);
+      }
+      _localTail.removeWhere(seen.contains);
+      final tail = [
+        for (final item in latest.items)
+          if (_localTail.contains(idOf(item))) item,
+      ];
+      if (page.nextCursor == null) _localTail.clear();
       state = AsyncData(
         latest.copyWith(
-          items: [
-            ...latest.items,
-            ...page.results.where((item) => !seen.contains(idOf(item))),
-          ],
+          items: [...merged, ...tail],
           nextCursor: () => page.nextCursor,
           isLoadingMore: false,
         ),
@@ -100,8 +117,12 @@ abstract class SocialFeedNotifier<T> extends AsyncNotifier<SocialFeed<T>> {
   /// estaba, p. ej. por un reintento con la misma llave).
   void prepend(T item) => _put(item, atEnd: false);
 
-  /// Agrega un elemento recién creado al final (comentarios).
-  void append(T item) => _put(item, atEnd: true);
+  /// Agrega un elemento recién creado al final (comentarios). Si faltan
+  /// páginas, queda marcado para no quedar antes de las que siguen.
+  void append(T item) {
+    if (state.value?.hasMore ?? false) _localTail.add(idOf(item));
+    _put(item, atEnd: true);
+  }
 
   void _put(T item, {required bool atEnd}) {
     final current = state.value;

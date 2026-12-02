@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -73,13 +74,22 @@ class SocialPendingNotifier extends Notifier<List<SocialPendingItem>> {
     state = items;
     final prefs = _prefs;
     if (prefs == null || !persist) return;
-    if (items.isEmpty) {
-      prefs.remove(SharedPreferenceConstants.socialPendingItems);
-    } else {
-      prefs.setString(
-        SharedPreferenceConstants.socialPendingItems,
-        jsonEncode(items.map((item) => item.toJson()).toList()),
-      );
-    }
+    const key = SharedPreferenceConstants.socialPendingItems;
+    final encoded = items.isEmpty
+        ? null
+        : jsonEncode(items.map((item) => item.toJson()).toList());
+    // En fila con el borrado de `clearAll` (CM-77); se revisa la respuesta.
+    unawaited(
+      ref.read(socialPendingStorageProvider).run(() async {
+        try {
+          final ok = encoded == null
+              ? await prefs.remove(key)
+              : await prefs.setString(key, encoded);
+          if (!ok) AppLogger.w('SOCIAL', 'Pending items were not saved');
+        } catch (e) {
+          AppLogger.w('SOCIAL', 'Could not save pending items: $e');
+        }
+      }),
+    );
   }
 }

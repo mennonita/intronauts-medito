@@ -45,12 +45,41 @@ class SocialGenerationNotifier extends Notifier<int> {
       return;
     }
     const key = SharedPreferenceConstants.socialPendingItems;
-    if (!await prefs.remove(key) && prefs.containsKey(key)) {
-      // Un segundo intento antes de avisar que no se pudo.
-      if (!await prefs.remove(key) && prefs.containsKey(key)) {
-        throw StateError('Could not clear social pending items');
+    // Va en la fila de escrituras de los pendientes: lo que ya se estaba
+    // guardando termina antes, y lo que cuenta es la respuesta del disco.
+    // `containsKey` no sirve: la copia en memoria se borra aunque el disco
+    // falle (CM-77).
+    await ref.read(socialPendingStorageProvider).run(() async {
+      for (var attempt = 0; attempt < 2; attempt++) {
+        if (await prefs.remove(key)) return;
       }
-    }
+      throw StateError('Could not clear social pending items');
+    });
+  }
+}
+
+/// Fila de escrituras de los envíos pendientes en el teléfono: una detrás de
+/// otra, para que el borrado de [SocialGenerationNotifier.clearAll] no se
+/// cruce con un guardado (CM-77). No observa la generación.
+final socialPendingStorageProvider = Provider<SocialPendingStorage>(
+  (ref) => SocialPendingStorage(),
+);
+
+class SocialPendingStorage {
+  Future<void> _tail = Future<void>.value();
+  int _inFlight = 0;
+
+  /// Corre [write] cuando terminan las escrituras anteriores. Si no hay
+  /// ninguna, empieza en el acto: la copia en memoria de SharedPreferences
+  /// queda al día antes de regresar.
+  Future<T> run<T>(Future<T> Function() write) {
+    final result = _inFlight == 0 ? write() : _tail.then((_) => write());
+    _inFlight++;
+    _tail = result.then<void>(
+      (_) => _inFlight--,
+      onError: (Object _) => _inFlight--,
+    );
+    return result;
   }
 }
 

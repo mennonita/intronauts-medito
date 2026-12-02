@@ -214,10 +214,17 @@ class _CommentComposerState extends ConsumerState<_CommentComposer> {
     if (!mounted) return;
     setState(() {
       _sending = false;
-      // Si se rechazó con motivo, el texto se queda para corregirlo. El campo
-      // no se puede editar durante el envío, así que limpiar no borra nada
-      // escrito después (CM-69).
-      if (result.status != SocialSendStatus.rejected) _reset();
+      // Si se rechazó con motivo o venció el plazo, el texto se queda para
+      // corregirlo o copiarlo, y el siguiente intento lleva otra llave
+      // (CM-81). El campo no se puede editar durante el envío, así que
+      // limpiar no borra nada escrito después (CM-69).
+      if (result.status == SocialSendStatus.rejected ||
+          result.status == SocialSendStatus.expired) {
+        _clientKey = const Uuid().v4();
+        _firstAttemptAt = null;
+      } else {
+        _reset();
+      }
     });
     reportSocialSend(context, result, SocialPendingKind.comment);
   }

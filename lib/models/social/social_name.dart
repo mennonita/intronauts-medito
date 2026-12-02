@@ -18,9 +18,10 @@ final _mark = RegExp(r'\p{M}', unicode: true);
 /// teléfono no tiene un normalizador NFC: si hay duda, decide el servidor.
 int socialNameLength(String name) => name.replaceAll(_mark, '').runes.length;
 
-/// Quita espacios de los extremos y junta los repetidos.
+/// Quita espacios de los extremos, junta los repetidos y cambia el apóstrofo
+/// tipográfico (’) por el recto, igual que `community_clean_name` (CM-84).
 String normalizeSocialName(String raw) =>
-    raw.trim().replaceAll(_whitespace, ' ');
+    raw.trim().replaceAll(_whitespace, ' ').replaceAll('\u2019', "'");
 
 /// `null` si el nombre se puede mandar: 2 a 60 caracteres, solo letras,
 /// espacios, `.`, `'` y `-`, y al menos dos palabras de dos letras o más.

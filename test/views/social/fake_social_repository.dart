@@ -52,6 +52,7 @@ class FakeSocialRepository implements SocialRepository {
   List<SocialPost> posts = [];
   String? postsNextCursor;
   Map<String, List<SocialComment>> comments = {};
+  Map<String, String?> commentsNextCursor = {};
   List<SocialIntention> intentions = [];
   List<SocialQuestion> publishedQuestions = [];
   List<SocialQuestion> myQuestions = [];
@@ -192,8 +193,11 @@ class FakeSocialRepository implements SocialRepository {
     String? cursor,
     int limit = kSocialPageSize,
   }) async {
-    await _enter('fetchComments', {'postId': postId});
-    return SocialPage(results: comments[postId] ?? const []);
+    await _enter('fetchComments', {'postId': postId, 'cursor': cursor});
+    return SocialPage(
+      results: comments[postId] ?? const [],
+      nextCursor: commentsNextCursor[postId],
+    );
   }
 
   @override
@@ -338,9 +342,11 @@ Future<List<Override>> socialOverrides({
   FakeCommunityRepository? community,
   TestClock? clock,
   Map<String, Object> prefs = const {},
+  SharedPreferences? sharedPreferences,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
-  final sharedPrefs = await SharedPreferences.getInstance();
+  final sharedPrefs =
+      sharedPreferences ?? await SharedPreferences.getInstance();
   final fixed = clock ?? TestClock();
   return [
     socialRepositoryProvider.overrideWithValue(repository),
