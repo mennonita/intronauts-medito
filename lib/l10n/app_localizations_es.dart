@@ -4569,4 +4569,212 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get socialChatsVisibleNotice =>
       'El equipo de moderación puede leer los chats de grupo.';
+
+  @override
+  String get socialLiveSessionsEmpty => 'No hay sesiones programadas.';
+
+  @override
+  String get socialLiveSessionsIntro =>
+      'Medita a la misma hora que la comunidad. Al empezar la sesión, tu temporizador se abre solo.';
+
+  @override
+  String socialLiveSessionWaiting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count personas esperando',
+      one: '1 persona esperando',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialLiveSessionSitting(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count personas meditando',
+      one: '1 persona meditando',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialLiveSessionMeditated(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: 'Meditaron juntas $count personas',
+      one: 'Meditó 1 persona',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialLiveSessionStartsIn(String time) {
+    return 'Empieza en $time';
+  }
+
+  @override
+  String socialLiveSessionStartedAgo(int minutes) {
+    return 'La sesión empezó hace $minutes min';
+  }
+
+  @override
+  String get socialLiveSessionJustStarted => 'La sesión acaba de empezar';
+
+  @override
+  String get socialLiveSessionJoinNow => 'Unirme ahora';
+
+  @override
+  String get socialLiveSessionCancelled => 'La sesión se canceló';
+
+  @override
+  String get socialLiveSessionEnded => 'La sesión ya terminó.';
+
+  @override
+  String get socialLiveSessionEnding => 'La sesión está por terminar.';
+
+  @override
+  String get socialLiveSessionNotOpen =>
+      'La sala abre 15 minutos antes de empezar.';
+
+  @override
+  String socialLiveSessionMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get socialLiveSessionPhaseLive => 'En curso';
+
+  @override
+  String get socialLiveSessionPhaseLobby => 'Sala abierta';
+
+  @override
+  String get socialLiveSessionPreparing => 'Preparando la sesión…';
+
+  @override
+  String get socialLiveSessionLobbyHint =>
+      'Quédate en esta pantalla. Tu temporizador se abre solo y todas las personas empiezan al mismo tiempo.';
+
+  @override
+  String get socialLiveSessionStartFailed =>
+      'No se pudo empezar la sesión. Intenta de nuevo.';
+
+  @override
+  String get socialLiveSessionConnectionLost => 'Sin conexión. Reintentando…';
+
+  @override
+  String get socialLiveSessionBack => 'Volver';
+
+  @override
+  String get socialLiveGroupsEmpty => 'Todavía no hay grupos.';
+
+  @override
+  String get socialLiveGroupMine => 'Mis grupos';
+
+  @override
+  String get socialLiveGroupOthers => 'Otros grupos';
+
+  @override
+  String get socialLiveGroupJoin => 'Unirme';
+
+  @override
+  String get socialLiveGroupJoined => 'Te uniste al grupo.';
+
+  @override
+  String get socialLiveGroupLeave => 'Salir del grupo';
+
+  @override
+  String get socialLiveGroupLeaveConfirmTitle => '¿Salir del grupo?';
+
+  @override
+  String get socialLiveGroupLeaveConfirmBody =>
+      'Ya no verás este chat. Los mensajes que escribiste se quedan en el grupo.';
+
+  @override
+  String get socialLiveGroupLeaveConfirm => 'Salir';
+
+  @override
+  String get socialLiveGroupLeft => 'Saliste del grupo.';
+
+  @override
+  String get socialLiveGroupCodeTitle => 'Código del grupo';
+
+  @override
+  String get socialLiveGroupCodeBody =>
+      'Este grupo pide un código. Escribe el que te dio el equipo.';
+
+  @override
+  String get socialLiveGroupCodeHint => 'Código';
+
+  @override
+  String get socialLiveGroupNeedsCode => 'Con código';
+
+  @override
+  String get socialLiveGroupKindCourse => 'Curso';
+
+  @override
+  String get socialLiveGroupKindSangha => 'Sangha';
+
+  @override
+  String socialLiveGroupMembers(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count personas',
+      one: '1 persona',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialLiveGroupUnread(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count mensajes sin leer',
+      one: '1 mensaje sin leer',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get socialLiveChatEmpty =>
+      'Todavía no hay mensajes. Escribe el primero.';
+
+  @override
+  String get socialLiveChatHint => 'Escribe un mensaje';
+
+  @override
+  String get socialLiveChatSend => 'Enviar';
+
+  @override
+  String get socialLiveChatSending => 'Enviando…';
+
+  @override
+  String get socialLiveChatRemoved => 'Mensaje retirado por moderación.';
+
+  @override
+  String get socialLiveChatDeleted => 'Mensaje eliminado.';
+
+  @override
+  String get socialLiveChatBlocked => 'Mensaje de una persona que bloqueaste.';
+
+  @override
+  String get socialLiveChatLoadOlder => 'Ver mensajes anteriores';
+
+  @override
+  String get socialLiveChatLoadOlderFailed =>
+      'No se pudieron cargar los mensajes anteriores. Toca para reintentar.';
+
+  @override
+  String get socialLiveChatReconnecting => 'Sin conexión. Reintentando…';
+
+  @override
+  String get socialLiveChatLoadFailed =>
+      'No se pudo cargar el chat. Reintentando…';
+
+  @override
+  String get socialLiveChatMessageActions => 'Opciones del mensaje';
 }

@@ -5,6 +5,7 @@ class TimerLaunch {
     this.presetName,
     this.last = false,
     int? minPrepSeconds,
+    this.sync,
   }) : minPrepSeconds = minPrepSeconds == null
            ? null
            : minPrepSeconds < 0
@@ -18,8 +19,16 @@ class TimerLaunch {
   final bool last;
   final int? minPrepSeconds;
 
+  /// «Meditar juntos»: inicio y fin de la sesión del grupo, en hora del
+  /// servidor (ms desde 1970). Solo la sala lo arma; nunca viaja en enlaces.
+  final ({int startMs, int endMs})? sync;
+
   bool get isEmpty =>
-      minutes == null && presetName == null && !last && minPrepSeconds == null;
+      minutes == null &&
+      presetName == null &&
+      !last &&
+      minPrepSeconds == null &&
+      sync == null;
 
   static TimerLaunch? fromUri(Uri uri) {
     final isTimerStart = switch ((uri.scheme, uri.host, uri.path)) {

@@ -504,4 +504,102 @@ void main() {
       },
     );
   }
+
+  group('sesión sincronizada («Meditar juntos»)', () {
+    const prep = Duration(seconds: 30);
+
+    Future<void> install() async {
+      // Como el reproductor real: después de `play()` la campana suena.
+      var bellPlaying = false;
+      when(() => bell.playing).thenAnswer((_) => bellPlaying);
+      when(() => bell.play()).thenAnswer((_) async => bellPlaying = true);
+      controller.timerSynced = true;
+      await controller.setBellCues(
+        cues: const [
+          TimerBellCue(30000, TimerBellKind.start, kSessionBellAsset),
+          TimerBellCue(630000, TimerBellKind.end, kSessionBellAsset),
+        ],
+        enabled: true,
+        volume: .5,
+      );
+      playing = true;
+    }
+
+    void jumpTo(Duration target) {
+      final before = PlaybackEvent(updatePosition: position);
+      position = target;
+      discontinuities.add(
+        PositionDiscontinuity(
+          PositionDiscontinuityReason.seek,
+          before,
+          PlaybackEvent(updatePosition: target),
+        ),
+      );
+    }
+
+    for (final late in [Duration.zero, const Duration(seconds: 3)]) {
+      test('el salto de inicio (+${late.inSeconds} s) toca el inicio una '
+          'sola vez', () async {
+        await install();
+        // Primero llega el aviso del salto y después la posición (just_audio
+        // la publica cada 200 ms: para entonces la campana ya rebobinó).
+        jumpTo(prep + late);
+        await flush();
+        positions.add(position);
+        await flush();
+        verify(bell.play).called(1);
+        position += const Duration(seconds: 1);
+        positions.add(position);
+        await flush();
+        verifyNever(bell.play);
+      });
+    }
+
+    test('si el aviso del salto llega después de sonar, no hay segunda '
+        'campana ni se corta la que suena', () async {
+      await install();
+      position = prep;
+      positions.add(position);
+      await flush();
+      verify(bell.play).called(1);
+      when(() => bell.playing).thenReturn(true);
+      clearInteractions(bell);
+
+      jumpTo(prep);
+      await flush();
+      position = prep + const Duration(milliseconds: 500);
+      positions.add(position);
+      await flush();
+      verifyNever(bell.play);
+      verifyNever(bell.pause);
+      verifyNever(bell.stop);
+    });
+
+    test('una corrección durante la preparación no toca nada', () async {
+      await install();
+      jumpTo(const Duration(seconds: 12));
+      positions.add(position);
+      await flush();
+      jumpTo(const Duration(milliseconds: 12400));
+      positions.add(position);
+      await flush();
+      verifyNever(bell.play);
+      position = prep;
+      positions.add(position);
+      await flush();
+      verify(bell.play).called(1);
+    });
+
+    test(
+      'sin sincronía, el mismo salto consume la campana de inicio',
+      () async {
+        await install();
+        controller.timerSynced = false;
+        jumpTo(prep + const Duration(seconds: 3));
+        positions.add(position);
+        await flush();
+        verifyNever(bell.play);
+      },
+    );
+  });
 }

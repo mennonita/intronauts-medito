@@ -8,6 +8,7 @@ import android.media.AudioAttributes
 import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
+import android.os.SystemClock
 import android.os.VibrationAttributes
 import android.os.VibrationEffect
 import android.os.Vibrator
@@ -57,6 +58,7 @@ internal object TimerDeviceChannel {
                             result.success(null)
                         }
                         "timeZoneId" -> result.success(TimeZone.getDefault().id)
+                        "elapsedRealtimeMs" -> result.success(SystemClock.elapsedRealtime())
                         else -> result.notImplemented()
                     }
                 } catch (error: Exception) {

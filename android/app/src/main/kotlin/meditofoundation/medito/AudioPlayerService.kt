@@ -88,6 +88,9 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
     private var timerHasExtraTime = false
     // Parámetros de la sesión de temporizador actual; null en sesiones guiadas.
     private var timerParams: TimerSessionParams? = null
+
+    // «Meditar juntos»: sincronización de la corrida en curso; null en una sesión normal.
+    private var timerSync: TimerSyncRun? = null
     private var focusPolicy: TimerFocusPolicy? = null
     // Pausa puesta por la política de foco (llamada, otra app): no suelta el foco.
     private var pausedByPolicy = false
@@ -1122,6 +1125,12 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
                 }
             }
             timerParams = if (timerSeed != null) TimerSessionParams.from(audioData) else null
+            timerSync = timerParams?.let { params ->
+                params.syncAnchorElapsedMs?.let { anchor ->
+                    TimerSyncRun(anchor, params.prepMs, params.plannedMs) { SystemClock.elapsedRealtime() }
+                }
+            }
+            sessionBells.timerSynced = timerSync != null
             focusPolicy = timerParams?.let { TimerFocusPolicy(it.mixWithOthers) }
             pausedByPolicy = false
             setDuck(1f)
@@ -1881,6 +1890,7 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         timerStopLabel = null
         timerHasExtraTime = false
         timerParams = null
+        timerSync = null
         focusPolicy = null
         pausedByPolicy = false
         setDuck(1f)
@@ -1919,11 +1929,56 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
                 }
             }
             pausedByPolicy = false
+            // «Meditar juntos»: en el punto real de inicio, y sólo la primera vez, el
+            // reloj salta a la posición que le toca según la hora del grupo.
+            when (val start = timerSync?.onPlay()) {
+                is TimerSyncRun.Start.Expired -> {
+                    expireSyncStart()
+                    return@play
+                }
+                is TimerSyncRun.Start.Seek -> primaryPlayer.seekTo(start.positionMs)
+                else -> Unit
+            }
             primaryPlayer.play()
             updateNotification()
             startPositionUpdates()
             scheduleTimerBackup()
         }
+    }
+
+    /**
+     * «Meditar juntos»: en el punto real de inicio quedaban menos de 60 s. La
+     * sesión nunca sonó: se descarta el registro, se detiene todo y Flutter recibe
+     * un solo aviso. No pasa por `stopTimerPlaybackInternal` (no hay nada que
+     * guardar ni reporte) ni por `abortTimerStart` (hay que restaurar «No molestar»).
+     */
+    private fun expireSyncStart() {
+        val seed = timerSeed ?: return
+        val runId = timerParams?.runId ?: return
+        val discarded = TimerSyncExpiry(runStore, object : TimerSyncExpiry.Native {
+            override fun cancelStart() {
+                playbackAttempt++
+                timerStart.cancel()
+                sessionBells.disable()
+            }
+
+            override fun stopPlayers() = this@AudioPlayerService.stopPlayers(clearTimerQueue = true)
+
+            override fun endRun(runId: String) = endTimerRun(runId)
+
+            override fun finishStop() = finishManualStop()
+
+            override fun notifyExpired(seed: Long, runId: String) {
+                val engine = FlutterEngineCache.getInstance().get(MainActivity.ENGINE_ID) ?: return
+                MeditoTimerStopCallbackApi(engine.dartExecutor.binaryMessenger)
+                    .timerSyncStartExpired(seed, runId) { result ->
+                        result.exceptionOrNull()?.let {
+                            Log.e(TAG, "No se pudo avisar que la sesión sincronizada venció", it)
+                        }
+                    }
+            }
+        }).expire(seed, runId, playbackGeneration)
+        if (!discarded) Log.e(TAG, "No se pudo confirmar el descarte de la sesión sincronizada")
     }
 
     /** Reanudar pedido por la persona (app, notificación, controles del sistema). */
@@ -1935,6 +1990,7 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
     /** Pausa pedida por la persona: cancela la reanudación automática y suelta el foco. */
     private fun userPauseTimer() {
         focusPolicy?.onUserPause()
+        timerSync?.onPause()
         timerStart.pause()
         if (pausedByPolicy) {
             pausedByPolicy = false
@@ -2195,6 +2251,10 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         }
         if (!timerEndPassed && position >= params.endMs) markTimerEndPassed()
 
+        // «Meditar juntos»: durante la preparación se corrige el desfase del arranque.
+        timerSync?.correction(primaryPlayer.currentPosition, primaryPlayer.isPlaying)
+            ?.let(primaryPlayer::seekTo)
+
         val phase = TimerNotificationClock.phase(position, params.prepMs, params.plannedMs)
         if (phase != lastClockPhase) {
             lastClockPhase = phase
@@ -2334,6 +2394,7 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         timerStopLabel = null
         timerHasExtraTime = false
         timerParams = null
+        timerSync = null
         focusPolicy = null
         pausedByPolicy = false
     }
@@ -2592,7 +2653,9 @@ internal data class TimerSessionParams(
     val backupTitle: String?,
     val backupBody: String?,
     val backupChannelName: String?,
-    val backupSilentChannelName: String?
+    val backupSilentChannelName: String?,
+    // «Meditar juntos»: instante de `elapsedRealtime()` de la campana de inicio.
+    val syncAnchorElapsedMs: Long? = null
 ) {
     val isPlainCountdown: Boolean get() = !isStopwatch && !extraTime
 
@@ -2629,7 +2692,10 @@ internal data class TimerSessionParams(
                 backupTitle = audioData.timerBackupTitle,
                 backupBody = audioData.timerBackupBody,
                 backupChannelName = audioData.timerBackupChannelName,
-                backupSilentChannelName = audioData.timerBackupSilentChannelName
+                backupSilentChannelName = audioData.timerBackupSilentChannelName,
+                // Sólo una cuenta regresiva simple puede ir sincronizada.
+                syncAnchorElapsedMs = audioData.timerSyncAnchorElapsedMs
+                    ?.takeIf { !isStopwatch && audioData.timerHasExtraTime != true }
             )
         }
     }

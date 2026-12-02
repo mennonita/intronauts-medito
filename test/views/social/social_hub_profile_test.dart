@@ -9,6 +9,7 @@ import 'package:medito/providers/home/app_visibility_provider.dart';
 import 'package:medito/views/community/community_explore_entries.dart';
 import 'package:medito/views/social/social_explore_tile.dart';
 import 'package:medito/views/social/social_gate.dart';
+import 'package:medito/views/social/live/social_sessions_view.dart';
 import 'package:medito/views/social/social_hub_view.dart';
 import 'package:medito/views/social/social_profile_view.dart';
 
@@ -196,10 +197,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('social_hub_sessions')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('social_name_setup')), findsNothing);
-      expect(
-        find.byKey(const ValueKey('social_live_coming_soon')),
-        findsOneWidget,
-      );
+      expect(find.byType(SocialSessionsView), findsOneWidget);
     });
 
     testWidgets('el muro pide nombre a quien no se ha registrado', (

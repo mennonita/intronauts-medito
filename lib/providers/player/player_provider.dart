@@ -13,6 +13,7 @@ import 'package:medito/models/timer/timer_session.dart';
 import 'package:medito/models/timer/timer_timeline.dart';
 import 'package:medito/providers/background_sounds/background_sounds_notifier.dart';
 import 'package:medito/providers/dnd_provider.dart';
+import 'package:medito/providers/social/live/server_clock_provider.dart';
 import 'package:medito/providers/timer/timer_preferences_provider.dart';
 import 'package:medito/services/account/playback_account.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
@@ -78,6 +79,13 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
   /// antes de confirmar o venció el plazo de inicio. PlayerView (W2-RUNNING)
   /// muestra `timerStartError` solo para su propio `runId`.
   final timerStartFailed = ValueNotifier<String?>(null);
+
+  /// Publica el `runId` de una sesión de «Meditar juntos» que ya no alcanzó a
+  /// empezar: en el punto real de inicio quedaban menos de 60 s. El audio no
+  /// sonó y no se guarda nada. PlayerView cierra sin pantalla final y la sala
+  /// suelta su lugar. Solo el reproductor lo decide, con su reloj que solo
+  /// avanza; Dart nunca cancela un inicio sincronizado por su cuenta (CM-61).
+  final timerSyncExpired = ValueNotifier<String?>(null);
 
   Object get playbackIdentity => (_start, _start?.cancelled);
   PlaybackRequest? get activeTimerRequest =>
@@ -162,6 +170,7 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
       unawaited(errors.cancel());
       unawaited(_timerCloses.close());
       timerStartFailed.dispose();
+      timerSyncExpired.dispose();
     });
     return null;
   }
@@ -710,6 +719,12 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
       // here propagates immediately. That's intentional: callers need to know.
       setRepeatMode(repeatMode);
       setSpeed(1.0);
+      iosAudioHandler.syncClock = ref.read(serverClockProvider);
+      iosAudioHandler.onSyncExpired = (runId) {
+        if (identical(_start, start) && request.timerRunId == runId) {
+          unawaited(_expireSyncStart(request, start));
+        }
+      };
       iosAudioHandler.onTimerStop = request.isTimer
           ? () async {
               if (identical(_start, start)) {
@@ -889,10 +904,14 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
     final l10n = currentLocalizations();
     final plannedMinutes =
         request.plannedDurationMs ~/ Duration.millisecondsPerMinute;
+    final syncAnchor = request.timerSyncAnchorServerMs;
     return pigeon.AudioData(
       url: url,
       track: trackData,
       timerSeed: request.timerSeed,
+      timerSyncAnchorElapsedMs: syncAnchor == null
+          ? null
+          : await _syncAnchorElapsedMs(syncAnchor),
       timerHasExtraTime: request.hasExtraTime,
       timerStopLabel: request.timerStopLabel,
       timerPrepMs: request.timerPrepMs,
@@ -916,6 +935,35 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
       timerBackupSilentChannelName: l10n.timerEndBackupSilentChannel,
       timerDndRuleName: l10n.timerDndRuleName,
     );
+  }
+
+  /// «Meditar juntos»: traduce el ancla (hora del servidor) a un instante de
+  /// `SystemClock.elapsedRealtime()`, el reloj que usa el reproductor nativo.
+  /// Toma tres lecturas del reloj nativo, cada una medida con el reloj que
+  /// solo avanza, y se queda con la de viaje más corto. Es un instante fijo:
+  /// lo que tarde `playAudio` en llegar no lo mueve, y la hora del teléfono
+  /// no participa.
+  Future<int> _syncAnchorElapsedMs(int anchorServerMs) async {
+    final clock = ref.read(serverClockProvider);
+    ({int roundTripMs, int offsetMs})? best;
+    for (var sample = 0; sample < 3; sample++) {
+      final sent = clock.monotonicMs();
+      final native = await TimerDeviceChannel.elapsedRealtimeMs();
+      final roundTrip = clock.monotonicMs() - sent;
+      if (native == null) continue;
+      if (best == null || roundTrip < best.roundTripMs) {
+        best = (
+          roundTripMs: roundTrip,
+          offsetMs: native - (sent + roundTrip ~/ 2),
+        );
+      }
+    }
+    final anchorMonotonic = clock.monotonicAt(anchorServerMs);
+    if (best == null || anchorMonotonic == null) {
+      // Sin sincronía no se empieza por separado: el inicio falla.
+      throw StateError('No se pudo sincronizar el inicio de la sesión');
+    }
+    return anchorMonotonic + best.offsetMs;
   }
 
   /// Datos de una meditación guiada. Si pide «No molestar» también viaja el
@@ -956,6 +1004,61 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
     final reported = report.runId;
     if (reported != null && reported != active.timerRunId) return;
     await _closeTimer(report: report, expectedRunId: active.timerRunId);
+  }
+
+  /// Android avisa que la sesión sincronizada ya no alcanzó a empezar. El
+  /// servicio ya detuvo todo y descartó la corrida.
+  @override
+  void timerSyncStartExpired(int sessionSeed, String runId) {
+    final active = _activeTimer;
+    final start = _start;
+    if (active == null ||
+        start == null ||
+        active.timerSeed != sessionSeed ||
+        active.timerRunId != runId) {
+      return;
+    }
+    unawaited(_expireSyncStart(active, start));
+  }
+
+  /// Suelta una sesión sincronizada que venció antes de sonar: quita el
+  /// temporizador activo y la reserva sin pedir otra parada nativa, no guarda
+  /// nada y no publica ningún cierre. En iOS además detiene el audio y borra
+  /// el registro de la corrida.
+  Future<void> _expireSyncStart(
+    PlaybackRequest request,
+    _PlaybackStart start,
+  ) async {
+    if (!identical(_start, start) || start.cancelled) return;
+    final watch = _startWatch;
+    if (watch != null && identical(watch.start, start)) {
+      // No es un inicio fallido: no debe salir el aviso de error.
+      watch.failed = true;
+      watch.cancel();
+    }
+    start.cancelled = true;
+    _activeTimer = null;
+    _endSession();
+    if (!_usesAndroidAudio) {
+      try {
+        await iosAudioHandler.stopRun(request.timerRunId);
+        // Si el borrado falla, el registro sigue marcado como la sesión viva
+        // de este proceso y la recuperación no lo toma; además nunca sonó,
+        // así que tampoco tendría tiempo que guardar.
+        await IosTimerRunStore.instance.discard(
+          request.timerRunId,
+          generation: start.accountGeneration,
+        );
+      } catch (error, stack) {
+        AppLogger.e(
+          'PLAYER',
+          'No se pudo descartar la sesión sincronizada vencida',
+          error,
+          stack,
+        );
+      }
+    }
+    timerSyncExpired.value = request.timerRunId;
   }
 
   /// Cierra el temporizador [runId]. [save] es la elección del usuario:

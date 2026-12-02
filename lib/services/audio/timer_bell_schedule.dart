@@ -9,12 +9,37 @@ class TimerBellSchedule {
 
   final List<TimerBellCue> _cues;
   int _next = 0;
+  // Golpes de la campana de inicio que ya se cruzaron en esta sesión.
+  int _startsDone = 0;
 
-  void reset() => _next = 0;
+  void reset() {
+    _next = 0;
+    _startsDone = 0;
+  }
 
   void seek(int positionMs) {
     reset();
     while (_next < _cues.length && _cues[_next].offsetMs <= positionMs) {
+      _next++;
+    }
+  }
+
+  /// Salto de una sesión sincronizada («Meditar juntos»): el audio se acomodó
+  /// a la hora del grupo. A diferencia de [seek], la campana de inicio nunca
+  /// se pierde ni se repite: un golpe que ya sonó se salta siempre; uno que no
+  /// ha sonado queda pendiente aunque el salto caiga después de él. Las demás
+  /// se consumen cuando quedaron atrás.
+  void align(int positionMs) {
+    _next = 0;
+    var starts = 0;
+    while (_next < _cues.length) {
+      final cue = _cues[_next];
+      if (cue.kind == TimerBellKind.start) {
+        if (starts >= _startsDone) break;
+        starts++;
+      } else if (cue.offsetMs > positionMs) {
+        break;
+      }
       _next++;
     }
   }
@@ -30,6 +55,7 @@ class TimerBellSchedule {
     TimerBellCue? optional;
     while (_next < _cues.length && _cues[_next].offsetMs <= positionMs) {
       final cue = _cues[_next++];
+      if (cue.kind == TimerBellKind.start) _startsDone++;
       if (!enabled) continue;
       if (isMandatoryTimerBell(cue.kind)) {
         mandatory.add(cue);

@@ -151,4 +151,90 @@ void main() {
       ),
     ]);
   });
+
+  group('align (sesión sincronizada)', () {
+    const prep = 30000;
+    final syncStart = TimerBellCue(prep, TimerBellKind.start, start.assetKey);
+    final syncEnd = TimerBellCue(
+      prep + 600000,
+      TimerBellKind.end,
+      end.assetKey,
+    );
+    TimerBellSchedule schedule() => TimerBellSchedule([syncStart, syncEnd]);
+
+    test('saltar justo a la preparación toca el inicio una vez', () {
+      final bells = schedule()..align(prep);
+      expect(bells.update(prep, enabled: true), [syncStart]);
+      expect(bells.update(prep + 500, enabled: true), isEmpty);
+    });
+
+    test('llegar 3 s tarde también toca el inicio una vez', () {
+      final bells = schedule()..align(prep + 3000);
+      expect(bells.update(prep + 3000, enabled: true), [syncStart]);
+      expect(bells.update(prep + 4000, enabled: true), isEmpty);
+    });
+
+    test('un segundo salto después de sonar no la repite', () {
+      final bells = schedule()..align(prep);
+      expect(bells.update(prep, enabled: true), [syncStart]);
+      bells.align(prep);
+      expect(bells.update(prep + 100, enabled: true), isEmpty);
+      // Tampoco si el aviso del salto trae una posición anterior al inicio.
+      bells.align(prep - 2000);
+      expect(bells.update(prep + 200, enabled: true), isEmpty);
+    });
+
+    test('una corrección dentro de la preparación no toca nada', () {
+      final bells = schedule()..align(12000);
+      expect(bells.update(12000, enabled: true), isEmpty);
+      bells.align(12400);
+      expect(bells.update(12500, enabled: true), isEmpty);
+      expect(bells.update(prep, enabled: true), [syncStart]);
+    });
+
+    test('el aviso del salto llega tarde: no hay segunda campana', () {
+      final bells = schedule();
+      expect(bells.update(prep, enabled: true), [syncStart]);
+      bells.align(prep);
+      expect(bells.update(prep + 1000, enabled: true), isEmpty);
+      expect(bells.update(prep + 600000, enabled: true), [syncEnd]);
+    });
+
+    test('las otras campanas que quedaron atrás se consumen', () {
+      final late = TimerBellCue(
+        prep + 5000,
+        TimerBellKind.interval,
+        interval.assetKey,
+      );
+      final bells = TimerBellSchedule([syncStart, late, syncEnd])
+        ..align(prep + 60000);
+      expect(bells.update(prep + 60000, enabled: true), [syncStart]);
+    });
+
+    test(
+      'cada golpe del inicio suena una vez aunque el aviso llegue tarde',
+      () {
+        final second = TimerBellCue(
+          prep + 1700,
+          TimerBellKind.start,
+          start.assetKey,
+        );
+        final bells = TimerBellSchedule([syncStart, second, syncEnd]);
+        expect(bells.update(prep, enabled: true), [syncStart]);
+        bells.align(prep);
+        expect(bells.update(prep + 1700, enabled: true), [second]);
+        bells.align(prep);
+        expect(bells.update(prep + 5000, enabled: true), isEmpty);
+      },
+    );
+
+    test('reset permite que el inicio vuelva a sonar', () {
+      final bells = schedule();
+      expect(bells.update(prep, enabled: true), [syncStart]);
+      bells
+        ..reset()
+        ..align(prep);
+      expect(bells.update(prep, enabled: true), [syncStart]);
+    });
+  });
 }

@@ -245,7 +245,8 @@ data class AudioData (
   val timerBackupBody: String? = null,
   val timerBackupChannelName: String? = null,
   val timerBackupSilentChannelName: String? = null,
-  val timerDndRuleName: String? = null
+  val timerDndRuleName: String? = null,
+  val timerSyncAnchorElapsedMs: Long? = null
 )
  {
   companion object {
@@ -275,7 +276,8 @@ data class AudioData (
       val timerBackupChannelName = pigeonVar_list[22] as String?
       val timerBackupSilentChannelName = pigeonVar_list[23] as String?
       val timerDndRuleName = pigeonVar_list[24] as String?
-      return AudioData(url, track, timerSeed, timerHasExtraTime, timerStopLabel, timerPrepMs, timerPlannedMs, timerIsStopwatch, timerBellOutput, timerMixWithOthers, dndRequested, timerLanguageTag, timerPausedText, timerPrepText, timerExtraTimeText, timerHeadphonesPausedText, timerOtherAudioPausedText, timerAlertsChannelName, timerRunId, timerOwnerId, timerBackupTitle, timerBackupBody, timerBackupChannelName, timerBackupSilentChannelName, timerDndRuleName)
+      val timerSyncAnchorElapsedMs = pigeonVar_list[25] as Long?
+      return AudioData(url, track, timerSeed, timerHasExtraTime, timerStopLabel, timerPrepMs, timerPlannedMs, timerIsStopwatch, timerBellOutput, timerMixWithOthers, dndRequested, timerLanguageTag, timerPausedText, timerPrepText, timerExtraTimeText, timerHeadphonesPausedText, timerOtherAudioPausedText, timerAlertsChannelName, timerRunId, timerOwnerId, timerBackupTitle, timerBackupBody, timerBackupChannelName, timerBackupSilentChannelName, timerDndRuleName, timerSyncAnchorElapsedMs)
     }
   }
   fun toList(): List<Any?> {
@@ -305,6 +307,7 @@ data class AudioData (
       timerBackupChannelName,
       timerBackupSilentChannelName,
       timerDndRuleName,
+      timerSyncAnchorElapsedMs,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -315,7 +318,7 @@ data class AudioData (
       return true
     }
     val other = other as AudioData
-    return AudioPigeonPigeonUtils.deepEquals(this.url, other.url) && AudioPigeonPigeonUtils.deepEquals(this.track, other.track) && AudioPigeonPigeonUtils.deepEquals(this.timerSeed, other.timerSeed) && AudioPigeonPigeonUtils.deepEquals(this.timerHasExtraTime, other.timerHasExtraTime) && AudioPigeonPigeonUtils.deepEquals(this.timerStopLabel, other.timerStopLabel) && AudioPigeonPigeonUtils.deepEquals(this.timerPrepMs, other.timerPrepMs) && AudioPigeonPigeonUtils.deepEquals(this.timerPlannedMs, other.timerPlannedMs) && AudioPigeonPigeonUtils.deepEquals(this.timerIsStopwatch, other.timerIsStopwatch) && AudioPigeonPigeonUtils.deepEquals(this.timerBellOutput, other.timerBellOutput) && AudioPigeonPigeonUtils.deepEquals(this.timerMixWithOthers, other.timerMixWithOthers) && AudioPigeonPigeonUtils.deepEquals(this.dndRequested, other.dndRequested) && AudioPigeonPigeonUtils.deepEquals(this.timerLanguageTag, other.timerLanguageTag) && AudioPigeonPigeonUtils.deepEquals(this.timerPausedText, other.timerPausedText) && AudioPigeonPigeonUtils.deepEquals(this.timerPrepText, other.timerPrepText) && AudioPigeonPigeonUtils.deepEquals(this.timerExtraTimeText, other.timerExtraTimeText) && AudioPigeonPigeonUtils.deepEquals(this.timerHeadphonesPausedText, other.timerHeadphonesPausedText) && AudioPigeonPigeonUtils.deepEquals(this.timerOtherAudioPausedText, other.timerOtherAudioPausedText) && AudioPigeonPigeonUtils.deepEquals(this.timerAlertsChannelName, other.timerAlertsChannelName) && AudioPigeonPigeonUtils.deepEquals(this.timerRunId, other.timerRunId) && AudioPigeonPigeonUtils.deepEquals(this.timerOwnerId, other.timerOwnerId) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupTitle, other.timerBackupTitle) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupBody, other.timerBackupBody) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupChannelName, other.timerBackupChannelName) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupSilentChannelName, other.timerBackupSilentChannelName) && AudioPigeonPigeonUtils.deepEquals(this.timerDndRuleName, other.timerDndRuleName)
+    return AudioPigeonPigeonUtils.deepEquals(this.url, other.url) && AudioPigeonPigeonUtils.deepEquals(this.track, other.track) && AudioPigeonPigeonUtils.deepEquals(this.timerSeed, other.timerSeed) && AudioPigeonPigeonUtils.deepEquals(this.timerHasExtraTime, other.timerHasExtraTime) && AudioPigeonPigeonUtils.deepEquals(this.timerStopLabel, other.timerStopLabel) && AudioPigeonPigeonUtils.deepEquals(this.timerPrepMs, other.timerPrepMs) && AudioPigeonPigeonUtils.deepEquals(this.timerPlannedMs, other.timerPlannedMs) && AudioPigeonPigeonUtils.deepEquals(this.timerIsStopwatch, other.timerIsStopwatch) && AudioPigeonPigeonUtils.deepEquals(this.timerBellOutput, other.timerBellOutput) && AudioPigeonPigeonUtils.deepEquals(this.timerMixWithOthers, other.timerMixWithOthers) && AudioPigeonPigeonUtils.deepEquals(this.dndRequested, other.dndRequested) && AudioPigeonPigeonUtils.deepEquals(this.timerLanguageTag, other.timerLanguageTag) && AudioPigeonPigeonUtils.deepEquals(this.timerPausedText, other.timerPausedText) && AudioPigeonPigeonUtils.deepEquals(this.timerPrepText, other.timerPrepText) && AudioPigeonPigeonUtils.deepEquals(this.timerExtraTimeText, other.timerExtraTimeText) && AudioPigeonPigeonUtils.deepEquals(this.timerHeadphonesPausedText, other.timerHeadphonesPausedText) && AudioPigeonPigeonUtils.deepEquals(this.timerOtherAudioPausedText, other.timerOtherAudioPausedText) && AudioPigeonPigeonUtils.deepEquals(this.timerAlertsChannelName, other.timerAlertsChannelName) && AudioPigeonPigeonUtils.deepEquals(this.timerRunId, other.timerRunId) && AudioPigeonPigeonUtils.deepEquals(this.timerOwnerId, other.timerOwnerId) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupTitle, other.timerBackupTitle) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupBody, other.timerBackupBody) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupChannelName, other.timerBackupChannelName) && AudioPigeonPigeonUtils.deepEquals(this.timerBackupSilentChannelName, other.timerBackupSilentChannelName) && AudioPigeonPigeonUtils.deepEquals(this.timerDndRuleName, other.timerDndRuleName) && AudioPigeonPigeonUtils.deepEquals(this.timerSyncAnchorElapsedMs, other.timerSyncAnchorElapsedMs)
   }
 
   override fun hashCode(): Int {
@@ -345,6 +348,7 @@ data class AudioData (
     result = 31 * result + AudioPigeonPigeonUtils.deepHash(this.timerBackupChannelName)
     result = 31 * result + AudioPigeonPigeonUtils.deepHash(this.timerBackupSilentChannelName)
     result = 31 * result + AudioPigeonPigeonUtils.deepHash(this.timerDndRuleName)
+    result = 31 * result + AudioPigeonPigeonUtils.deepHash(this.timerSyncAnchorElapsedMs)
     return result
   }
 }
@@ -1539,6 +1543,23 @@ class MeditoTimerStopCallbackApi(private val binaryMessenger: BinaryMessenger, p
     val channelName = "dev.flutter.pigeon.medito.MeditoTimerStopCallbackApi.timerStopped$separatedMessageChannelSuffix"
     val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
     channel.send(listOf(sessionSeedArg, reportArg)) {
+      if (it is List<*>) {
+        if (it.size > 1) {
+          callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))
+        } else {
+          callback(Result.success(Unit))
+        }
+      } else {
+        callback(Result.failure(AudioPigeonPigeonUtils.createConnectionError(channelName)))
+      } 
+    }
+  }
+  fun timerSyncStartExpired(sessionSeedArg: Long, runIdArg: String, callback: (Result<Unit>) -> Unit)
+{
+    val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
+    val channelName = "dev.flutter.pigeon.medito.MeditoTimerStopCallbackApi.timerSyncStartExpired$separatedMessageChannelSuffix"
+    val channel = BasicMessageChannel<Any?>(binaryMessenger, channelName, codec)
+    channel.send(listOf(sessionSeedArg, runIdArg)) {
       if (it is List<*>) {
         if (it.size > 1) {
           callback(Result.failure(FlutterError(it[0] as String, it[1] as String, it[2] as String?)))

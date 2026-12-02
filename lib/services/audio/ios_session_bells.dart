@@ -208,9 +208,19 @@ class IosSessionBells {
     await drained.future.timeout(timeout, onTimeout: () {});
   }
 
+  /// «Meditar juntos»: los saltos del reloj son para acomodarlo a la hora del
+  /// grupo, no un cambio de posición que pidió la persona.
+  bool timerSynced = false;
+
   void seekTimer(Duration position) {
     final timer = _timerSchedule;
     if (timer == null) return;
+    if (timerSynced) {
+      // La campana de inicio no se pierde ni se repite, y la que ya suena
+      // no se corta.
+      timer.align(position.inMilliseconds);
+      return;
+    }
     unawaited(_clearTimerBell());
     timer.seek(position.inMilliseconds);
   }

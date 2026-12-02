@@ -80,6 +80,7 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
   ShareAccount? _shareAccount;
   Object? _guidedShareId;
   ValueNotifier<String?>? _timerStartFailed;
+  ValueNotifier<String?>? _timerSyncExpired;
   bool _timerStartErrorShown = false;
   // Un diálogo de salir o terminar está abierto: no se abre otro encima.
   bool _timerDialogOpen = false;
@@ -137,6 +138,14 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
       if (_timerStartFailed?.value == _ownRequest?.timerRunId) {
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _onTimerStartFailed(),
+        );
+      }
+      // «Meditar juntos»: la sesión venció antes de sonar.
+      _timerSyncExpired = player.timerSyncExpired
+        ..addListener(_onTimerSyncExpired);
+      if (_timerSyncExpired?.value == _ownRequest?.timerRunId) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _onTimerSyncExpired(),
         );
       }
       _keepScreenOnIfAsked();
@@ -281,6 +290,7 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
     unawaited(_timerCloseSubscription?.cancel());
     try {
       _timerStartFailed?.removeListener(_onTimerStartFailed);
+      _timerSyncExpired?.removeListener(_onTimerSyncExpired);
     } catch (_) {
       // El proveedor ya se desechó junto con su aviso.
     }
@@ -658,6 +668,21 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
     _showTimerStartError();
   }
 
+  /// «Meditar juntos»: la sesión de esta pantalla ya no alcanzó a empezar.
+  /// Se cierra sin pantalla final y sin aviso de error; la sala explica qué
+  /// pasó. El proveedor ya soltó la corrida y el audio nunca sonó.
+  void _onTimerSyncExpired() {
+    final runId = _timerSyncExpired?.value;
+    if (runId == null || runId.isEmpty || runId != _ownRunId) return;
+    if (!mounted || _timerStartErrorShown || _endScreenOpened) return;
+    _timerStartErrorShown = true;
+    _timerStopped = true;
+    _playbackStartFallback?.cancel();
+    _releaseScreenOn();
+    ref.read(backgroundSoundsNotifierProvider.notifier).stopBackgroundSound();
+    _handleClose();
+  }
+
   /// Avisa que no se pudo iniciar y vuelve a la preparación del temporizador.
   void _showTimerStartError() {
     if (!mounted || _timerStartErrorShown || _endScreenOpened) return;
@@ -838,7 +863,9 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
       AppLogger.e('TIMER', 'No se pudo confirmar la sesión', error, stack);
     }
     if (!messenger.mounted) return;
-    messenger.showSnackBar(SnackBar(content: Text(confirmed ? saved : pending)));
+    messenger.showSnackBar(
+      SnackBar(content: Text(confirmed ? saved : pending)),
+    );
   }
 
   /// Tiempo meditado del final natural: lo planeado (TECH-9), o lo meditado

@@ -3,6 +3,8 @@ import 'dart:math';
 import '../../services/audio/ios_session_bells.dart';
 import 'package:flutter/foundation.dart';
 import 'package:medito/models/models.dart' show PlaybackRequest;
+import 'package:medito/models/social/live/server_clock.dart';
+import 'package:medito/models/social/live/timer_sync.dart';
 import 'package:medito/models/timer/timer_session.dart';
 import 'package:medito/models/timer/timer_timeline.dart';
 import 'package:medito/services/timer/ios_timer_run_store.dart';
@@ -175,6 +177,16 @@ class IosAudioHandler extends BaseAudioHandler {
   Completer<bool>? _timerReady;
   int _playGeneration = 0;
   Future<void> Function()? onTimerStop;
+
+  /// Reloj del servidor para «Meditar juntos»; lo conecta PlayerProvider.
+  ServerClock? syncClock;
+
+  /// Una sesión de «Meditar juntos» ya no alcanzó a empezar: quedaban menos
+  /// de 60 s. El audio no sonó; PlayerProvider descarta la corrida.
+  void Function(String runId)? onSyncExpired;
+
+  // Sincronización de la corrida cargada; null en una sesión normal.
+  _TimerSyncState? _sync;
   RepeatMode _currentRepeatMode = RepeatMode.none;
   bool _hasReplayedOnce = false;
 
@@ -302,7 +314,10 @@ class IosAudioHandler extends BaseAudioHandler {
       );
     });
 
-    _player.positionStream.listen((_) => _trackTimerPosition());
+    _player.positionStream.listen((_) {
+      correctSyncDrift();
+      _trackTimerPosition();
+    });
     _player.playingStream.listen((playing) {
       // Una pausa (manual o por interrupción) guarda la posición de inmediato.
       if (!playing) _trackTimerPosition(force: true);
@@ -691,6 +706,35 @@ class IosAudioHandler extends BaseAudioHandler {
     await session.setActive(true);
     if (!isCurrent() || (_isTimer && _player.playing)) return;
 
+    final sync = _sync;
+    // Una sesión sincronizada que venció no suena nunca.
+    if (sync != null && sync.expired) return;
+    if (sync != null && sync.aligned) {
+      // Reanudar después de una pausa o una interrupción ya no se acomoda.
+      sync.settled = true;
+    } else if (sync != null) {
+      // El punto real de inicio, una sola vez por corrida: el audio salta a
+      // la posición que le toca según la hora del grupo.
+      sync.aligned = true;
+      final position = timerSyncPosition(
+        prepMs: sync.prepMs,
+        leadMs: sync.anchorMonotonicMs - sync.clock.monotonicMs(),
+      );
+      if (timerSyncExpired(
+        positionMs: position,
+        prepMs: sync.prepMs,
+        plannedMs: sync.plannedMs,
+      )) {
+        sync.settled = true;
+        sync.expired = true;
+        onSyncExpired?.call(sync.runId);
+        return;
+      }
+      await _player.seek(Duration(milliseconds: position));
+      // Una pausa u otra sesión durante el salto: esta ya no arranca (CM-44).
+      if (!isCurrent() || _player.playing) return;
+    }
+
     unawaited(_player.play());
     // Bells follow _player on their own; resume the ambient sound if any.
     if (iosAmbientActive) {
@@ -706,6 +750,8 @@ class IosAudioHandler extends BaseAudioHandler {
   @override
   Future<void> pause() async {
     _playGeneration++;
+    final sync = _sync;
+    if (sync != null && sync.aligned) sync.settled = true;
     unawaited(_player.pause());
     unawaited(_pauseAmbient());
 
@@ -817,6 +863,65 @@ class IosAudioHandler extends BaseAudioHandler {
     }
   }
 
+  /// Durante la preparación de una sesión sincronizada, y solo si nadie la
+  /// pausó, vuelve a acomodar el audio cuando se desfasó más de 250 ms. A lo
+  /// mucho 3 veces; después de `prepMs − 1500` no se toca nada.
+  @visibleForTesting
+  void correctSyncDrift() {
+    final sync = _sync;
+    if (sync == null ||
+        !sync.aligned ||
+        sync.settled ||
+        sync.correcting ||
+        !_player.playing) {
+      return;
+    }
+    final position = _player.position.inMilliseconds;
+    if (position >= sync.prepMs - kTimerSyncDriftWindowMs) {
+      sync.settled = true;
+      return;
+    }
+    final target = timerSyncCorrection(
+      positionMs: position,
+      targetMs: timerSyncPosition(
+        prepMs: sync.prepMs,
+        leadMs: sync.anchorMonotonicMs - sync.clock.monotonicMs(),
+      ),
+      prepMs: sync.prepMs,
+      corrections: sync.corrections,
+    );
+    if (target == null) return;
+    sync.corrections++;
+    sync.correcting = true;
+    // El salto no reanuda nada: si la persona pausa mientras tanto, el
+    // reproductor queda en pausa.
+    unawaited(
+      _player
+          .seek(Duration(milliseconds: target))
+          .catchError((Object _) {})
+          .whenComplete(() => sync.correcting = false),
+    );
+  }
+
+  /// Ancla de una sesión sincronizada en el reloj que solo avanza. Se calcula
+  /// una vez, al cargar la sesión: desde aquí la hora del teléfono no cuenta.
+  _TimerSyncState? _syncStateFor(PlaybackRequest request) {
+    final anchor = request.timerSyncAnchorServerMs;
+    if (!request.isTimer || anchor == null) return null;
+    final clock = syncClock;
+    final monotonic = clock?.monotonicAt(anchor);
+    if (clock == null || monotonic == null) {
+      throw StateError('No hay hora del servidor para sincronizar el inicio');
+    }
+    return _TimerSyncState(
+      runId: request.timerRunId,
+      clock: clock,
+      anchorMonotonicMs: monotonic,
+      prepMs: request.timerPrepMs,
+      plannedMs: request.plannedDurationMs,
+    );
+  }
+
   void cancelPendingTimerStart() {
     if (!_isTimer) return;
     _playGeneration++;
@@ -838,8 +943,11 @@ class IosAudioHandler extends BaseAudioHandler {
     Track trackData, {
     ({bool enabled, double volume})? timerBells,
   }) async {
+    // Antes de tocar nada: sin hora del servidor la sesión sincronizada falla.
+    final sync = _syncStateFor(request);
     final generation = ++_startGeneration;
     final wasTimer = _isTimer;
+    _sync = sync;
     _isTimer = request.isTimer;
     _hasExtraTime = request.hasExtraTime;
     _timerRequest = request.isTimer ? request : null;
@@ -870,6 +978,7 @@ class IosAudioHandler extends BaseAudioHandler {
       _sessionCompleted.add(false);
       sessionBells.reset();
 
+      sessionBells.timerSynced = sync != null;
       await sessionBells.setBellCues(
         cues: request.isTimer ? request.timerBellCues ?? const [] : null,
         enabled: timerBells?.enabled ?? false,
@@ -903,6 +1012,36 @@ class IosAudioHandler extends BaseAudioHandler {
       }
     }
   }
+}
+
+/// Estado del inicio sincronizado de una corrida de «Meditar juntos».
+class _TimerSyncState {
+  _TimerSyncState({
+    required this.runId,
+    required this.clock,
+    required this.anchorMonotonicMs,
+    required this.prepMs,
+    required this.plannedMs,
+  });
+
+  final String runId;
+  final ServerClock clock;
+
+  /// Valor de `clock.monotonicMs()` en el que debe sonar la campana de inicio.
+  final int anchorMonotonicMs;
+  final int prepMs;
+  final int plannedMs;
+
+  /// El salto de inicio ya se hizo (o se decidió no empezar).
+  bool aligned = false;
+
+  /// Ya no se corrige: pasó la preparación, alguien pausó o venció.
+  bool settled = false;
+
+  /// En el punto de inicio quedaban menos de 60 s: esta corrida no suena.
+  bool expired = false;
+  bool correcting = false;
+  int corrections = 0;
 }
 
 class IosStateData {

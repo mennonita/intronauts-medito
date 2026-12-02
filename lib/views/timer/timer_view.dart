@@ -10,7 +10,9 @@ import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/models.dart';
 import 'package:medito/models/timer/last_timer_store.dart';
 import 'package:medito/models/timer/timer_house_content.dart';
+import 'package:medito/models/social/live/timer_sync.dart';
 import 'package:medito/models/timer/timer_launch.dart';
+import 'package:medito/providers/social/live/server_clock_provider.dart';
 import 'package:medito/models/timer/timer_preset.dart';
 import 'package:medito/models/timer/timer_session.dart';
 import 'package:medito/providers/providers.dart';
@@ -76,6 +78,10 @@ class TimerView extends ConsumerStatefulWidget {
 /// Sonido de fondo que eligió un temporizador cargado o un enlace para el
 /// próximo inicio; `sound` null = sin sonido de fondo.
 typedef _AmbientChoice = ({BackgroundSoundsModel? sound});
+
+/// Por qué se cerró sin sonar una sesión de «Meditar juntos». Es el resultado
+/// con el que [TimerView] cierra su ruta; `null` = el reproductor sí se abrió.
+enum TimerSyncStart { tooLate, failed }
 
 /// Ajustes y sonido de fondo que trae un arranque desde fuera.
 typedef _ResolvedLaunch = ({
@@ -189,17 +195,20 @@ class _TimerViewState extends ConsumerState<TimerView> {
   /// Reserva el reproductor antes de cualquier espera: dos inicios seguidos
   /// (dos enlaces, un enlace y un toque) nunca abren dos sesiones, y una
   /// sesión en curso sigue intacta.
-  Future<void> _start({_ResolvedLaunch? launch}) async {
-    if (_starting) return;
+  ///
+  /// Con [sync] es una sesión de «Meditar juntos»: la duración y el ancla
+  /// vienen de la sala. Devuelve `true` si el reproductor quedó abierto.
+  Future<bool> _start({_ResolvedLaunch? launch, TimerSyncPlan? sync}) async {
+    if (_starting) return false;
     final TimerSettings settings =
         launch?.settings ?? ref.read(timerSettingsProvider);
-    if (!settings.canStart) return;
+    if (!settings.canStart) return false;
     final l10n = AppLocalizations.of(context)!;
     final player = ref.read(playerProvider.notifier);
     final runId = newTimerRunId();
     if (!player.reserveStart(runId)) {
       _showSnack(l10n.timerLaunchBusy);
-      return;
+      return false;
     }
     // Desde aquí la sesión es de esta cuenta, aunque cambie después (R50).
     final ownerId = player.statsOwnerId;
@@ -214,15 +223,30 @@ class _TimerViewState extends ConsumerState<TimerView> {
         stillValid: () => player.isReserved(runId),
       );
       // Si una meditación guiada tomó el reproductor, se detiene sin avisar.
-      if (!player.isReserved(runId) || !mounted || !volumeOk) return;
-      final path = await TimerView.prepareTimerFile(settings.fileDuration);
-      if (!player.isReserved(runId) || !mounted) return;
+      if (!player.isReserved(runId) || !mounted || !volumeOk) return false;
+      // La sesión sincronizada dura lo que falta para el fin del grupo, que
+      // puede no ser un número entero de minutos.
+      final sessionDuration = sync == null
+          ? settings.sessionDuration
+          : Duration(milliseconds: sync.plannedMs);
+      final path = await TimerView.prepareTimerFile(
+        sync == null
+            ? settings.fileDuration
+            : timerFileDuration(
+                mode: settings.mode,
+                planned: sessionDuration,
+                extraTime: false,
+                bells: settings.bells,
+                prep: settings.prepDuration,
+              ),
+      );
+      if (!player.isReserved(runId) || !mounted) return false;
 
       final ambient = launch?.ambient ?? _ambient;
       final lengthSource = launch?.lengthSource ?? _lengthSource;
       final request = timerPlaybackRequest(
         mode: settings.mode,
-        duration: settings.sessionDuration,
+        duration: sessionDuration,
         filePath: path,
         title: _modeWord(settings.mode, l10n),
         coverUrl: _coverUrl,
@@ -236,7 +260,7 @@ class _TimerViewState extends ConsumerState<TimerView> {
         prepMs: settings.prepSeconds * 1000,
         stages: settings.isMultiStage ? settings.stages : const [],
         spokenText: (minutes) => l10n.timerSpokenTimeLeft(minutes),
-      );
+      ).copyWith(timerSyncAnchorServerMs: sync?.anchorMs);
       final startedAmbient = request.resolveBackgroundSound(_globalAmbient());
       unawaited(
         FirebaseAnalyticsService().logEvent(
@@ -258,22 +282,28 @@ class _TimerViewState extends ConsumerState<TimerView> {
         ),
       );
       // Solo se prepara: PlayerProvider lo guarda como «último temporizador»
-      // cuando esta sesión de verdad empieza a sonar.
-      LastTimerStore.stage(
-        runId,
-        LastTimerSnapshot(
-          settings: settings.toSnapshotJson(),
-          backgroundSoundId: startedAmbient?.id,
-          savedAtMs: DateTime.now().millisecondsSinceEpoch,
-        ),
-      );
+      // cuando esta sesión de verdad empieza a sonar. Una sesión del grupo no
+      // cambia el «último temporizador» de la persona.
+      if (sync == null) {
+        LastTimerStore.stage(
+          runId,
+          LastTimerSnapshot(
+            settings: settings.toSnapshotJson(),
+            backgroundSoundId: startedAmbient?.id,
+            savedAtMs: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      }
       player.prepare(request);
       handedOff = true;
+      final playerPage = Navigator.push(
+        context,
+        MaterialPageRoute(builder: TimerView.playerPageBuilder),
+      );
+      // La sala espera a que esta pantalla se cierre: en una sesión del grupo
+      // se cierra sola en cuanto el reproductor se va.
       unawaited(
-        Navigator.push(
-          context,
-          MaterialPageRoute(builder: TimerView.playerPageBuilder),
-        ),
+        sync == null ? playerPage : playerPage.then((_) => _closeSelf()),
       );
     } catch (e, st) {
       AppLogger.e('TIMER', 'Failed to start timer', e, st);
@@ -282,6 +312,63 @@ class _TimerViewState extends ConsumerState<TimerView> {
       // Toda salida antes de abrir el reproductor suelta la reserva.
       if (!handedOff) player.releaseStart(runId);
       if (mounted) setState(() => _starting = false);
+    }
+    return handedOff;
+  }
+
+  /// «Meditar juntos»: arma la sesión con la ventana del grupo. Cuenta
+  /// regresiva sin partes ni tiempo extra, 30 s de preparación y solo las
+  /// campanas de inicio y de cierre de la persona. Si no se puede empezar,
+  /// la pantalla se cierra con el motivo y la sala decide qué mostrar.
+  Future<void> _startSynced(({int startMs, int endMs}) window) async {
+    final nowMs = ref.read(serverClockProvider).nowMs();
+    final plan = nowMs == null
+        ? null
+        : timerSyncPlan(
+            startMs: window.startMs,
+            endMs: window.endMs,
+            nowMs: nowMs,
+          );
+    if (plan == null) {
+      _closeSelf(
+        nowMs == null ? TimerSyncStart.failed : TimerSyncStart.tooLate,
+      );
+      return;
+    }
+    final saved = ref.read(timerSettingsProvider);
+    final handedOff = await _start(
+      sync: plan,
+      launch: (
+        settings: saved.copyWith(
+          mode: TimerMode.countdown,
+          // Solo para validar; la duración real es la del plan.
+          minutes: math.max(1, plan.plannedMs ~/ 60000),
+          stages: const [],
+          extraTime: false,
+          prepSeconds: kTimerSyncPrepMs ~/ 1000,
+          bells: saved.bells.copyWith(
+            intervalMinutes: 0,
+            randomCount: 0,
+            spokenCues: false,
+          ),
+        ),
+        ambient: null,
+        lengthSource: 'sync',
+      ),
+    );
+    if (!handedOff) _closeSelf(TimerSyncStart.failed);
+  }
+
+  /// Cierra esta pantalla esté o no al frente.
+  void _closeSelf([TimerSyncStart? result]) {
+    if (!mounted) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive) return;
+    final navigator = Navigator.of(context);
+    if (route.isCurrent) {
+      navigator.pop(result);
+    } else {
+      navigator.removeRoute(route, result);
     }
   }
 
@@ -294,6 +381,8 @@ class _TimerViewState extends ConsumerState<TimerView> {
   Future<void> _handleLaunch(TimerLaunch launch) async {
     if (_launchHandled) return;
     _launchHandled = true;
+    final sync = launch.sync;
+    if (sync != null) return _startSynced(sync);
     final resolved = _resolveLaunch(launch);
     if (resolved == null) {
       if (ref.read(playerProvider.notifier).hasActiveSession) {
@@ -496,6 +585,21 @@ class _TimerViewState extends ConsumerState<TimerView> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    // Sesión del grupo: no hay nada que configurar, solo se espera el inicio.
+    if (widget.launch?.sync != null) {
+      return Scaffold(
+        body: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(l10n.socialLiveSessionPreparing),
+            ],
+          ),
+        ),
+      );
+    }
     final settings = ref.watch(timerSettingsProvider);
     final isStopwatch = settings.mode == TimerMode.stopwatch;
     final isMultiStage = settings.isMultiStage;

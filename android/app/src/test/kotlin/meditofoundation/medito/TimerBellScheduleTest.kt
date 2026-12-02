@@ -105,4 +105,62 @@ class TimerBellScheduleTest {
         assertEquals(none, schedule.update(53499, true))
         assertEquals(listOf(end), schedule.update(53500, true))
     }
+
+    // ---- align: sesión sincronizada («Meditar juntos») ----
+
+    private val prep = 30_000L
+    private val syncStart = BellCue(prep, "start", start.assetKey)
+    private val syncEnd = BellCue(prep + 600_000, "end", end.assetKey)
+    private fun synced() = TimerBellSchedule(listOf(syncStart, syncEnd))
+
+    @Test fun aligningExactlyOnPrepRingsTheStartOnce() {
+        val schedule = synced()
+        schedule.align(prep)
+        assertEquals(listOf(syncStart), schedule.update(prep, true))
+        assertEquals(none, schedule.update(prep + 500, true))
+    }
+
+    @Test fun aligningThreeSecondsLateRingsTheStartOnce() {
+        val schedule = synced()
+        schedule.align(prep + 3000)
+        assertEquals(listOf(syncStart), schedule.update(prep + 3000, true))
+        assertEquals(none, schedule.update(prep + 4000, true))
+    }
+
+    @Test fun aSecondAlignAfterTheStartRangDoesNotRingAgain() {
+        val schedule = synced()
+        schedule.align(prep)
+        assertEquals(listOf(syncStart), schedule.update(prep, true))
+        schedule.align(prep)
+        assertEquals(none, schedule.update(prep + 100, true))
+        schedule.align(prep - 2000)
+        assertEquals(none, schedule.update(prep + 200, true))
+    }
+
+    @Test fun aCorrectionInsidePrepRingsNothing() {
+        val schedule = synced()
+        schedule.align(12_000)
+        assertEquals(none, schedule.update(12_000, true))
+        schedule.align(12_400)
+        assertEquals(none, schedule.update(12_500, true))
+        assertEquals(listOf(syncStart), schedule.update(prep, true))
+    }
+
+    @Test fun aLateDiscontinuityAfterTheUpdateDoesNotRingTwice() {
+        val schedule = synced()
+        assertEquals(listOf(syncStart), schedule.update(prep, true))
+        schedule.align(prep)
+        assertEquals(none, schedule.update(prep + 1000, true))
+        assertEquals(listOf(syncEnd), schedule.update(prep + 600_000, true))
+    }
+
+    @Test fun everyStartStrokeRingsOnceAcrossAligns() {
+        val second = BellCue(prep + 1700, "start", start.assetKey)
+        val schedule = TimerBellSchedule(listOf(syncStart, second, syncEnd))
+        assertEquals(listOf(syncStart), schedule.update(prep, true))
+        schedule.align(prep)
+        assertEquals(listOf(second), schedule.update(prep + 1700, true))
+        schedule.align(prep)
+        assertEquals(none, schedule.update(prep + 5000, true))
+    }
 }

@@ -78,6 +78,9 @@ internal class SessionBellPlayer(
 
     init { primary.addListener(this) }
 
+    /** Sesión sincronizada («Meditar juntos»): los saltos del reloj usan `align`. */
+    var timerSynced = false
+
     fun configure(
         cues: List<BellCue>?,
         timerEnabled: Boolean,
@@ -420,6 +423,10 @@ internal class SessionBellPlayer(
             if (timer == null) {
                 trackBell?.pause()
                 schedule.seek(new.positionMs, primary.duration, primary.playbackParameters.speed.toDouble())
+            } else if (timerSynced) {
+                // «Meditar juntos»: el salto acomoda el reloj a la hora del grupo. La
+                // campana de inicio no se pierde ni se repite y la que suena no se corta.
+                timer.align(new.positionMs)
             } else {
                 clearActiveBell()
                 timer.seek(new.positionMs)

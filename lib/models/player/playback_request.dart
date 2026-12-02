@@ -37,6 +37,10 @@ abstract class PlaybackRequest with _$PlaybackRequest {
     @JsonKey(toJson: _timerCuesToJson) List<TimerBellCue>? timerBellCues,
     @Default(defaultBellSoundId) BellSoundId timerEndSound,
     @Default(true) bool timerEndBellEnabled,
+
+    /// «Meditar juntos»: hora del servidor (ms desde 1970) en la que debe
+    /// sonar la campana de inicio. Nulo en una sesión normal.
+    int? timerSyncAnchorServerMs,
     @Default(false) bool overrideBackgroundSound,
     BackgroundSoundsModel? backgroundSound,
   }) = _PlaybackRequest;

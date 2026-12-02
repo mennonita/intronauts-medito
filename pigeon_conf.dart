@@ -43,6 +43,7 @@ class AudioData {
     this.timerBackupChannelName,
     this.timerBackupSilentChannelName,
     this.timerDndRuleName,
+    this.timerSyncAnchorElapsedMs,
   });
 
   String url;
@@ -90,6 +91,9 @@ class AudioData {
   String? timerBackupSilentChannelName;
   // Nombre de la regla de No molestar para Android 15 en adelante.
   String? timerDndRuleName;
+  // «Meditar juntos»: instante de `SystemClock.elapsedRealtime()` en el que
+  // debe sonar la campana de inicio. Nulo en una sesión normal.
+  int? timerSyncAnchorElapsedMs;
 }
 
 class BellCue {
@@ -341,4 +345,8 @@ class TimerStopReport {
 abstract class MeditoTimerStopCallbackApi {
   @async
   void timerStopped(int sessionSeed, TimerStopReport report);
+
+  // Una sesión de «Meditar juntos» ya no alcanzó a empezar (quedaban menos de
+  // 60 s). El audio no sonó y no se guarda nada.
+  void timerSyncStartExpired(int sessionSeed, String runId);
 }

@@ -144,4 +144,15 @@ void main() {
       expect(second, isNot(first));
     });
   });
+
+  test('un arranque de «Meditar juntos» no está vacío y no viene de un '
+      'enlace', () {
+    expect(const TimerLaunch().isEmpty, isTrue);
+    const synced = TimerLaunch(sync: (startMs: 1000, endMs: 61000));
+    expect(synced.isEmpty, isFalse);
+    expect(
+      TimerLaunch.fromUri(Uri.parse('$root?sync=1&startMs=1000'))?.sync,
+      isNull,
+    );
+  });
 }

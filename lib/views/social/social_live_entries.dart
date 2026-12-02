@@ -1,52 +1,41 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
-import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
+import 'package:medito/providers/social/social_profile_provider.dart';
+import 'package:medito/views/social/live/social_groups_view.dart';
+import 'package:medito/views/social/live/social_sessions_view.dart';
 
-/// Entradas a las secciones en vivo: grupos con chat y «Meditar juntos».
-///
-/// Por ahora son marcadores; la ola 2C (`lib/**/social/live/**`) los
-/// reemplaza con el chat y la sala sin cambiar estas firmas. El centro de
-/// comunidad ya pasa los grupos por la puerta del nombre; «Meditar juntos»
-/// no la necesita.
+/// Entradas a las secciones en vivo: grupos con chat y «Meditar juntos»
+/// (`lib/**/social/live/**`). El centro de comunidad ya pasa los grupos por
+/// la puerta del nombre; «Meditar juntos» no la necesita.
 abstract final class SocialLiveEntries {
   /// Lista de grupos (ya registrado y no expulsado).
-  static Widget groupsPage() => const _ComingSoonPage(groups: true);
+  static Widget groupsPage() => const SocialGroupsView();
 
   /// Lista de sesiones de «Meditar juntos».
-  static Widget sessionsPage() => const _ComingSoonPage(groups: false);
+  static Widget sessionsPage() => const SocialSessionsView();
 
-  /// Subtítulo de «Meditar juntos» con la próxima sesión; `null` = el
-  /// subtítulo general.
-  static Widget? sessionsSubtitle(BuildContext context, WidgetRef ref) => null;
-}
-
-class _ComingSoonPage extends StatelessWidget {
-  const _ComingSoonPage({required this.groups});
-
-  final bool groups;
-
-  @override
-  Widget build(BuildContext context) {
+  /// Subtítulo de «Meditar juntos» cuando hay una sesión con la sala abierta
+  /// o en curso; `null` = el subtítulo general.
+  static Widget? sessionsSubtitle(BuildContext context, WidgetRef ref) {
+    final live = ref.watch(
+      socialProfileProvider.select((profile) => profile.value?.liveSession),
+    );
+    if (live == null || !live.isLobbyOrLive) return null;
     final l10n = AppLocalizations.of(context)!;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(groups ? l10n.socialGroupsTitle : l10n.socialSessionsTitle),
-      ),
-      body: AdaptivePageBody(
-        maxWidth: 760,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(padding24),
-            child: Text(
-              l10n.socialComingSoon,
-              key: const ValueKey('social_live_coming_soon'),
-              textAlign: TextAlign.center,
-            ),
-          ),
+    return Column(
+      key: const ValueKey('social_hub_sessions_live'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(live.title),
+        Text(
+          live.phase == 'live'
+              ? l10n.socialLiveSessionPhaseLive
+              : l10n.socialLiveSessionPhaseLobby,
+          style: Theme.of(context).textTheme.labelLarge,
         ),
-      ),
+      ],
     );
   }
 }

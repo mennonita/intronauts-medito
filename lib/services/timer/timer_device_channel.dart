@@ -50,6 +50,12 @@ class TimerDeviceChannel {
 
   static Future<String?> timeZoneId() => _invokeMethod<String>('timeZoneId');
 
+  /// `SystemClock.elapsedRealtime()` de Android: un reloj que solo avanza y
+  /// que el reproductor nativo usa para el inicio sincronizado. `null` fuera
+  /// de Android o si el canal falla.
+  static Future<int?> elapsedRealtimeMs() =>
+      _invokeMethod<int>('elapsedRealtimeMs');
+
   static Future<T?> _invokeMethod<T>(String method, [Object? arguments]) async {
     if (!(debugIsAndroid ?? Platform.isAndroid)) return null;
     try {

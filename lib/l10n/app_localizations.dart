@@ -7797,6 +7797,312 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'The moderation team can read group chats.'**
   String get socialChatsVisibleNotice;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'No sessions scheduled.'**
+  String get socialLiveSessionsEmpty;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Sit at the same time as the community. When the session starts, your timer opens by itself.'**
+  String get socialLiveSessionsIntro;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person waiting} other{{count} people waiting}}'**
+  String socialLiveSessionWaiting(int count);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person meditating} other{{count} people meditating}}'**
+  String socialLiveSessionSitting(int count);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person meditated} other{{count} people meditated together}}'**
+  String socialLiveSessionMeditated(int count);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Starts in {time}'**
+  String socialLiveSessionStartsIn(String time);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'The session started {minutes} min ago'**
+  String socialLiveSessionStartedAgo(int minutes);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'The session just started'**
+  String get socialLiveSessionJustStarted;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Join now'**
+  String get socialLiveSessionJoinNow;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'The session was cancelled'**
+  String get socialLiveSessionCancelled;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'The session already ended.'**
+  String get socialLiveSessionEnded;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'The session is about to end.'**
+  String get socialLiveSessionEnding;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'The room opens 15 minutes before the start.'**
+  String get socialLiveSessionNotOpen;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} min'**
+  String socialLiveSessionMinutes(int minutes);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get socialLiveSessionPhaseLive;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Room open'**
+  String get socialLiveSessionPhaseLobby;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Preparing the session…'**
+  String get socialLiveSessionPreparing;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Stay on this screen. Your timer opens by itself and everyone starts at the same time.'**
+  String get socialLiveSessionLobbyHint;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t start the session. Try again.'**
+  String get socialLiveSessionStartFailed;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. Retrying…'**
+  String get socialLiveSessionConnectionLost;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Back'**
+  String get socialLiveSessionBack;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'There are no groups yet.'**
+  String get socialLiveGroupsEmpty;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'My groups'**
+  String get socialLiveGroupMine;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Other groups'**
+  String get socialLiveGroupOthers;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Join'**
+  String get socialLiveGroupJoin;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'You joined the group.'**
+  String get socialLiveGroupJoined;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Leave group'**
+  String get socialLiveGroupLeave;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the group?'**
+  String get socialLiveGroupLeaveConfirmTitle;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'You will stop seeing this chat. The messages you wrote stay in the group.'**
+  String get socialLiveGroupLeaveConfirmBody;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Leave'**
+  String get socialLiveGroupLeaveConfirm;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'You left the group.'**
+  String get socialLiveGroupLeft;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Group code'**
+  String get socialLiveGroupCodeTitle;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'This group asks for a code. Type the one the team gave you.'**
+  String get socialLiveGroupCodeBody;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Code'**
+  String get socialLiveGroupCodeHint;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'With code'**
+  String get socialLiveGroupNeedsCode;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Course'**
+  String get socialLiveGroupKindCourse;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Sangha'**
+  String get socialLiveGroupKindSangha;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 person} other{{count} people}}'**
+  String socialLiveGroupMembers(int count);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 unread message} other{{count} unread messages}}'**
+  String socialLiveGroupUnread(int count);
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'No messages yet. Write the first one.'**
+  String get socialLiveChatEmpty;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Write a message'**
+  String get socialLiveChatHint;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get socialLiveChatSend;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Sending…'**
+  String get socialLiveChatSending;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Message removed by moderation.'**
+  String get socialLiveChatRemoved;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Message deleted.'**
+  String get socialLiveChatDeleted;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Message from a person you blocked.'**
+  String get socialLiveChatBlocked;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'See earlier messages'**
+  String get socialLiveChatLoadOlder;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load earlier messages. Tap to retry.'**
+  String get socialLiveChatLoadOlderFailed;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'No connection. Retrying…'**
+  String get socialLiveChatReconnecting;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load the chat. Retrying…'**
+  String get socialLiveChatLoadFailed;
+
+  /// Comunidad en vivo
+  ///
+  /// In en, this message translates to:
+  /// **'Message options'**
+  String get socialLiveChatMessageActions;
 }
 
 class _AppLocalizationsDelegate
