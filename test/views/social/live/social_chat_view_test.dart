@@ -222,6 +222,23 @@ void main() {
     expect(find.text('Mensaje eliminado.'), findsOneWidget);
   });
 
+  testWidgets('un mensaje mío retirado se puede eliminar sin ver su texto '
+      '(CM-2C-22)', (tester) async {
+    server
+      ..add(id: 'mio', body: 'Texto mío', mine: true)
+      ..change('mio', SocialMessageStatus.removed);
+    await pump(tester);
+    expect(find.textContaining('Texto mío'), findsNothing);
+    await longPress(tester, 'mio');
+    expect(find.byKey(const ValueKey('social_action_report')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('social_action_delete')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('social_confirm')));
+    await tester.pumpAndSettle();
+    expect(server.argsOf('deleteMessage').single['messageId'], 'mio');
+    expect(find.text('Mensaje eliminado.'), findsOneWidget);
+  });
+
   testWidgets('enviar agrega el mensaje y limpia el campo', (tester) async {
     await pump(tester);
     // Sin texto no se puede enviar.

@@ -44,6 +44,7 @@ void main() {
   var position = Duration.zero;
   var playing = false;
   var processing = ProcessingState.ready;
+  var mono = 0;
   Future<void> flush() => Future<void>.delayed(Duration.zero);
 
   setUp(() {
@@ -71,6 +72,11 @@ void main() {
       () => primary.positionDiscontinuityStream,
     ).thenAnswer((_) => discontinuities.stream);
     when(() => primary.position).thenAnswer((_) => position);
+    mono = 0;
+    // Por omisión cada lectura es un aviso nativo nuevo con la posición actual.
+    when(
+      () => primary.playbackEvent,
+    ).thenAnswer((_) => PlaybackEvent(updatePosition: position));
     when(() => primary.speed).thenReturn(1.0);
     when(() => primary.playing).thenAnswer((_) => playing);
     when(() => primary.processingState).thenAnswer((_) => processing);
@@ -88,7 +94,11 @@ void main() {
     when(() => bell.playing).thenReturn(false);
     when(() => bell.position).thenReturn(Duration.zero);
     controller =
-        IosSessionBells(primary, createPlayer: () => createQueue.removeAt(0))
+        IosSessionBells(
+            primary,
+            createPlayer: () => createQueue.removeAt(0),
+            monotonicMs: () => mono,
+          )
           ..endBackup = TimerEndBackup(scheduler: backup)
           ..onEndCueStarted = () => endCues++;
   });
@@ -590,6 +600,27 @@ void main() {
       verify(bell.play).called(1);
     });
 
+    test('adelantar la hora del teléfono no dispara campanas: cuenta la '
+        'posición nativa y un reloj que solo avanza (CM-2C-15)', () async {
+      var native = PlaybackEvent(updatePosition: const Duration(seconds: 25));
+      when(() => primary.playbackEvent).thenAnswer((_) => native);
+      await install();
+      positions.add(position);
+      native = PlaybackEvent(updatePosition: const Duration(seconds: 25));
+      positions.add(position);
+      await flush();
+      // `just_audio` suma la hora del teléfono: aquí saltaría 20 minutos.
+      position = const Duration(minutes: 20);
+      positions.add(position);
+      await flush();
+      verifyNever(bell.play);
+      // Pasan 5 s de verdad: suena solo el inicio.
+      mono += 5000;
+      positions.add(position);
+      await flush();
+      verify(bell.play).called(1);
+    });
+
     test(
       'sin sincronía, el mismo salto consume la campana de inicio',
       () async {
@@ -601,5 +632,40 @@ void main() {
         verifyNever(bell.play);
       },
     );
+  });
+
+  group('MonotonicPlayerPosition (CM-2C-15)', () {
+    test('no avanza hasta el aviso nativo posterior a `play()`; luego avanza '
+        'con el reloj monotónico y no con la hora del teléfono', () {
+      final player = _Player();
+      var now = 0;
+      var event = PlaybackEvent(updatePosition: const Duration(seconds: 10));
+      var isPlaying = false;
+      when(() => player.playbackEvent).thenAnswer((_) => event);
+      when(() => player.playing).thenAnswer((_) => isPlaying);
+      when(() => player.processingState).thenReturn(ProcessingState.ready);
+      when(() => player.speed).thenReturn(1.0);
+      final position = MonotonicPlayerPosition(player, monotonicMs: () => now);
+      expect(position.positionMs, 10000);
+      // `play()` de just_audio: `playing` y su propio aviso, sin audio nativo.
+      isPlaying = true;
+      event = PlaybackEvent(updatePosition: const Duration(seconds: 10));
+      now += 3000;
+      expect(position.positionMs, 10000);
+      now += 3000;
+      expect(position.positionMs, 10000);
+      // El reproductor nativo arranca.
+      event = PlaybackEvent(updatePosition: const Duration(seconds: 10));
+      expect(position.positionMs, 10000);
+      now += 1500;
+      expect(position.positionMs, 11500);
+      // Pausa: se queda en el último aviso nativo.
+      isPlaying = false;
+      event = PlaybackEvent(
+        updatePosition: const Duration(milliseconds: 11500),
+      );
+      now += 60000;
+      expect(position.positionMs, 11500);
+    });
   });
 }

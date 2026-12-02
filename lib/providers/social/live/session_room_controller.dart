@@ -109,7 +109,9 @@ class SessionRoomController extends ChangeNotifier {
     required bool Function() isCurrent,
     SocialSession? initial,
     SessionLeaveQueue? leaveQueue,
-  }) : _repository = repository,
+    int account = 0,
+  }) : _account = account,
+       _repository = repository,
        _clock = clock,
        _newEntryId = newEntryId,
        _isCurrent = isCurrent,
@@ -119,7 +121,7 @@ class SessionRoomController extends ChangeNotifier {
            SessionLeaveQueue(
              repository: repository,
              clock: clock,
-             account: () => 0,
+             account: () => account,
            );
 
   static const tick = Duration(seconds: 1);
@@ -135,6 +137,10 @@ class SessionRoomController extends ChangeNotifier {
   static const endGrace = Duration(seconds: 5);
 
   final String sessionId;
+
+  /// Generación de la cuenta al abrir la sala: los lugares por soltar se
+  /// mandan solo con esa cuenta (CM-2C-20).
+  final int _account;
   final SocialSessionsRepository _repository;
   final ServerClock _clock;
   final String Function() _newEntryId;
@@ -168,6 +174,11 @@ class SessionRoomController extends ChangeNotifier {
   Timer? _ticker;
   bool _appActive = true;
   bool _busy = false;
+
+  /// Sube con cada petición de la sala; la respuesta de una anterior se
+  /// ignora. Así el relevo no espera a un latido normal (CM-2C-18).
+  int _request = 0;
+  bool _handingOff = false;
   bool _disposed = false;
   int _nextBeatAt = 0;
 
@@ -255,10 +266,23 @@ class SessionRoomController extends ChangeNotifier {
   }
 
   void _step() {
-    if (!_appActive || _busy || _timerOpen || _terminal) return;
+    if (!_appActive || _timerOpen || _terminal || _handingOff) return;
     final session = _session;
-    final due = _clock.monotonicMs() >= _nextBeatAt;
     final now = _clock.nowMs();
+    // El relevo tiene prioridad: no espera a un latido o consulta en camino.
+    if (session != null &&
+        now != null &&
+        !session.cancelled &&
+        !_autoHandoffDone &&
+        session.phaseAt(now) == SocialSessionPhase.lobby &&
+        now >= session.startMs - handoffLead.inMilliseconds) {
+      _set(SessionRoomStage.lobby);
+      _autoHandoffDone = true;
+      unawaited(_handoff());
+      return;
+    }
+    if (_busy) return;
+    final due = _clock.monotonicMs() >= _nextBeatAt;
     if (session == null || now == null) {
       // Sin sesión o sin hora del servidor: una consulta da las dos, y
       // enseguida toca el primer latido. Si falla, se reintenta en 5 s.
@@ -275,13 +299,7 @@ class SessionRoomController extends ChangeNotifier {
         if (due) unawaited(_refresh(upcomingPoll));
       case SocialSessionPhase.lobby:
         _set(SessionRoomStage.lobby);
-        if (!_autoHandoffDone &&
-            now >= session.startMs - handoffLead.inMilliseconds) {
-          _autoHandoffDone = true;
-          unawaited(_handoff());
-        } else if (due) {
-          unawaited(_heartbeat());
-        }
+        if (due) unawaited(_heartbeat());
       case SocialSessionPhase.live:
         // Ya no hay relevo automático: entrar tarde es decisión de la persona.
         _autoHandoffDone = true;
@@ -321,6 +339,7 @@ class SessionRoomController extends ChangeNotifier {
   /// Latido `foreground` de la sala de espera.
   Future<void> _heartbeat() async {
     _busy = true;
+    final token = ++_request;
     final entry = _entryId;
     _holding = true;
     try {
@@ -329,7 +348,7 @@ class SessionRoomController extends ChangeNotifier {
         entryId: entry,
         open: !_opened,
       );
-      if (!_alive) return;
+      if (!_alive || token != _request) return;
       if (entry == _entryId) _opened = true;
       _closedRetried = false;
       _connectionLost = false;
@@ -339,10 +358,10 @@ class SessionRoomController extends ChangeNotifier {
       final session = _session;
       _after(session == null ? heartbeatInterval : _heartbeatGap(session));
     } catch (error) {
-      if (!_alive) return;
+      if (!_alive || token != _request) return;
       _onError(error);
     } finally {
-      _busy = false;
+      if (token == _request) _busy = false;
       if (_alive) notifyListeners();
     }
   }
@@ -351,9 +370,10 @@ class SessionRoomController extends ChangeNotifier {
   /// depende de lo que resulte: en la sala de espera toca latido enseguida.
   Future<void> _refresh(Duration? next) async {
     _busy = true;
+    final token = ++_request;
     try {
       final fetched = await _repository.fetchSession(sessionId);
-      if (!_alive) return;
+      if (!_alive || token != _request) return;
       _connectionLost = false;
       final previous = _session;
       _session = fetched.copyWith(
@@ -371,12 +391,33 @@ class SessionRoomController extends ChangeNotifier {
             },
       );
     } catch (error) {
-      if (!_alive) return;
+      if (!_alive || token != _request) return;
       _onError(error);
     } finally {
-      _busy = false;
+      if (token == _request) _busy = false;
       if (_alive) notifyListeners();
     }
+  }
+
+  /// Sin hora del servidor no se crea ninguna entrada ni se entra: primero
+  /// una consulta que la traiga (CM-2C-21).
+  Future<bool> _ensureClock() async {
+    if (_clock.nowMs() != null) return true;
+    try {
+      final fetched = await _repository.fetchSession(sessionId);
+      if (!_alive) return false;
+      final previous = _session;
+      _session = fetched.copyWith(
+        count: fetched.count ?? previous?.count,
+        participantsCount:
+            fetched.participantsCount ?? previous?.participantsCount,
+      );
+    } catch (error) {
+      if (!_alive) return false;
+      _onError(error);
+      return false;
+    }
+    return _clock.nowMs() != null;
   }
 
   void _onError(Object error) {
@@ -428,18 +469,41 @@ class SessionRoomController extends ChangeNotifier {
     _rotateEntry();
     if (!held || entry == null) return;
     // Se reintenta hasta que el servidor lo confirme o la sesión termine.
-    _leaves.add(sessionId, entry, endMs: _session?.endMs);
+    _leaves.add(sessionId, entry, endMs: _session?.endMs, account: _account);
   }
 
   /// «Unirme ahora»: entrar a una sesión que ya empezó.
   Future<void> join() async {
-    if (_busy || _timerOpen || _terminal || _disposed) return;
+    if (_handingOff || _timerOpen || _terminal || _disposed) return;
     await _handoff();
   }
 
   /// Latido de relevo y apertura del temporizador con la ventana que
   /// contestó el servidor.
   Future<void> _handoff() async {
+    if (_handingOff) return;
+    _handingOff = true;
+    // Lo que esté en camino ya no cuenta: el relevo manda (CM-2C-18).
+    final token = ++_request;
+    _busy = true;
+    try {
+      await _handoffWith(token);
+    } finally {
+      _handingOff = false;
+      if (token == _request) _busy = false;
+      if (_alive) notifyListeners();
+    }
+  }
+
+  Future<void> _handoffWith(int token) async {
+    if (!await _ensureClock()) {
+      if (_alive) {
+        _recompute(_clock.nowMs());
+        if (_stage == SessionRoomStage.lobby) _autoHandoffDone = false;
+      }
+      return;
+    }
+    if (!_alive || token != _request) return;
     final known = _session;
     if (known == null) return;
     final before = _clock.nowMs();
@@ -450,7 +514,6 @@ class SessionRoomController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    _busy = true;
     _set(SessionRoomStage.starting);
     notifyListeners();
     final entry = _entryId;
@@ -462,7 +525,7 @@ class SessionRoomController extends ChangeNotifier {
         open: !_opened,
         handoff: true,
       );
-      if (!_alive) return;
+      if (!_alive || token != _request) return;
       if (entry == _entryId) _opened = true;
       _closedRetried = false;
       _connectionLost = false;
@@ -486,6 +549,14 @@ class SessionRoomController extends ChangeNotifier {
         _after(_heartbeatGap(_session ?? known));
         return;
       }
+      if (!_appActive) {
+        // La app pasó a segundo plano: no se abre nada. Al volver se revisa
+        // la ventana y, si aún toca, se repite el relevo (CM-2C-19).
+        _autoHandoffDone = false;
+        _recompute(now);
+        _nextBeatAt = 0;
+        return;
+      }
       _timerOpen = true;
       _runId = null;
       _sittingStarted = false;
@@ -497,7 +568,7 @@ class SessionRoomController extends ChangeNotifier {
       }
       start((startMs: presence.startMs, endMs: presence.endMs));
     } catch (error) {
-      if (!_alive) return;
+      if (!_alive || token != _request) return;
       _recompute(_clock.nowMs());
       if (error is ApiRejectedError) {
         _onError(error);
@@ -510,9 +581,6 @@ class SessionRoomController extends ChangeNotifier {
           ++_handoffFailures < sittingAttempts) {
         _autoHandoffDone = false;
       }
-    } finally {
-      _busy = false;
-      if (_alive) notifyListeners();
     }
   }
 
@@ -551,6 +619,13 @@ class SessionRoomController extends ChangeNotifier {
 
   Future<void> _sendSitting(String runId) async {
     for (var attempt = 0; attempt < sittingAttempts; attempt++) {
+      if (!_alive || !_timerOpen || _runId != runId) return;
+      if (_entry == null && !await _ensureClock()) {
+        if (attempt + 1 < sittingAttempts) {
+          await Future<void>.delayed(retryDelay);
+        }
+        continue;
+      }
       if (!_alive || !_timerOpen || _runId != runId) return;
       final entry = _entryId;
       _holding = true;
@@ -652,7 +727,7 @@ class SessionRoomController extends ChangeNotifier {
     // Salir de la sala suelta el lugar, salvo que la persona esté meditando.
     final entry = _entry;
     if (_holding && !_timerOpen && !_sittingDone && entry != null) {
-      _leaves.add(sessionId, entry, endMs: _session?.endMs);
+      _leaves.add(sessionId, entry, endMs: _session?.endMs, account: _account);
     }
     super.dispose();
   }

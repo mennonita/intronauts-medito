@@ -51,8 +51,8 @@ internal class TimerSyncRun(
     private val clock: () -> Long
 ) {
     sealed interface Start {
-        /** El reloj salta a [positionMs] y arranca. */
-        data class Seek(val positionMs: Long) : Start
+        /** El reloj salta a [positionMs]; el aviso de listo trae [token]. */
+        data class Seek(val positionMs: Long, val token: Long) : Start
 
         /** Ya no alcanza: no se toca el reloj. */
         object Expired : Start
@@ -74,21 +74,28 @@ internal class TimerSyncRun(
     /** Posición del salto de inicio en camino, o null. */
     private var seeking: Long? = null
     private var seeks = 0
+    private var token = 0L
+    private var seekAttempt = -1L
 
-    /** Hay un salto de inicio en camino; al terminar va [onSeekDone]. */
-    val startPending: Boolean get() = seeking != null
+    /** Token del salto de inicio en camino, o null (CM-2C-13). */
+    val pendingToken: Long? get() = if (seeking != null) token else null
 
     /**
-     * Se llama al pedir reproducir. Sólo la primera vez de la corrida acomoda el
-     * audio; después (pausa, interrupción, foco) ya no se vuelve a sincronizar. El
-     * audio NO arranca con [Start.Seek]: espera a [onSeekDone] (CM-2C-03).
+     * Única entrada para pedir reproducir. Sólo la primera vez de la corrida
+     * acomoda el audio; después (pausa, interrupción, foco) ya no se vuelve a
+     * sincronizar. Con [Start.Seek] el audio NO arranca: espera a que el aviso de
+     * listo de ese salto pase por [isSeekDone] y [onSeekDone] (CM-2C-03).
+     * [attempt] es el intento de reproducción del servicio.
      */
-    fun onPlay(): Start {
+    fun onPlay(attempt: Long): Start {
         if (aligned) {
             settled = true
             return Start.Resume
         }
-        if (seeking != null) return Start.Wait
+        if (seeking != null && seekAttempt == attempt) return Start.Wait
+        // Un salto de un intento anterior ya no cuenta: se acomoda de nuevo.
+        seeking = null
+        seekAttempt = attempt
         return seekOrExpire()
     }
 
@@ -102,8 +109,15 @@ internal class TimerSyncRun(
         }
         seeks++
         seeking = position
-        return Start.Seek(position)
+        return Start.Seek(position, ++token)
     }
+
+    /**
+     * El aviso de listo es de ESTE salto y de ESTE intento, y el reproductor de
+     * verdad está listo (un aviso de la carga inicial no cuenta).
+     */
+    fun isSeekDone(token: Long, attempt: Long, ready: Boolean): Boolean =
+        ready && seeking != null && token == this.token && attempt == seekAttempt
 
     /**
      * El salto de inicio terminó. El vencimiento se revisa con la hora de este
@@ -124,7 +138,7 @@ internal class TimerSyncRun(
         ) {
             seeks++
             seeking = now
-            return Start.Seek(now)
+            return Start.Seek(now, ++token)
         }
         seeking = null
         aligned = true
@@ -132,8 +146,9 @@ internal class TimerSyncRun(
     }
 
     /**
-     * Una pausa después del inicio termina las correcciones. Durante el salto de
-     * inicio lo cancela: al reanudar se acomoda de nuevo con la hora de entonces.
+     * Una pausa (de la persona o de la política de audio) termina las
+     * correcciones. Durante el salto de inicio lo cancela: al reanudar se acomoda
+     * de nuevo con la hora de entonces.
      */
     fun onPause() {
         if (aligned) settled = true

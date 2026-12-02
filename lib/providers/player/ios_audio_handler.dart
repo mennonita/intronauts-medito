@@ -107,6 +107,7 @@ class TimerInterruptionController {
 class IosAudioHandler extends BaseAudioHandler {
   final AudioPlayer _player;
   late final sessionBells = IosSessionBells(_player);
+  late final _syncedPosition = MonotonicPlayerPosition(_player);
   final IosTimerRunStore? _runStore;
   final TimerEndBackup? _endBackup;
   IosTimerRunStore get runStore => _runStore ?? IosTimerRunStore.instance;
@@ -428,11 +429,19 @@ class IosAudioHandler extends BaseAudioHandler {
     });
   }
 
+  @visibleForTesting
+  void trackTimerPositionForTesting({bool force = false}) =>
+      _trackTimerPosition(force: force);
+
   /// Guarda la posición del temporizador (cada 3 s, o ya con [force]) y
   /// marca el final cuando la posición lo pasa (R79).
   void _trackTimerPosition({bool force = false}) {
     final request = timerRequest;
     if (request == null || _discarded || _timerCompleting) return;
+    // «Meditar juntos»: el salto de inicio no es práctica. Solo se guarda la
+    // posición cuando el audio ya arrancó (CM-2C-16).
+    final sync = _sync;
+    if (sync != null && !sync.aligned) return;
     final position = _player.position.inMilliseconds;
     final untilEnd = TimerTimeline.fromRequest(request).untilEndCueMs(position);
     final passed = untilEnd != null && untilEnd <= 0;
@@ -549,6 +558,11 @@ class IosAudioHandler extends BaseAudioHandler {
         _player.durationStream,
         _sessionCompleted.stream,
         (speed, state, track, position, bufferedPosition, duration, completed) {
+          // «Meditar juntos»: la sala confirma la asistencia con avance
+          // nativo, no con la hora del teléfono (CM-2C-15).
+          if (_sync != null) {
+            position = Duration(milliseconds: _syncedPosition.positionMs);
+          }
           return IosStateData(
             speed,
             state.processingState == ProcessingState.completed && !completed

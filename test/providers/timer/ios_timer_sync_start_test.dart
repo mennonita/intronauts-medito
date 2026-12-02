@@ -7,6 +7,7 @@ import 'package:medito/models/social/live/server_clock.dart';
 import 'package:medito/models/timer/timer_session.dart';
 import 'package:medito/providers/player/ios_audio_handler.dart';
 import 'package:medito/services/audio/ios_session_bells.dart';
+import 'package:medito/services/timer/ios_timer_run_store.dart';
 import 'package:medito/src/audio_pigeon.g.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -16,8 +17,11 @@ class _Bells extends Mock implements IosSessionBells {}
 
 class _Source extends Fake implements AudioSource {}
 
+class _Runs extends Mock implements IosTimerRunStore {}
+
 class _Handler extends IosAudioHandler {
-  _Handler(AudioPlayer player, this._bells) : super(player: player);
+  _Handler(AudioPlayer player, this._bells, {super.runStore})
+    : super(player: player);
 
   final IosSessionBells _bells;
 
@@ -364,6 +368,43 @@ void main() {
     when(() => player.position).thenReturn(const Duration(seconds: 12));
     handler.correctSyncDrift();
     expect(seeks.length, 1);
+  });
+
+  test('la posición del salto de inicio no se guarda como práctica; la del '
+      'audio ya arrancado sí (CM-2C-16)', () async {
+    final runs = _Runs();
+    when(
+      () => runs.updatePosition(
+        any(),
+        any(),
+        force: any(named: 'force'),
+        endPassed: any(named: 'endPassed'),
+      ),
+    ).thenAnswer((_) async => true);
+    when(() => player.position).thenReturn(const Duration(seconds: 20));
+    handler = _Handler(player, bells, runStore: runs)
+      ..syncClock = clock
+      ..onSyncExpired = expired.add;
+    await load(request(10000));
+    handler.trackTimerPositionForTesting(force: true);
+    verifyNever(
+      () => runs.updatePosition(
+        any(),
+        any(),
+        force: any(named: 'force'),
+        endPassed: any(named: 'endPassed'),
+      ),
+    );
+    await handler.play();
+    handler.trackTimerPositionForTesting(force: true);
+    verify(
+      () => runs.updatePosition(
+        'run-1',
+        20000,
+        force: true,
+        endPassed: any(named: 'endPassed'),
+      ),
+    ).called(1);
   });
 
   test('sin hora del servidor la sesión sincronizada no se carga', () async {

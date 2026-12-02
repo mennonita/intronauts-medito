@@ -192,6 +192,62 @@ void main() {
       });
     });
 
+    test('un latido normal colgado no frena el relevo; su respuesta tardía se '
+        'ignora (CM-2C-18)', () {
+      room(const Duration(seconds: 40), (async, room, server, timers) {
+        // El latido de las 15 s se queda colgado.
+        final stuck = server.gate = Completer<void>();
+        async.elapse(const Duration(seconds: 16));
+        server.gate = null;
+        async.elapse(const Duration(seconds: 15));
+        expect(server.heartbeats.last.handoff, isTrue);
+        expect(timers, [(startMs: startMs, endMs: startMs + 20 * minute)]);
+        expect(room.stage, SessionRoomStage.sitting);
+        // La respuesta vieja llega después del inicio: nada cambia.
+        async.elapse(const Duration(seconds: 15));
+        stuck.complete();
+        async.flushMicrotasks();
+        expect(room.stage, SessionRoomStage.sitting);
+        expect(timers, hasLength(1));
+      });
+    });
+
+    test('si la app se fue al fondo durante el relevo no abre el temporizador; '
+        'al volver lo repite si aún toca (CM-2C-19)', () {
+      room(const Duration(seconds: 25), (async, room, server, timers) {
+        final gate = server.gate = Completer<void>();
+        async.elapse(const Duration(seconds: 15));
+        expect(server.heartbeats.last.handoff, isTrue);
+        room.onAppPaused();
+        server.gate = null;
+        gate.complete();
+        async.flushMicrotasks();
+        expect(timers, isEmpty);
+        expect(room.stage, SessionRoomStage.lobby);
+        async.elapse(const Duration(seconds: 2));
+        room.onAppResumed();
+        async.flushMicrotasks();
+        expect(timers, hasLength(1));
+        expect(server.heartbeats.where((beat) => beat.handoff), hasLength(2));
+      });
+    });
+
+    test('sin hora del servidor, «Unirme ahora» primero la pide y luego entra '
+        '(CM-2C-21)', () {
+      room(const Duration(minutes: -4), (async, room, server, timers) {
+        async.elapse(const Duration(seconds: 1));
+        server.clock.discardSamples();
+        final before = server.calls.length;
+        unawaited(room.join());
+        async.flushMicrotasks();
+        expect(server.calls.sublist(before), [
+          'GET',
+          'POST foreground open handoff',
+        ]);
+        expect(timers, hasLength(1));
+      });
+    });
+
     test('`sitting` sale solo cuando el reproductor confirma que el audio '
         'de esa corrida avanzó', () {
       room(const Duration(seconds: 12), (async, room, server, timers) {

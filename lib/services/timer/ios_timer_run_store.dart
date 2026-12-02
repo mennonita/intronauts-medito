@@ -110,6 +110,10 @@ class IosTimerRunStore {
   // Una sola decisión por sesión: true = cerrada con guardado, false =
   // descartada. Un cierre posterior nunca la cambia ni la reconstruye.
   final _closed = <String, bool>{};
+  // Sesiones que se decidió descartar aunque el borrado falló (un inicio
+  // sincronizado que venció sin sonar): ni el siguiente inicio ni la
+  // recuperación las toman como práctica (CM-2C-16).
+  final _abandoned = <String>{};
   // Cierres naturales cuyo guardado falló: se conservan con su tiempo final y
   // viajan en la siguiente escritura que funcione.
   final _unsaved = <String, Map<String, dynamic>>{};
@@ -236,7 +240,9 @@ class IosTimerRunStore {
     return _transition(event, (state) {
       final finished = [...state.finished];
       final stale = state.active;
-      if (stale != null && stale['runId'] != run.runId) {
+      if (stale != null &&
+          stale['runId'] != run.runId &&
+          !_abandoned.contains(stale['runId'])) {
         final recovered = _recoveredItem(stale);
         if (recovered != null &&
             !finished.any((item) => item['runId'] == stale['runId'])) {
@@ -429,8 +435,21 @@ class IosTimerRunStore {
   /// «Salir sin guardar» (R52): borra `active` antes de detener el audio.
   /// Reintenta una vez; `false` significa que hay que seguir sonando. La
   /// decisión se revisa y se registra dentro del candado (REV-02).
-  Future<bool> discard(String runId, {int? generation}) async {
+  ///
+  /// Con [rememberOnFailure], si el borrado no se confirma la decisión queda
+  /// en memoria: el siguiente inicio y la recuperación ignoran esa sesión.
+  Future<bool> discard(
+    String runId, {
+    int? generation,
+    bool rememberOnFailure = false,
+  }) async {
     final event = generation ?? PlaybackAccount.generation;
+    final cleared = await _discard(runId, event);
+    if (!cleared && rememberOnFailure) _abandoned.add(runId);
+    return cleared;
+  }
+
+  Future<bool> _discard(String runId, int event) async {
     for (var attempt = 0; attempt < 2; attempt++) {
       final cleared = await _locked(() async {
         // Ya decidida: «Salir sin guardar» no deshace un cierre que ya se guardó.
@@ -466,6 +485,7 @@ class IosTimerRunStore {
     _active = null;
     _finished = const [];
     _closed.clear();
+    _abandoned.clear();
     _unsaved.clear();
     // Desde ahora nada se lee del disco viejo, aunque el borrado falle.
     _confirmed = (active: null, finished: const []);
@@ -499,6 +519,9 @@ class IosTimerRunStore {
     await _transition(event, (state) {
       final stale = state.active;
       if (stale == null || stale['runId'] == _liveRunId) return null;
+      if (_abandoned.contains(stale['runId'])) {
+        return (active: null, finished: state.finished);
+      }
       final recovered = _recoveredItem(stale);
       return (
         active: null,

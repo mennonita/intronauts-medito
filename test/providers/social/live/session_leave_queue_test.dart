@@ -51,7 +51,7 @@ void main() {
       'lo confirma (CM-2C-06)', () {
     run((async, queue, server, _) {
       server.failures.addAll([offline, offline]);
-      queue.add('s1', 'e1', endMs: endMs());
+      queue.add('s1', 'e1', endMs: endMs(), account: 1);
       expect(server.leaves, ['e1']);
       async.elapse(const Duration(seconds: 4));
       expect(server.leaves, hasLength(1));
@@ -68,7 +68,7 @@ void main() {
   test('un latido que llega avisa que volvió la red y reintenta ya', () {
     run((async, queue, server, _) {
       server.failures.add(offline);
-      queue.add('s1', 'e1', endMs: endMs());
+      queue.add('s1', 'e1', endMs: endMs(), account: 1);
       async.elapse(const Duration(seconds: 1));
       queue.retryNow();
       async.flushMicrotasks();
@@ -80,7 +80,7 @@ void main() {
   test('pasado el final de la sesión deja de intentar', () {
     run((async, queue, server, _) {
       server.failures.addAll(List.filled(200, offline));
-      queue.add('s1', 'e1', endMs: endMs());
+      queue.add('s1', 'e1', endMs: endMs(), account: 1);
       async.elapse(const Duration(minutes: 30));
       final attempts = server.leaves.length;
       expect(queue.pendingEntries, isEmpty);
@@ -92,7 +92,7 @@ void main() {
   test('si cambió la cuenta no se manda con la cuenta nueva', () {
     run((async, queue, server, switchAccount) {
       server.failures.add(offline);
-      queue.add('s1', 'e1', endMs: endMs());
+      queue.add('s1', 'e1', endMs: endMs(), account: 1);
       switchAccount();
       async.elapse(const Duration(minutes: 1));
       expect(server.leaves, ['e1']);
@@ -100,12 +100,30 @@ void main() {
     });
   });
 
+  test('la salida lleva la cuenta con la que se abrió la sala: con otra '
+      'cuenta activa no se manda (CM-2C-20)', () {
+    run((async, queue, server, switchAccount) {
+      switchAccount();
+      queue.add('s1', 'e1', endMs: endMs(), account: 1);
+      async.elapse(const Duration(minutes: 1));
+      expect(server.leaves, isEmpty);
+      expect(queue.pendingEntries, isEmpty);
+    });
+  });
+
+  test('sin hora del servidor no se crea ninguna entrada (CM-2C-21)', () {
+    expect(
+      () => newSessionEntryId(ServerClock(monotonicMs: () => 0)),
+      throwsStateError,
+    );
+  });
+
   test('una respuesta clara del servidor no se reintenta', () {
     run((async, queue, server, _) {
       server.failures.add(
         const ApiRejectedError(statusCode: 409, code: 'closed'),
       );
-      queue.add('s1', 'e1', endMs: endMs());
+      queue.add('s1', 'e1', endMs: endMs(), account: 1);
       async.elapse(const Duration(minutes: 1));
       expect(server.leaves, ['e1']);
       expect(queue.pendingEntries, isEmpty);

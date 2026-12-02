@@ -373,6 +373,7 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
         await IosTimerRunStore.instance.discard(
           request.timerRunId,
           generation: start.accountGeneration,
+          rememberOnFailure: true,
         );
       }
     } catch (error, stack) {

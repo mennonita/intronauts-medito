@@ -92,8 +92,6 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
     // «Meditar juntos»: sincronización de la corrida en curso; null en una sesión normal.
     private var timerSync: TimerSyncRun? = null
 
-    /** `playbackAttempt` del salto de inicio sincronizado en camino. */
-    private var syncStartAttempt = -1L
     private var focusPolicy: TimerFocusPolicy? = null
     // Pausa puesta por la política de foco (llamada, otra app): no suelta el foco.
     private var pausedByPolicy = false
@@ -842,8 +840,10 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         if (playbackState == Player.STATE_READY) {
             isCompletionHandled = false
             startPositionUpdates()
-            // Fuera de este aviso: puede detener todo o volver a saltar.
-            handler.post { continueSyncStart() }
+            // El token se toma AHORA: un salto pedido después de este aviso
+            // espera su propio aviso de listo (CM-2C-13). Fuera de este aviso,
+            // porque puede detener todo o volver a saltar.
+            timerSync?.pendingToken?.let { token -> handler.post { continueSyncStart(token) } }
         }
         if (playbackState == Player.STATE_READY || playbackState == Player.STATE_IDLE) {
             syncBackgroundWithPrimaryState()
@@ -1915,35 +1915,16 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
             if (attempt != playbackAttempt ||
                 playbackGeneration != SharedPreferencesManager.currentGeneration()
             ) return@play
-            val granted = requestAudioFocus()
-            val params = timerParams
-            val policy = focusPolicy
-            if (params != null && policy != null) {
-                val inCall = TimerFocusPolicy.isCallMode(audioManager.mode)
-                // Modo normal: se espera el foco si quedó en espera o hay llamada.
-                // Modo mezcla: se revisa la llamada en cada arranque (R103).
-                val waitForFocus = !params.mixWithOthers && !granted && (focusDelayed || inCall)
-                if (!policy.onStartAttempt(params.mixWithOthers && inCall, !waitForFocus)) {
-                    Log.d(TAG, "🔊 El reloj espera: llamada o foco pendiente")
-                    pausedByPolicy = true
-                    updateNotification()
-                    // Dart ve la espera (no es una carga fallida) y, en modo mezcla,
-                    // la revisión de cada segundo detecta el fin de la llamada (REV-06).
-                    startPositionUpdates()
-                    return@play
-                }
-            }
-            pausedByPolicy = false
+            if (!timerPolicyAllowsStart()) return@play
             // «Meditar juntos»: en el punto real de inicio, y sólo la primera vez, el
-            // reloj salta a la posición que le toca según la hora del grupo.
-            // El audio arranca hasta que el salto termina (CM-2C-03).
-            when (val start = timerSync?.onPlay()) {
+            // reloj salta a la posición que le toca según la hora del grupo. El audio
+            // arranca hasta que ese salto termina (CM-2C-03).
+            when (val start = timerSync?.onPlay(attempt)) {
                 is TimerSyncRun.Start.Expired -> {
                     expireSyncStart()
                     return@play
                 }
                 is TimerSyncRun.Start.Seek -> {
-                    syncStartAttempt = attempt
                     primaryPlayer.seekTo(start.positionMs)
                     return@play
                 }
@@ -1954,6 +1935,36 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         }
     }
 
+    /**
+     * Foco y llamada: si hoy no se puede arrancar, el reloj queda en espera y la
+     * política lo reanuda después. Se revisa en cada arranque, también al terminar
+     * el salto de inicio sincronizado (CM-2C-14).
+     */
+    private fun timerPolicyAllowsStart(): Boolean {
+        val granted = requestAudioFocus()
+        val params = timerParams
+        val policy = focusPolicy
+        if (params != null && policy != null) {
+            val inCall = TimerFocusPolicy.isCallMode(audioManager.mode)
+            // Modo normal: se espera el foco si quedó en espera o hay llamada.
+            // Modo mezcla: se revisa la llamada en cada arranque (R103).
+            val waitForFocus = !params.mixWithOthers && !granted && (focusDelayed || inCall)
+            if (!policy.onStartAttempt(params.mixWithOthers && inCall, !waitForFocus)) {
+                Log.d(TAG, "🔊 El reloj espera: llamada o foco pendiente")
+                pausedByPolicy = true
+                // Un salto de inicio en camino se cancela: al reanudar se acomoda de nuevo.
+                timerSync?.onPause()
+                updateNotification()
+                // Dart ve la espera (no es una carga fallida) y, en modo mezcla,
+                // la revisión de cada segundo detecta el fin de la llamada (REV-06).
+                startPositionUpdates()
+                return false
+            }
+        }
+        pausedByPolicy = false
+        return true
+    }
+
     private fun startTimerAudio() {
         primaryPlayer.play()
         updateNotification()
@@ -1962,19 +1973,20 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
     }
 
     /**
-     * «Meditar juntos»: terminó el salto de inicio (el reproductor volvió a
-     * `STATE_READY`). Con la hora de este momento se decide si suena, si vence o si
-     * hace falta acomodar otra vez.
+     * «Meditar juntos»: aviso de listo después del salto de inicio. Sólo cuenta si
+     * es de ese salto y de ese intento y el reproductor de verdad está listo; antes
+     * de reproducir se revisan otra vez la política de audio y el vencimiento.
      */
-    private fun continueSyncStart() {
+    private fun continueSyncStart(token: Long) {
         val sync = timerSync ?: return
-        if (!sync.startPending) return
-        if (syncStartAttempt != playbackAttempt ||
-            playbackGeneration != SharedPreferencesManager.currentGeneration()
-        ) {
+        if (!sync.isSeekDone(token, playbackAttempt, primaryPlayer.playbackState == Player.STATE_READY)) {
+            return
+        }
+        if (playbackGeneration != SharedPreferencesManager.currentGeneration()) {
             sync.onPause()
             return
         }
+        if (!timerPolicyAllowsStart()) return
         when (val next = sync.onSeekDone()) {
             is TimerSyncRun.Start.Expired -> expireSyncStart()
             is TimerSyncRun.Start.Seek -> primaryPlayer.seekTo(next.positionMs)
@@ -2226,9 +2238,13 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
     // ---- Temporizador: política de foco, reloj, registro, respaldo ----
 
     private fun timerWantsToPlay(): Boolean =
-        ::primaryPlayer.isInitialized && primaryPlayer.playWhenReady &&
-            primaryPlayer.playbackState != Player.STATE_IDLE &&
-            primaryPlayer.playbackState != Player.STATE_ENDED
+        ::primaryPlayer.isInitialized && (
+            // Un salto de inicio en camino también quiere sonar (CM-2C-14).
+            timerSync?.pendingToken != null ||
+                primaryPlayer.playWhenReady &&
+                primaryPlayer.playbackState != Player.STATE_IDLE &&
+                primaryPlayer.playbackState != Player.STATE_ENDED
+            )
 
     private fun applyFocusActions(actions: List<FocusAction>) {
         if (timerSeed == null) return
@@ -2238,6 +2254,7 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
                 is FocusAction.Pause -> {
                     // Pausa de la política: el foco se conserva para recibir GAIN.
                     pausedByPolicy = true
+                    timerSync?.onPause()
                     timerStart.pause()
                     primaryPlayer.pause()
                 }

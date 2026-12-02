@@ -28,8 +28,13 @@ int _lastEntryMs = 0;
 /// Identificador de una entrada a la sala: UUIDv7 con la hora del servidor,
 /// no la del teléfono, y siempre mayor que el anterior. El servidor ordena
 /// las entradas por esa hora (CM-2C-07).
+/// Sin muestra del servidor no hay entrada (CM-2C-21): la sala pide una
+/// antes.
 String newSessionEntryId(ServerClock clock) {
-  final now = clock.nowMs() ?? DateTime.now().millisecondsSinceEpoch;
+  final now = clock.nowMs();
+  if (now == null) {
+    throw StateError('Sin hora del servidor para fechar la entrada');
+  }
   final ms = math.max(now, _lastEntryMs + 1);
   _lastEntryMs = ms;
   return const Uuid().v7(config: V7Options(ms, null));
@@ -66,13 +71,20 @@ class SessionLeaveQueue {
 
   /// Suelta el lugar de [entryId]; [endMs] es el final de la sesión en hora
   /// del servidor, después del cual el lugar vence solo.
-  void add(String sessionId, String entryId, {int? endMs}) {
+  /// [account] es la generación de la cuenta con la que se abrió la sala:
+  /// si ya cambió, la salida se descarta (CM-2C-20).
+  void add(
+    String sessionId,
+    String entryId, {
+    required int account,
+    int? endMs,
+  }) {
     if (_disposed) return;
     _pending.add((
       sessionId: sessionId,
       entryId: entryId,
       endMs: endMs,
-      account: _account(),
+      account: account,
     ));
     _failures = 0;
     _timer?.cancel();

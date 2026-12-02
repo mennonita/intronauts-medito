@@ -281,6 +281,52 @@ void main() {
       });
     }
 
+    test('un grupo cerrado se sigue leyendo, pero la página anterior en camino '
+        'ya no se agrega y deja de sondear (CM-2C-17)', () {
+      fakeAsync((async) {
+        for (var i = 1; i <= 60; i++) {
+          server.add(body: 'm$i');
+        }
+        open(async);
+        final gate = server.gates['before'] = Completer<void>();
+        unawaited(controller().loadOlder());
+        async.flushMicrotasks();
+        server.errors['after'] = const ApiRejectedError(
+          statusCode: 409,
+          code: SocialErrorCode.closed,
+        );
+        async.elapse(_tick);
+        expect(state().stopCode, SocialErrorCode.closed);
+        expect(state().messages, hasLength(50));
+        gate.complete();
+        async.flushMicrotasks();
+        expect(state().messages, hasLength(50));
+        expect(state().loadingOlder, isFalse);
+        final polls = server.count('after');
+        async.elapse(const Duration(minutes: 2));
+        expect(server.count('after'), polls);
+      });
+    });
+
+    for (final code in [
+      SocialErrorCode.nameRequired,
+      SocialErrorCode.rulesRequired,
+    ]) {
+      test('$code borra el historial', () {
+        fakeAsync((async) {
+          server.add(body: 'antes');
+          open(async);
+          server.errors['after'] = ApiRejectedError(
+            statusCode: 409,
+            code: code,
+          );
+          async.elapse(_tick);
+          expect(state().stopCode, code);
+          expect(state().messages, isEmpty);
+        });
+      });
+    }
+
     test('si el acceso volvió, reabrir el chat lo reanuda', () {
       fakeAsync((async) {
         server.add(body: 'antes');

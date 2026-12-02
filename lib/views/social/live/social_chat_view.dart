@@ -203,11 +203,20 @@ class _SocialChatViewState extends ConsumerState<SocialChatView>
     }
   }
 
-  /// Solo hay acciones sobre un mensaje que se puede leer.
-  static Set<SocialItemAction> _actionsFor(SocialChatMessage message) =>
-      message.hasText
-      ? socialItemActions(mine: message.mine, author: message.author)
-      : const {};
+  /// Sobre un mensaje legible, las acciones de siempre. Uno mío retenido o
+  /// retirado por moderación se puede eliminar sin mostrar su texto
+  /// (CM-2C-22).
+  static Set<SocialItemAction> _actionsFor(SocialChatMessage message) {
+    if (message.hasText) {
+      return socialItemActions(mine: message.mine, author: message.author);
+    }
+    if (message.mine &&
+        message.author != null &&
+        message.status == SocialMessageStatus.removed) {
+      return const {SocialItemAction.delete};
+    }
+    return const {};
+  }
 
   @override
   Widget build(BuildContext context) {

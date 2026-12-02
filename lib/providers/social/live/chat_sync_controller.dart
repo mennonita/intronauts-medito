@@ -412,17 +412,19 @@ class ChatSyncController extends Notifier<ChatState> {
 
   void _stop(String code, {ApiRejectedError? error}) {
     _stopCode = code;
-    if (kSocialAccessLostCodes.contains(code)) {
-      // Sin acceso no queda nada en pantalla ni en memoria, y ninguna
-      // respuesta en camino vuelve a llenar la lista.
-      _ticket++;
-      _history++;
-      _inFlight = false;
-      _pollAgain = false;
+    // Lo que esté en camino (sondeo o página anterior) ya no se muestra
+    // (CM-2C-17).
+    _ticket++;
+    _history++;
+    _inFlight = false;
+    _pollAgain = false;
+    _loadingOlder = false;
+    if (code != SocialErrorCode.closed) {
+      // Sin acceso, sin nombre o sin aceptar las normas no queda nada en
+      // pantalla ni en memoria. Un grupo cerrado se sigue leyendo.
       _log.reset();
       _deferred.clear();
       _loaded = false;
-      _loadingOlder = false;
       _olderFailed = false;
       _failures = 0;
       _readSeq = 0;

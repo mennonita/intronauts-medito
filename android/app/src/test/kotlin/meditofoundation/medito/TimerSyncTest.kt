@@ -68,18 +68,18 @@ class TimerSyncTest {
     @Test fun theFirstPlaySeeksOnceAndAResumeNeverSeeksAgain() {
         val clock = FakeClock(100_000)
         val sync = run(clock, anchor = 108_000)
-        assertEquals(TimerSyncRun.Start.Seek(22_000), sync.onPlay())
+        assertEquals(22_000L, (sync.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
         assertEquals(TimerSyncRun.Start.Play, sync.onSeekDone())
         clock.now = 150_000
-        assertEquals(TimerSyncRun.Start.Resume, sync.onPlay())
-        assertEquals(TimerSyncRun.Start.Resume, sync.onPlay())
+        assertEquals(TimerSyncRun.Start.Resume, sync.onPlay(1))
+        assertEquals(TimerSyncRun.Start.Resume, sync.onPlay(1))
     }
 
     @Test fun theSameAnchorGivesTheSameBellInstantWhateverTheCallDelay() {
         // El ancla es un instante fijo: que `playAudio` llegue 1 s después no la mueve.
         for (delay in listOf(0L, 1_000L, 5_000L)) {
             val clock = FakeClock(100_000 + delay)
-            val start = run(clock, anchor = 110_000).onPlay() as TimerSyncRun.Start.Seek
+            val start = run(clock, anchor = 110_000).onPlay(1) as TimerSyncRun.Start.Seek
             assertEquals(110_000L, clock.now + (prep - start.positionMs))
         }
     }
@@ -88,17 +88,17 @@ class TimerSyncTest {
         val anchor = 100_000L
         val late = FakeClock(anchor + planned - 59_000)
         val expired = run(late, anchor)
-        assertEquals(TimerSyncRun.Start.Expired, expired.onPlay())
+        assertEquals(TimerSyncRun.Start.Expired, expired.onPlay(1))
         assertNull(expired.correction(0, playing = true))
 
         val inTime = FakeClock(anchor + planned - 61_000)
         val playing = run(inTime, anchor)
-        assertEquals(TimerSyncRun.Start.Seek(prep + planned - 61_000), playing.onPlay())
+        assertEquals(prep + planned - 61_000, (playing.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
         assertEquals(TimerSyncRun.Start.Play, playing.onSeekDone())
         // El reloj sigue avanzando: después del arranque nada lo cancela.
         inTime.now += 30_000
         assertNull(playing.correction(prep + planned - 31_000, playing = true))
-        assertEquals(TimerSyncRun.Start.Resume, playing.onPlay())
+        assertEquals(TimerSyncRun.Start.Resume, playing.onPlay(1))
     }
 
     @Test fun aSlowStartSeekWith61SecondsLeftExpiresBeforePlaying() {
@@ -106,7 +106,7 @@ class TimerSyncTest {
         val anchor = 100_000L
         val clock = FakeClock(anchor + planned - 61_000)
         val sync = run(clock, anchor)
-        assertEquals(TimerSyncRun.Start.Seek(prep + planned - 61_000), sync.onPlay())
+        assertEquals(prep + planned - 61_000, (sync.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
         clock.now += 2_000
         assertEquals(TimerSyncRun.Start.Expired, sync.onSeekDone())
         assertNull(sync.onSeekDone())
@@ -115,20 +115,20 @@ class TimerSyncTest {
     @Test fun aSlowStartSeekIsRedoneWithTheTimeAfterTheSeek() {
         val clock = FakeClock(100_000)
         val sync = run(clock, anchor = 120_000)
-        assertEquals(TimerSyncRun.Start.Seek(10_000), sync.onPlay())
+        assertEquals(10_000L, (sync.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
         // Otra orden de reproducir durante el salto espera; no arranca sola.
-        assertEquals(TimerSyncRun.Start.Wait, sync.onPlay())
+        assertEquals(TimerSyncRun.Start.Wait, sync.onPlay(1))
         clock.now = 101_000
-        assertEquals(TimerSyncRun.Start.Seek(11_000), sync.onSeekDone())
+        assertEquals(11_000L, (sync.onSeekDone() as TimerSyncRun.Start.Seek).positionMs)
         clock.now = 101_100
         assertEquals(TimerSyncRun.Start.Play, sync.onSeekDone())
-        assertEquals(TimerSyncRun.Start.Resume, sync.onPlay())
+        assertEquals(TimerSyncRun.Start.Resume, sync.onPlay(1))
     }
 
     @Test fun startSeeksStopAfterThreeAndThenPlay() {
         val clock = FakeClock(100_000)
         val sync = run(clock, anchor = 120_000)
-        sync.onPlay()
+        sync.onPlay(1)
         clock.now += 1_000
         assertTrue(sync.onSeekDone() is TimerSyncRun.Start.Seek)
         clock.now += 1_000
@@ -140,19 +140,49 @@ class TimerSyncTest {
     @Test fun aPauseDuringTheStartSeekCancelsItAndThePlayAfterRealigns() {
         val clock = FakeClock(100_000)
         val sync = run(clock, anchor = 120_000)
-        assertEquals(TimerSyncRun.Start.Seek(10_000), sync.onPlay())
+        assertEquals(10_000L, (sync.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
         sync.onPause()
         assertNull(sync.onSeekDone())
         clock.now = 104_000
-        assertEquals(TimerSyncRun.Start.Seek(14_000), sync.onPlay())
+        assertEquals(14_000L, (sync.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
         assertEquals(TimerSyncRun.Start.Play, sync.onSeekDone())
+    }
+
+    @Test fun onlyTheReadyOfThisSeekAndAttemptCounts() {
+        // CM-2C-13: el aviso de listo de la carga inicial no da por hecho el salto.
+        val clock = FakeClock(100_000)
+        val sync = run(clock, anchor = 120_000)
+        assertNull(sync.pendingToken)
+        val seek = sync.onPlay(1) as TimerSyncRun.Start.Seek
+        assertEquals(seek.token, sync.pendingToken)
+        assertFalse(sync.isSeekDone(seek.token, attempt = 1, ready = false))
+        assertFalse(sync.isSeekDone(seek.token - 1, attempt = 1, ready = true))
+        assertFalse(sync.isSeekDone(seek.token, attempt = 2, ready = true))
+        assertTrue(sync.isSeekDone(seek.token, attempt = 1, ready = true))
+        // Otro intento (por ejemplo, tras cancelar) vuelve a acomodar, con otro token.
+        val again = sync.onPlay(2) as TimerSyncRun.Start.Seek
+        assertTrue(again.token != seek.token)
+        assertFalse(sync.isSeekDone(seek.token, attempt = 1, ready = true))
+        assertTrue(sync.isSeekDone(again.token, attempt = 2, ready = true))
+    }
+
+    @Test fun aPolicyPauseDuringTheStartSeekCancelsItUntilTheResume() {
+        // CM-2C-14: con una llamada durante el salto no se arranca.
+        val clock = FakeClock(100_000)
+        val sync = run(clock, anchor = 120_000)
+        val seek = sync.onPlay(1) as TimerSyncRun.Start.Seek
+        sync.onPause()
+        assertNull(sync.pendingToken)
+        assertFalse(sync.isSeekDone(seek.token, attempt = 1, ready = true))
+        clock.now = 103_000
+        assertEquals(13_000L, (sync.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
     }
 
     @Test fun driftIsCorrectedDuringPrepAtMostThreeTimes() {
         val clock = FakeClock(100_000)
         val sync = run(clock, anchor = 120_000)
         assertNull(sync.correction(10_000, playing = true)) // antes del arranque
-        assertEquals(TimerSyncRun.Start.Seek(10_000), sync.onPlay())
+        assertEquals(10_000L, (sync.onPlay(1) as TimerSyncRun.Start.Seek).positionMs)
         assertEquals(TimerSyncRun.Start.Play, sync.onSeekDone())
         clock.now = 101_000
         assertNull(sync.correction(11_000, playing = false))
@@ -169,14 +199,14 @@ class TimerSyncTest {
     @Test fun noCorrectionAfterAPauseOrOnceThePrepIsAlmostOver() {
         val clock = FakeClock(100_000)
         val paused = run(clock, anchor = 120_000)
-        paused.onPlay()
+        paused.onPlay(1)
         paused.onSeekDone()
         paused.onPause()
         clock.now = 105_000
         assertNull(paused.correction(11_000, playing = true))
 
         val late = run(FakeClock(100_000), anchor = 120_000)
-        late.onPlay()
+        late.onPlay(1)
         late.onSeekDone()
         assertNull(late.correction(prep - 1_500, playing = true))
         // Aunque después se vea una posición anterior, ya no se corrige.

@@ -62,6 +62,7 @@ class _SocialSessionRoomViewState extends ConsumerState<SocialSessionRoomView>
             // entradas por esa hora y descarta las viejas (CM-2C-07).
             newEntryId: () => newSessionEntryId(ref.read(serverClockProvider)),
             leaveQueue: ref.read(sessionLeaveQueueProvider),
+            account: generation,
             isCurrent: () =>
                 mounted && ref.read(socialGenerationProvider) == generation,
             initial: widget.initial,

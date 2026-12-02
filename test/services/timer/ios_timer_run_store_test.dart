@@ -187,6 +187,44 @@ void main() {
     expect(saved()!['finished'], isEmpty);
   });
 
+  group('un inicio sincronizado que venció sin sonar (CM-2C-16)', () {
+    Future<void> abandon() async {
+      await store.start(_run('a', prepMs: 30000));
+      // Aunque se hubiera guardado una posición, no es práctica.
+      await store.updatePosition('a', 900000, force: true);
+      prefs.failNext = 2;
+      expect(await store.discard('a', rememberOnFailure: true), isFalse);
+      expect(saved()!['active']['runId'], 'a');
+    }
+
+    test('el siguiente inicio no la toma como práctica', () async {
+      await abandon();
+      await store.start(_run('b'));
+      expect(saved()!['active']['runId'], 'b');
+      expect(saved()!['finished'], isEmpty);
+    });
+
+    test('la recuperación la borra sin entregarla', () async {
+      await abandon();
+      store.releaseLiveRun('a');
+      expect(await store.recoverTimerRuns(), isNull);
+      expect(saved()!['active'], isNull);
+      expect(delivered, isEmpty);
+    });
+
+    test(
+      'sin recordarla, la recuperación sí la entrega (como antes)',
+      () async {
+        await store.start(_run('a', prepMs: 30000));
+        await store.updatePosition('a', 900000, force: true);
+        prefs.failNext = 2;
+        expect(await store.discard('a'), isFalse);
+        store.releaseLiveRun('a');
+        expect(await store.recoverTimerRuns(), isNotNull);
+      },
+    );
+  });
+
   test(
     'una sesión cortada se recupera con el tiempo sin preparación',
     () async {
