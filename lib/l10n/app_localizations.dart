@@ -6855,6 +6855,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open the link.'**
   String get communityLinkError;
+
+  /// No description provided for @communityNewsExpired.
+  ///
+  /// In en, this message translates to:
+  /// **'This announcement has expired.'**
+  String get communityNewsExpired;
 }
 
 class _AppLocalizationsDelegate

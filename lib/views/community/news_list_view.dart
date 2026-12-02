@@ -8,6 +8,7 @@ import 'package:medito/providers/community/community_providers.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/community/news_detail_view.dart';
 import 'package:medito/views/community/widgets/community_formatting.dart';
+import 'package:medito/views/community/widgets/deadline_builder.dart';
 import 'package:medito/views/community/widgets/sangha_filter_chips.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:medito/widgets/widgets.dart';
@@ -47,7 +48,16 @@ class NewsListView extends ConsumerWidget {
                     ref.read(newsSanghaFilterProvider.notifier).select(value),
               ),
               ...feed.when(
-                data: (data) => _items(context, ref, filter, data),
+                data: (data) => [
+                  // Oculta cada comunicado en cuanto vence.
+                  DeadlineBuilder(
+                    deadlines: data.items.map((n) => n.expiresAt),
+                    builder: (context, now) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _items(context, ref, filter, data, now),
+                    ),
+                  ),
+                ],
                 loading: () => const [
                   Padding(
                     padding: EdgeInsets.all(padding24),
@@ -74,9 +84,11 @@ class NewsListView extends ConsumerWidget {
     WidgetRef ref,
     String? filter,
     NewsFeed feed,
+    DateTime now,
   ) {
     final l10n = AppLocalizations.of(context)!;
-    if (feed.items.isEmpty) {
+    final visible = feed.items.where((n) => !n.isExpiredAt(now)).toList();
+    if (visible.isEmpty && !feed.hasMore) {
       return [
         Padding(
           padding: const EdgeInsets.all(padding24),
@@ -86,7 +98,7 @@ class NewsListView extends ConsumerWidget {
     }
     final notifier = ref.read(newsFeedProvider(filter).notifier);
     return [
-      for (final item in feed.items) _NewsTile(item: item),
+      for (final item in visible) _NewsTile(item: item),
       if (feed.isLoadingMore)
         const Padding(
           padding: EdgeInsets.all(padding16),

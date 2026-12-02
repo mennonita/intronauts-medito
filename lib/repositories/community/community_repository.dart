@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/exceptions/app_error.dart';
@@ -35,10 +36,21 @@ abstract class CommunityRepository {
   Future<Uri> createPrintLink(String id, PrintOptions options);
 }
 
+/// Solo las compilaciones que no son de producción aceptan enlaces `http`:
+/// las de depuración, el sabor `dev` o las que hablan con un servidor `http`
+/// (la red local de pruebas). Una compilación de tienda con servidor `https`
+/// exige `https`.
+bool get allowInsecureCommunityLinks =>
+    kDebugMode || isDevFlavor || Uri.tryParse(contentBaseUrl)?.scheme == 'http';
+
 class CommunityRepositoryImpl implements CommunityRepository {
-  CommunityRepositoryImpl({required this.client});
+  CommunityRepositoryImpl({required this.client, bool? allowHttpLinks})
+    : allowHttpLinks = allowHttpLinks ?? allowInsecureCommunityLinks;
 
   final HttpApiService client;
+
+  /// Si se acepta un enlace de impresión `http` (solo fuera de producción).
+  final bool allowHttpLinks;
 
   @override
   Future<CommunityFeatures> fetchFeatures() async {
@@ -110,7 +122,9 @@ class CommunityRepositoryImpl implements CommunityRepository {
     );
     final url = response['url'];
     final uri = url is String ? Uri.tryParse(url) : null;
-    if (uri == null || !(uri.scheme == 'https' || uri.scheme == 'http')) {
+    final secure = uri?.scheme == 'https';
+    final allowedHttp = allowHttpLinks && uri?.scheme == 'http';
+    if (uri == null || uri.host.isEmpty || !(secure || allowedHttp)) {
       throw const UnknownError();
     }
     return uri;

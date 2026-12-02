@@ -2866,5 +2866,6 @@
   "communityIncludeTranslation": "Include translation",
   "communityPrintOpen": "Open to print",
   "communityPrintError": "Couldn't prepare the printable version. Try again.",
-  "communityLinkError": "Couldn't open the link."
+  "communityLinkError": "Couldn't open the link.",
+  "communityNewsExpired": "This announcement has expired."
 }

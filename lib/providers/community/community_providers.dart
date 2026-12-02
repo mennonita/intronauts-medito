@@ -56,6 +56,36 @@ final eventsProvider = FutureProvider.autoDispose
       retry: _noRetry,
     );
 
+/// Hora actual para las secciones de comunidad; las pruebas la reemplazan.
+final communityClockProvider = Provider<DateTime Function()>(
+  (ref) => DateTime.now,
+);
+
+/// Días hacia adelante que cubre «Próximos eventos» (el servidor acepta
+/// ventanas de hasta 120).
+const kUpcomingWindowDays = 90;
+
+/// Máximo de eventos en «Próximos eventos».
+const kUpcomingLimit = 20;
+
+/// «Próximos eventos»: desde ahora y con el filtro activo, sin depender del
+/// mes visible en el calendario.
+final upcomingEventsProvider = FutureProvider.autoDispose
+    .family<List<TeachingEvent>, SanghaFilter>((ref, sangha) async {
+      final now = ref.read(communityClockProvider)();
+      final events = await ref
+          .watch(communityRepositoryProvider)
+          .fetchEvents(
+            from: now,
+            to: now.add(const Duration(days: kUpcomingWindowDays)),
+            sangha: sangha,
+          );
+      return events
+          .where((e) => e.endsAt.isAfter(now))
+          .take(kUpcomingLimit)
+          .toList();
+    }, retry: _noRetry);
+
 /// Comunicados cargados hasta ahora para un filtro.
 class NewsFeed {
   const NewsFeed({

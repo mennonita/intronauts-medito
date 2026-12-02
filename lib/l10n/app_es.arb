@@ -1681,5 +1681,6 @@
   "communityIncludeTranslation": "Incluir traducción",
   "communityPrintOpen": "Abrir para imprimir",
   "communityPrintError": "No se pudo preparar la versión para imprimir. Inténtalo de nuevo.",
-  "communityLinkError": "No se pudo abrir el enlace."
+  "communityLinkError": "No se pudo abrir el enlace.",
+  "communityNewsExpired": "Este comunicado ya venció."
 }

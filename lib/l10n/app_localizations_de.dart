@@ -4039,4 +4039,7 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get communityLinkError => 'Couldn\'t open the link.';
+
+  @override
+  String get communityNewsExpired => 'This announcement has expired.';
 }

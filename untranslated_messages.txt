@@ -94,6 +94,7 @@
     "communityIncludeTranslation",
     "communityPrintOpen",
     "communityPrintError",
-    "communityLinkError"
+    "communityLinkError",
+    "communityNewsExpired"
   ]
 }

@@ -60,14 +60,21 @@ void main() {
       await tester.pumpWidget(
         await communityTestApp(
           repository: repo,
-          child: TeachingsCalendarView(now: now),
+          clock: () => now,
+          child: const TeachingsCalendarView(),
         ),
       );
       await tester.pumpAndSettle();
 
-      expect(repo.eventCalls.first.sangha, isNull);
-      expect(repo.eventCalls.first.from, DateTime(2026, 12));
-      expect(repo.eventCalls.first.to, DateTime(2027, 2));
+      // Mes visible (diciembre y enero) y «Próximos» desde ahora, sin filtro.
+      expect(repo.eventCalls.map((c) => c.sangha), everyElement(isNull));
+      expect(
+        repo.eventCalls.where(
+          (c) => c.from == DateTime(2026, 12) && c.to == DateTime(2027, 2),
+        ),
+        hasLength(1),
+      );
+      expect(repo.eventCalls.where((c) => c.from == now), hasLength(1));
       final all = tester.widget<ChoiceChip>(
         find.byKey(const ValueKey('sangha_filter_all')),
       );
@@ -85,7 +92,8 @@ void main() {
       await tester.pumpWidget(
         await communityTestApp(
           repository: repo,
-          child: TeachingsCalendarView(now: now),
+          clock: () => now,
+          child: const TeachingsCalendarView(),
         ),
       );
       await tester.pumpAndSettle();
@@ -93,7 +101,9 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('sangha_filter_s-puebla')));
       await tester.pumpAndSettle();
 
-      expect(repo.eventCalls.last.sangha, 's-puebla');
+      final afterFilter = repo.eventCalls.skip(2).toList();
+      expect(afterFilter, hasLength(2));
+      expect(afterFilter.map((c) => c.sangha), everyElement('s-puebla'));
       final chip = tester.widget<ChoiceChip>(
         find.byKey(const ValueKey('sangha_filter_s-puebla')),
       );
@@ -107,6 +117,40 @@ void main() {
       expect(repo.eventCalls.last.sangha, isNull);
     });
 
+    testWidgets('«Próximos eventos» parte de ahora aunque se vean meses '
+        'anteriores, y respeta el filtro', (tester) async {
+      tallScreen(tester);
+      final repo = repository();
+      await tester.pumpWidget(
+        await communityTestApp(
+          repository: repo,
+          clock: () => now,
+          child: const TeachingsCalendarView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('sangha_filter_s-puebla')));
+      await tester.pumpAndSettle();
+
+      // Dos meses atrás: octubre.
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byIcon(Icons.chevron_left));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('octubre'), findsWidgets);
+      final october = repo.eventCalls.where(
+        (c) => c.from == DateTime(2026, 10),
+      );
+      expect(october.single.sangha, 's-puebla');
+      // Octubre no tiene eventos, pero «Próximos» sigue mostrando diciembre.
+      expect(find.byKey(const ValueKey('upcoming_puebla')), findsOneWidget);
+      expect(find.byKey(const ValueKey('upcoming_general')), findsNothing);
+      final upcomingCalls = repo.eventCalls.where((c) => c.from == now);
+      expect(upcomingCalls.every((c) => !c.from.isBefore(now)), isTrue);
+      expect(upcomingCalls.last.sangha, 's-puebla');
+    });
+
     testWidgets('sin la bandera sanghas no hay fichas de filtro', (
       tester,
     ) async {
@@ -115,7 +159,8 @@ void main() {
       await tester.pumpWidget(
         await communityTestApp(
           repository: repo,
-          child: TeachingsCalendarView(now: now),
+          clock: () => now,
+          child: const TeachingsCalendarView(),
         ),
       );
       await tester.pumpAndSettle();
@@ -141,7 +186,8 @@ void main() {
         await communityTestApp(
           repository: repo,
           launched: launched,
-          child: TeachingsCalendarView(now: now),
+          clock: () => now,
+          child: const TeachingsCalendarView(),
         ),
       );
       await tester.pumpAndSettle();

@@ -66,26 +66,81 @@ DateTime? announcementExpiry(AnnouncementModel announcement) {
   return DateTime.tryParse(raw);
 }
 
+/// Vigila el vencimiento del comunicado que está a la vista.
+///
+/// Vive fuera de la construcción del proveedor del comunicado: una recarga
+/// (al volver a la app o a Inicio) no cancela el temporizador, así que si la
+/// respuesta tarda y mientras tanto llega `expiresAt`, el comunicado se
+/// oculta igual. Solo una respuesta nueva reemplaza lo que se vigila.
+class AnnouncementExpiryWatch {
+  AnnouncementExpiryWatch({required this.now, required this.onExpired});
+
+  final DateTime Function() now;
+  final void Function() onExpired;
+
+  Timer? _timer;
+  DateTime? _expiry;
+
+  /// Vencimiento del comunicado visible; `null` si no hay o no vence.
+  DateTime? get expiry => _expiry;
+
+  bool get isExpired {
+    final expiry = _expiry;
+    return expiry != null && !now().isBefore(expiry);
+  }
+
+  /// Empieza a vigilar [expiry] (o deja de vigilar si es `null`).
+  void watch(DateTime? expiry) {
+    _timer?.cancel();
+    _timer = null;
+    _expiry = expiry;
+    if (expiry == null) return;
+    final remaining = expiry.difference(now());
+    _timer = Timer(remaining.isNegative ? Duration.zero : remaining, _fire);
+  }
+
+  void _fire() {
+    _timer = null;
+    _expiry = null;
+    onExpired();
+  }
+
+  void dispose() {
+    _timer?.cancel();
+    _timer = null;
+  }
+}
+
+final announcementExpiryWatchProvider = Provider<AnnouncementExpiryWatch>((
+  ref,
+) {
+  final watch = AnnouncementExpiryWatch(
+    now: ref.watch(announcementClockProvider),
+    onExpired: () => ref.read(announcementExpiryTickProvider.notifier).bump(),
+  );
+  ref.onDispose(watch.dispose);
+  return watch;
+});
+
 @riverpod
 Future<AnnouncementModel?> fetchLatestAnnouncement(Ref ref) async {
   ref.keepAlive();
   ref.watch(announcementExpiryTickProvider);
   final now = ref.watch(announcementClockProvider);
+  final expiryWatch = ref.watch(announcementExpiryWatchProvider);
 
-  // Vencimiento del comunicado que se está mostrando, para decidir al volver
-  // a la app si hay que ocultarlo de inmediato.
-  DateTime? shownExpiry;
+  // Al volver a la app o a Inicio se vuelve a pedir. Si el comunicado visible
+  // ya venció (en segundo plano el temporizador puede no correr), se oculta
+  // de inmediato en lugar de esperar la respuesta.
   void refreshOrHide() {
-    final expiry = shownExpiry;
-    if (expiry != null && !now().isBefore(expiry)) {
+    if (expiryWatch.isExpired) {
+      expiryWatch.watch(null);
       ref.read(announcementExpiryTickProvider.notifier).bump();
     } else {
       ref.invalidateSelf();
     }
   }
 
-  // Se vuelve a pedir al regresar la app al frente y cuando Inicio vuelve a
-  // verse (cambio de pestaña).
   ref.listen<int>(appResumeCountProvider, (_, _) => refreshOrHide());
   ref.listen<int>(mainTabIndexProvider, (previous, next) {
     if (next == kHomeTabIndex && previous != kHomeTabIndex) refreshOrHide();
@@ -97,24 +152,19 @@ Future<AnnouncementModel?> fetchLatestAnnouncement(Ref ref) async {
   );
 
   final announcement = await homeRepository.fetchLatestAnnouncement();
+  // Una recarga más nueva ya reemplazó a esta: no tocar lo que se vigila.
+  if (!ref.mounted) return null;
 
   if (announcement == null || dismissedIds.contains(announcement.id)) {
+    expiryWatch.watch(null);
     return null;
   }
 
   final expiry = announcementExpiry(announcement);
-  if (expiry != null) {
-    final remaining = expiry.difference(now());
-    if (remaining <= Duration.zero) return null;
-    shownExpiry = expiry;
-    // Oculta el comunicado justo al vencer, aunque la pantalla siga abierta.
-    final timer = Timer(remaining, () {
-      if (ref.mounted) {
-        ref.read(announcementExpiryTickProvider.notifier).bump();
-      }
-    });
-    ref.onDispose(timer.cancel);
+  if (expiry != null && !now().isBefore(expiry)) {
+    expiryWatch.watch(null);
+    return null;
   }
-
+  expiryWatch.watch(expiry);
   return announcement;
 }

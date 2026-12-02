@@ -9,6 +9,7 @@ class NewsItem {
     required this.body,
     required this.publishedAt,
     this.sangha,
+    this.expiresAt,
   });
 
   final String id;
@@ -21,6 +22,14 @@ class NewsItem {
   /// `null` = comunicado general.
   final SanghaRef? sangha;
 
+  /// Cuándo deja de mostrarse; `null` = no vence.
+  final DateTime? expiresAt;
+
+  bool isExpiredAt(DateTime now) {
+    final expiry = expiresAt;
+    return expiry != null && !now.isBefore(expiry);
+  }
+
   static NewsItem? tryParse(Map<String, dynamic> json) {
     final id = jsonNonEmptyString(json['id']);
     final title = jsonNonEmptyString(json['title']);
@@ -32,6 +41,7 @@ class NewsItem {
       body: jsonString(json['body']) ?? '',
       publishedAt: publishedAt.toLocal(),
       sangha: SanghaRef.tryParse(json['sangha']),
+      expiresAt: jsonDate(json['expiresAt'])?.toLocal(),
     );
   }
 }

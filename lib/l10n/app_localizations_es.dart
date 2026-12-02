@@ -4016,4 +4016,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get communityLinkError => 'No se pudo abrir el enlace.';
+
+  @override
+  String get communityNewsExpired => 'Este comunicado ya venció.';
 }

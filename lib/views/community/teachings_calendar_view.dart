@@ -13,16 +13,11 @@ import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:medito/widgets/widgets.dart';
 import 'package:table_calendar/table_calendar.dart';
 
-/// Máximo de eventos en «Próximos eventos».
-const _kUpcomingLimit = 20;
-
 /// Calendario de enseñanzas: mes, eventos del día elegido y próximos, con
-/// filtro por sangha («Todas» por defecto).
+/// filtro por sangha («Todas» por defecto). «Próximos eventos» siempre parte
+/// de ahora, sin importar el mes que se esté viendo.
 class TeachingsCalendarView extends ConsumerStatefulWidget {
-  const TeachingsCalendarView({super.key, this.now});
-
-  /// Fecha de referencia; solo la fijan las pruebas.
-  final DateTime? now;
+  const TeachingsCalendarView({super.key});
 
   @override
   ConsumerState<TeachingsCalendarView> createState() =>
@@ -33,7 +28,7 @@ class _TeachingsCalendarViewState extends ConsumerState<TeachingsCalendarView> {
   late DateTime _focusedDay;
   late DateTime _selectedDay;
 
-  DateTime get _now => widget.now ?? DateTime.now();
+  DateTime get _now => ref.read(communityClockProvider)();
 
   @override
   void initState() {
@@ -50,6 +45,7 @@ class _TeachingsCalendarViewState extends ConsumerState<TeachingsCalendarView> {
     final window = eventsWindowFor(_focusedDay, filter);
     final eventsAsync = ref.watch(eventsProvider(window));
     final events = eventsAsync.value ?? const <TeachingEvent>[];
+    final upcomingAsync = ref.watch(upcomingEventsProvider(filter));
 
     return Scaffold(
       appBar: AppBar(title: Text(l10n.communityCalendarTitle)),
@@ -59,6 +55,7 @@ class _TeachingsCalendarViewState extends ConsumerState<TeachingsCalendarView> {
           onRefresh: () async {
             ref.invalidate(sanghasProvider);
             ref.invalidate(eventsProvider(window));
+            ref.invalidate(upcomingEventsProvider(filter));
             await ref
                 .read(eventsProvider(window).future)
                 .catchError((_) => const <TeachingEvent>[]);
@@ -75,21 +72,16 @@ class _TeachingsCalendarViewState extends ConsumerState<TeachingsCalendarView> {
                     .select(value),
               ),
               _calendar(context, events),
-              ...eventsAsync.when(
-                data: (_) => _lists(context, events),
-                loading: () => const [
-                  Padding(
-                    padding: EdgeInsets.all(padding24),
-                    child: Center(child: CircularProgressIndicator()),
-                  ),
-                ],
-                error: (err, _) => [
-                  MeditoErrorWidget(
-                    error: err is AppError ? err : const UnknownError(),
-                    isScaffold: false,
-                    onTap: () => ref.invalidate(eventsProvider(window)),
-                  ),
-                ],
+              ..._section(
+                eventsAsync,
+                retry: () => ref.invalidate(eventsProvider(window)),
+                data: (_) => _dayList(context, events),
+              ),
+              _heading(context, l10n.communityUpcoming),
+              ..._section(
+                upcomingAsync,
+                retry: () => ref.invalidate(upcomingEventsProvider(filter)),
+                data: (upcoming) => _upcomingList(context, upcoming),
               ),
             ],
           ),
@@ -167,31 +159,54 @@ class _TeachingsCalendarViewState extends ConsumerState<TeachingsCalendarView> {
     );
   }
 
-  List<Widget> _lists(BuildContext context, List<TeachingEvent> events) {
-    final l10n = AppLocalizations.of(context)!;
-    final now = _now;
-    final ofDay = events.where((e) => e.occursOn(_selectedDay)).toList();
-    final upcoming = events
-        .where((e) => e.endsAt.isAfter(now))
-        .take(_kUpcomingLimit)
-        .toList();
+  List<Widget> _section<T>(
+    AsyncValue<T> value, {
+    required VoidCallback retry,
+    required List<Widget> Function(T data) data,
+  }) {
+    return value.when(
+      data: data,
+      loading: () => const [
+        Padding(
+          padding: EdgeInsets.all(padding24),
+          child: Center(child: CircularProgressIndicator()),
+        ),
+      ],
+      error: (err, _) => [
+        MeditoErrorWidget(
+          error: err is AppError ? err : const UnknownError(),
+          isScaffold: false,
+          onTap: retry,
+        ),
+      ],
+    );
+  }
 
+  List<Widget> _dayList(BuildContext context, List<TeachingEvent> events) {
+    final l10n = AppLocalizations.of(context)!;
+    final ofDay = events.where((e) => e.occursOn(_selectedDay)).toList();
     return [
       _heading(context, formatLongDate(context, _selectedDay)),
       if (ofDay.isEmpty)
         _empty(context, l10n.communityNoEventsDay)
       else
         for (final event in ofDay) EventTile(event: event),
-      _heading(context, l10n.communityUpcoming),
-      if (upcoming.isEmpty)
-        _empty(context, l10n.communityNoUpcoming)
-      else
-        for (final event in upcoming)
-          EventTile(
-            key: ValueKey('upcoming_${event.id}'),
-            event: event,
-            showDate: true,
-          ),
+    ];
+  }
+
+  List<Widget> _upcomingList(
+    BuildContext context,
+    List<TeachingEvent> upcoming,
+  ) {
+    final l10n = AppLocalizations.of(context)!;
+    if (upcoming.isEmpty) return [_empty(context, l10n.communityNoUpcoming)];
+    return [
+      for (final event in upcoming)
+        EventTile(
+          key: ValueKey('upcoming_${event.id}'),
+          event: event,
+          showDate: true,
+        ),
     ];
   }
 

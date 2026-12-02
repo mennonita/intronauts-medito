@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,9 @@ class _Client extends Fake implements HttpApiService {}
 class _Server {
   AnnouncementModel? next;
   int calls = 0;
+
+  /// Si no es `null`, la respuesta queda pendiente hasta completarla.
+  Completer<AnnouncementModel?>? pending;
 }
 
 class _FakeHomeRepository extends HomeRepositoryImpl {
@@ -27,6 +32,8 @@ class _FakeHomeRepository extends HomeRepositoryImpl {
   @override
   Future<AnnouncementModel?> fetchLatestAnnouncement() async {
     server.calls++;
+    final pending = server.pending;
+    if (pending != null) return pending.future;
     return server.next;
   }
 }
@@ -39,6 +46,12 @@ AnnouncementModel _announcement(String id, {DateTime? expiresAt}) =>
       colorText: null,
       expiresAt: expiresAt?.toUtc().toIso8601String(),
     );
+
+/// Lo que vería la sección de Inicio: el mismo `when` que usa
+/// HomeAnnouncementSection (los datos previos se muestran durante un
+/// refresco, no durante una recarga).
+AnnouncementModel? _visible(AsyncValue<AnnouncementModel?> state) =>
+    state.when(data: (a) => a, loading: () => null, error: (_, _) => null);
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -189,6 +202,40 @@ void main() {
       expect(state.isLoading ? null : state.value, isNull);
       async.elapse(Duration.zero);
       expect(sub.read().value, isNull);
+    });
+  });
+
+  test('una recarga lenta que cruza expiresAt no deja visible el comunicado', () {
+    fakeAsync((async) {
+      final container = makeContainer();
+      addTearDown(container.dispose);
+      repository.next = _announcement(
+        'a1',
+        expiresAt: base.add(const Duration(minutes: 5)),
+      );
+      final sub = container.listen(fetchLatestAnnouncementProvider, (_, _) {});
+      async.elapse(Duration.zero);
+      expect(_visible(sub.read())?.id, 'a1');
+
+      // Al volver a Inicio se pide de nuevo y la respuesta se queda colgada.
+      repository.pending = Completer();
+      final tabs = container.read(mainTabIndexProvider.notifier);
+      tabs.select(1);
+      tabs.select(kHomeTabIndex);
+      async.elapse(Duration.zero);
+      expect(repository.calls, 2);
+      // Mientras tanto se sigue viendo el comunicado vigente.
+      expect(_visible(sub.read())?.id, 'a1');
+
+      now = base.add(const Duration(minutes: 5));
+      async.elapse(const Duration(minutes: 5));
+      expect(_visible(sub.read()), isNull);
+
+      // La respuesta colgada llega tarde con el mismo comunicado: sigue oculto.
+      repository.pending!.complete(repository.next);
+      repository.pending = null;
+      async.elapse(Duration.zero);
+      expect(_visible(sub.read()), isNull);
     });
   });
 }

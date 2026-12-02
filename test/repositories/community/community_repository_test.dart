@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/community/prayer_text.dart';
 import 'package:medito/repositories/community/community_repository.dart';
 import 'package:medito/services/network/http_api_service.dart';
@@ -143,6 +144,7 @@ void main() {
   );
 
   test('print-link: manda las opciones elegidas y devuelve la URL', () async {
+    repository = CommunityRepositoryImpl(client: client, allowHttpLinks: true);
     client.responses['texts/t%201/print-link'] = {
       'url': 'http://192.168.100.6:8814/medito/print/abc.def',
     };
@@ -158,6 +160,65 @@ void main() {
     });
     expect(uri.toString(), 'http://192.168.100.6:8814/medito/print/abc.def');
   });
+
+  group('print-link en producción (servidor https)', () {
+    const options = PrintOptions(
+      phonetics: true,
+      tibetan: true,
+      translation: true,
+    );
+
+    setUp(() {
+      repository = CommunityRepositoryImpl(
+        client: client,
+        allowHttpLinks: false,
+      );
+    });
+
+    test('rechaza un enlace http', () async {
+      client.responses['texts/t1/print-link'] = {
+        'url': 'http://192.168.100.6:8814/medito/print/abc.def',
+      };
+      await expectLater(
+        repository.createPrintLink('t1', options),
+        throwsA(isA<AppError>()),
+      );
+    });
+
+    test('acepta un enlace https', () async {
+      client.responses['texts/t1/print-link'] = {
+        'url': 'https://casatibet.example.org/medito/print/abc.def',
+      };
+      final uri = await repository.createPrintLink('t1', options);
+      expect(uri.scheme, 'https');
+    });
+
+    test('rechaza otros esquemas', () async {
+      client.responses['texts/t1/print-link'] = {'url': 'javascript:alert(1)'};
+      await expectLater(
+        repository.createPrintLink('t1', options),
+        throwsA(isA<AppError>()),
+      );
+    });
+  });
+
+  test(
+    'print-link: fuera de producción acepta http (red local de pruebas)',
+    () async {
+      repository = CommunityRepositoryImpl(
+        client: client,
+        allowHttpLinks: true,
+      );
+      client.responses['texts/t1/print-link'] = {
+        'url': 'http://192.168.100.6:8814/medito/print/abc.def',
+      };
+      final uri = await repository.createPrintLink(
+        't1',
+        const PrintOptions(phonetics: true, tibetan: false, translation: true),
+      );
+      expect(uri.scheme, 'http');
+    },
+  );
 
   test(
     'text detail: conserva saltos de línea y omite bloques vacíos',

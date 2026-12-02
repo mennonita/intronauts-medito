@@ -49,8 +49,10 @@ class FakeCommunityRepository implements CommunityRepository {
     String? sangha,
   }) async {
     eventCalls.add((from: from, to: to, sangha: sangha));
+    // Como el servidor: eventos que se cruzan con la ventana.
     return events
         .where((e) => sangha == null || e.sangha?.id == sangha)
+        .where((e) => e.startsAt.isBefore(to) && e.endsAt.isAfter(from))
         .toList();
   }
 
@@ -84,6 +86,7 @@ Future<Widget> communityTestApp({
   required Widget child,
   List<Uri>? launched,
   Map<String, Object> prefs = const {},
+  DateTime Function()? clock,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final sharedPrefs = await SharedPreferences.getInstance();
@@ -91,6 +94,7 @@ Future<Widget> communityTestApp({
     overrides: [
       communityRepositoryProvider.overrideWithValue(repository),
       sharedPreferencesProvider.overrideWithValue(sharedPrefs),
+      if (clock != null) communityClockProvider.overrideWithValue(clock),
       externalUrlLauncherProvider.overrideWithValue((uri) async {
         launched?.add(uri);
         return true;
