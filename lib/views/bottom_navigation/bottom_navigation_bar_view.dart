@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/l10n/app_localizations.dart';
+import 'package:medito/providers/home/app_visibility_provider.dart';
 import 'package:medito/providers/providers.dart';
 import 'package:medito/providers/stats_provider.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
@@ -57,6 +58,17 @@ class _BottomNavigationBarViewState
 
     _initializeStats();
     if (_currentPageIndex == _homeIndex) unawaited(reportWatchPresence());
+    // Publica la pestaña inicial (después del primer cuadro: no se puede
+    // cambiar un proveedor mientras se construye el árbol).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _publishTab(_currentPageIndex);
+    });
+  }
+
+  /// Avisa qué pestaña se ve, para que Inicio refresque su comunicado al
+  /// volver a estar a la vista.
+  void _publishTab(int index) {
+    ref.read(mainTabIndexProvider.notifier).select(index);
   }
 
   Future<void> _initializeStats() async {
@@ -177,6 +189,7 @@ class _BottomNavigationBarViewState
     setState(() {
       _currentPageIndex = index;
     });
+    _publishTab(index);
 
     if (index <= _exploreIndex) {
       ref

@@ -169,6 +169,14 @@ class HTTPConstants {
   static const String searchTracks = 'search/tracks';
   static const String tags = 'tags';
 
+  // COMUNIDAD (secciones que activa cada instalación con GET /features)
+  static const String communityFeatures = 'features';
+  static const String communitySanghas = 'sanghas';
+  static const String communityEvents = 'events';
+  static const String communityNews = 'news';
+  static const String communityTexts = 'texts';
+  static const String communityPrintLink = 'print-link';
+
   // AUTH END POINTS
   static const String authSignIn = 'signin';
   static const String authOtpRequest = 'otp/request';

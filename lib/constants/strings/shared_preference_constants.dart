@@ -226,4 +226,15 @@ class SharedPreferenceConstants {
   // Cover URL of the timer track, last fetched; shown behind the Timer
   // screen (offline from the image disk cache).
   static const String timerCoverUrl = 'timer_cover_url';
+
+  // Comunidad: últimas secciones activas que respondió GET /features (JSON),
+  // para pintar Explorar sin esperar a la red.
+  static const String communityFeaturesCache = 'community_features_cache';
+  // Lector de textos: qué campos se muestran (se recuerda entre aperturas).
+  static const String communityReaderShowTibetan =
+      'community_reader_show_tibetan';
+  static const String communityReaderShowPhonetics =
+      'community_reader_show_phonetics';
+  static const String communityReaderShowTranslation =
+      'community_reader_show_translation';
 }

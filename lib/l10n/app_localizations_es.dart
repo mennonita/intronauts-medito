@@ -3917,4 +3917,103 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get recapPrevious => 'Anterior';
+
+  @override
+  String get communitySectionTitle => 'Comunidad';
+
+  @override
+  String get communityCalendarTitle => 'Calendario de enseñanzas';
+
+  @override
+  String get communityCalendarSubtitle => 'Eventos de todas las sanghas';
+
+  @override
+  String get communityNewsTitle => 'Comunicados';
+
+  @override
+  String get communityNewsSubtitle => 'Avisos para la comunidad';
+
+  @override
+  String get communityTextsTitle => 'Textos y oraciones';
+
+  @override
+  String get communityTextsSubtitle => 'Para leer, practicar e imprimir';
+
+  @override
+  String get communityDonate => 'Donar';
+
+  @override
+  String get communityDonateThanks => 'Gracias por tu donativo.';
+
+  @override
+  String get communityFilterAll => 'Todas';
+
+  @override
+  String get communityGeneral => 'General';
+
+  @override
+  String get communityCancelled => 'Cancelado';
+
+  @override
+  String get communityJoinOnline => 'Unirse en línea';
+
+  @override
+  String get communityUpcoming => 'Próximos eventos';
+
+  @override
+  String get communityNoEventsDay => 'No hay eventos este día.';
+
+  @override
+  String get communityNoUpcoming => 'No hay eventos próximos.';
+
+  @override
+  String get communityNoNews => 'Todavía no hay comunicados.';
+
+  @override
+  String get communityLoadMore => 'Cargar más';
+
+  @override
+  String get communityLoadMoreFailed =>
+      'No se pudieron cargar más. Toca para reintentar.';
+
+  @override
+  String get communityNoTexts => 'Todavía no hay textos.';
+
+  @override
+  String get communityShowTibetan => 'Tibetano';
+
+  @override
+  String get communityShowPhonetics => 'Fonética';
+
+  @override
+  String get communityShowTranslation => 'Traducción';
+
+  @override
+  String get communityGuidedPractices => 'Prácticas guiadas';
+
+  @override
+  String get communityPrint => 'Imprimir';
+
+  @override
+  String get communityPrintHint =>
+      'Se abre en tu navegador para imprimirlo o guardarlo como PDF.';
+
+  @override
+  String get communityIncludePhonetics => 'Incluir fonética';
+
+  @override
+  String get communityIncludeTibetan => 'Incluir tibetano';
+
+  @override
+  String get communityIncludeTranslation => 'Incluir traducción';
+
+  @override
+  String get communityPrintOpen => 'Abrir para imprimir';
+
+  @override
+  String get communityPrintError =>
+      'No se pudo preparar la versión para imprimir. Inténtalo de nuevo.';
+
+  @override
+  String get communityLinkError => 'No se pudo abrir el enlace.';
 }

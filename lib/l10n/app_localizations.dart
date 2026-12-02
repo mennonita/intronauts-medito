@@ -6663,6 +6663,198 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Previous'**
   String get recapPrevious;
+
+  /// No description provided for @communitySectionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Community'**
+  String get communitySectionTitle;
+
+  /// No description provided for @communityCalendarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Teachings calendar'**
+  String get communityCalendarTitle;
+
+  /// No description provided for @communityCalendarSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Events from every sangha'**
+  String get communityCalendarSubtitle;
+
+  /// No description provided for @communityNewsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Announcements'**
+  String get communityNewsTitle;
+
+  /// No description provided for @communityNewsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'News for the community'**
+  String get communityNewsSubtitle;
+
+  /// No description provided for @communityTextsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Texts and prayers'**
+  String get communityTextsTitle;
+
+  /// No description provided for @communityTextsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Read, practice and print'**
+  String get communityTextsSubtitle;
+
+  /// No description provided for @communityDonate.
+  ///
+  /// In en, this message translates to:
+  /// **'Donate'**
+  String get communityDonate;
+
+  /// No description provided for @communityDonateThanks.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you for your donation.'**
+  String get communityDonateThanks;
+
+  /// No description provided for @communityFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get communityFilterAll;
+
+  /// No description provided for @communityGeneral.
+  ///
+  /// In en, this message translates to:
+  /// **'General'**
+  String get communityGeneral;
+
+  /// No description provided for @communityCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Cancelled'**
+  String get communityCancelled;
+
+  /// No description provided for @communityJoinOnline.
+  ///
+  /// In en, this message translates to:
+  /// **'Join online'**
+  String get communityJoinOnline;
+
+  /// No description provided for @communityUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'Upcoming events'**
+  String get communityUpcoming;
+
+  /// No description provided for @communityNoEventsDay.
+  ///
+  /// In en, this message translates to:
+  /// **'No events on this day.'**
+  String get communityNoEventsDay;
+
+  /// No description provided for @communityNoUpcoming.
+  ///
+  /// In en, this message translates to:
+  /// **'No upcoming events.'**
+  String get communityNoUpcoming;
+
+  /// No description provided for @communityNoNews.
+  ///
+  /// In en, this message translates to:
+  /// **'No announcements yet.'**
+  String get communityNoNews;
+
+  /// No description provided for @communityLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get communityLoadMore;
+
+  /// No description provided for @communityLoadMoreFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load more. Tap to try again.'**
+  String get communityLoadMoreFailed;
+
+  /// No description provided for @communityNoTexts.
+  ///
+  /// In en, this message translates to:
+  /// **'No texts yet.'**
+  String get communityNoTexts;
+
+  /// No description provided for @communityShowTibetan.
+  ///
+  /// In en, this message translates to:
+  /// **'Tibetan'**
+  String get communityShowTibetan;
+
+  /// No description provided for @communityShowPhonetics.
+  ///
+  /// In en, this message translates to:
+  /// **'Phonetics'**
+  String get communityShowPhonetics;
+
+  /// No description provided for @communityShowTranslation.
+  ///
+  /// In en, this message translates to:
+  /// **'Translation'**
+  String get communityShowTranslation;
+
+  /// No description provided for @communityGuidedPractices.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided practices'**
+  String get communityGuidedPractices;
+
+  /// No description provided for @communityPrint.
+  ///
+  /// In en, this message translates to:
+  /// **'Print'**
+  String get communityPrint;
+
+  /// No description provided for @communityPrintHint.
+  ///
+  /// In en, this message translates to:
+  /// **'It opens in your browser so you can print it or save it as a PDF.'**
+  String get communityPrintHint;
+
+  /// No description provided for @communityIncludePhonetics.
+  ///
+  /// In en, this message translates to:
+  /// **'Include phonetics'**
+  String get communityIncludePhonetics;
+
+  /// No description provided for @communityIncludeTibetan.
+  ///
+  /// In en, this message translates to:
+  /// **'Include Tibetan'**
+  String get communityIncludeTibetan;
+
+  /// No description provided for @communityIncludeTranslation.
+  ///
+  /// In en, this message translates to:
+  /// **'Include translation'**
+  String get communityIncludeTranslation;
+
+  /// No description provided for @communityPrintOpen.
+  ///
+  /// In en, this message translates to:
+  /// **'Open to print'**
+  String get communityPrintOpen;
+
+  /// No description provided for @communityPrintError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t prepare the printable version. Try again.'**
+  String get communityPrintError;
+
+  /// No description provided for @communityLinkError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the link.'**
+  String get communityLinkError;
 }
 
 class _AppLocalizationsDelegate

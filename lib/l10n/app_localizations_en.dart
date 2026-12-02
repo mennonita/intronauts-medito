@@ -3875,4 +3875,103 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get recapPrevious => 'Previous';
+
+  @override
+  String get communitySectionTitle => 'Community';
+
+  @override
+  String get communityCalendarTitle => 'Teachings calendar';
+
+  @override
+  String get communityCalendarSubtitle => 'Events from every sangha';
+
+  @override
+  String get communityNewsTitle => 'Announcements';
+
+  @override
+  String get communityNewsSubtitle => 'News for the community';
+
+  @override
+  String get communityTextsTitle => 'Texts and prayers';
+
+  @override
+  String get communityTextsSubtitle => 'Read, practice and print';
+
+  @override
+  String get communityDonate => 'Donate';
+
+  @override
+  String get communityDonateThanks => 'Thank you for your donation.';
+
+  @override
+  String get communityFilterAll => 'All';
+
+  @override
+  String get communityGeneral => 'General';
+
+  @override
+  String get communityCancelled => 'Cancelled';
+
+  @override
+  String get communityJoinOnline => 'Join online';
+
+  @override
+  String get communityUpcoming => 'Upcoming events';
+
+  @override
+  String get communityNoEventsDay => 'No events on this day.';
+
+  @override
+  String get communityNoUpcoming => 'No upcoming events.';
+
+  @override
+  String get communityNoNews => 'No announcements yet.';
+
+  @override
+  String get communityLoadMore => 'Load more';
+
+  @override
+  String get communityLoadMoreFailed =>
+      'Couldn\'t load more. Tap to try again.';
+
+  @override
+  String get communityNoTexts => 'No texts yet.';
+
+  @override
+  String get communityShowTibetan => 'Tibetan';
+
+  @override
+  String get communityShowPhonetics => 'Phonetics';
+
+  @override
+  String get communityShowTranslation => 'Translation';
+
+  @override
+  String get communityGuidedPractices => 'Guided practices';
+
+  @override
+  String get communityPrint => 'Print';
+
+  @override
+  String get communityPrintHint =>
+      'It opens in your browser so you can print it or save it as a PDF.';
+
+  @override
+  String get communityIncludePhonetics => 'Include phonetics';
+
+  @override
+  String get communityIncludeTibetan => 'Include Tibetan';
+
+  @override
+  String get communityIncludeTranslation => 'Include translation';
+
+  @override
+  String get communityPrintOpen => 'Open to print';
+
+  @override
+  String get communityPrintError =>
+      'Couldn\'t prepare the printable version. Try again.';
+
+  @override
+  String get communityLinkError => 'Couldn\'t open the link.';
 }

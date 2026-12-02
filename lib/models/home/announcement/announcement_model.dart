@@ -13,6 +13,8 @@ abstract class AnnouncementModel with _$AnnouncementModel {
     String? ctaTitle,
     String? ctaType,
     String? ctaPath,
+    // Fecha ISO en que el comunicado deja de mostrarse (opcional).
+    String? expiresAt,
   }) = _AnnouncementModel;
 
   factory AnnouncementModel.fromJson(Map<String, Object?> json) =>

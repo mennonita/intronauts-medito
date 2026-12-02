@@ -6,7 +6,9 @@ import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/explore/track_search_provider.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
+import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/utils/logger.dart';
+import 'package:medito/views/community/community_explore_entries.dart';
 import 'package:medito/views/explore/widgets/pack_grid_sliver.dart';
 import 'package:medito/views/home/widgets/header/home_header_widget.dart';
 import 'package:medito/views/tags/widgets/tag_chips.dart';
@@ -36,6 +38,7 @@ class ExploreViewState extends ConsumerState<ExploreView> {
     if (_hasLoadedData) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       ref.invalidate(explorePacksProvider);
+      ref.read(featuresProvider.notifier).refresh();
       _hasLoadedData = true;
     });
   }
@@ -43,6 +46,7 @@ class ExploreViewState extends ConsumerState<ExploreView> {
   Future<void> _refresh() async {
     AppLogger.d('ExploreView', 'Refreshing explore list');
     ref.invalidate(explorePacksProvider);
+    await ref.read(featuresProvider.notifier).refresh();
   }
 
   @override
@@ -79,6 +83,9 @@ class ExploreViewState extends ConsumerState<ExploreView> {
                     padding: EdgeInsets.only(top: padding8),
                   ),
                 ),
+                // Accesos de comunidad (calendario, comunicados, textos,
+                // donar). Sin secciones activas no ocupan espacio.
+                const SliverToBoxAdapter(child: CommunityExploreEntries()),
                 ..._buildPacks(),
                 SliverPadding(
                   padding: EdgeInsets.only(
