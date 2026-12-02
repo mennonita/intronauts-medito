@@ -358,7 +358,7 @@ class HttpApiService {
       }
 
       if (response.statusCode >= HttpStatus.multipleChoices) {
-        throw _errorFor(response.statusCode, content);
+        throw _errorFor(response.statusCode, content, request.uri);
       }
 
       _retryCount = 0;
@@ -400,20 +400,28 @@ class HttpApiService {
   /// El único lector de respuestas con error, para la primera petición y
   /// para el reintento después de renovar el token (CM-20). Un 403, 409,
   /// 422 o 429 cuyo cuerpo es JSON con un `code` de texto es un
-  /// [ApiRejectedError]; todo lo demás se comporta como siempre.
-  AppError _errorFor(int statusCode, String content) {
+  /// [ApiRejectedError]. En la comunidad social (`community/...`) también
+  /// lo es un 404 con `code: "not_found"`, para decir «ya no está
+  /// disponible» en vez de guardar el envío para reintentar. Todo lo demás
+  /// se comporta como siempre.
+  AppError _errorFor(int statusCode, String content, Uri uri) {
     const rejected = {
       HttpStatus.forbidden,
       HttpStatus.conflict,
       HttpStatus.unprocessableEntity,
       HttpStatus.tooManyRequests,
     };
-    if (rejected.contains(statusCode) && content.isNotEmpty) {
+    final socialNotFound =
+        statusCode == HttpStatus.notFound && _isSocialRoute(uri);
+    if ((rejected.contains(statusCode) || socialNotFound) &&
+        content.isNotEmpty) {
       try {
         final decoded = jsonDecode(content);
         if (decoded is Map<String, dynamic>) {
           final code = decoded['code'];
-          if (code is String && code.isNotEmpty) {
+          if (code is String &&
+              code.isNotEmpty &&
+              (!socialNotFound || code == 'not_found')) {
             final retry = decoded['retryAfterSeconds'];
             final message = decoded['error'];
             AppLogger.w('HTTP', 'Request rejected: $statusCode $code');
@@ -434,6 +442,14 @@ class HttpApiService {
       }
     }
     return _handleErrorResponse(statusCode);
+  }
+
+  /// Rutas de la comunidad social: `.../community/<sección>/...`. Las de
+  /// calendario, noticias y textos no llevan `community/` en la ruta.
+  static bool _isSocialRoute(Uri uri) {
+    final segments = uri.pathSegments;
+    final index = segments.indexOf('community');
+    return index >= 0 && index < segments.length - 1;
   }
 
   AppError _handleErrorResponse(int statusCode) {
@@ -529,7 +545,7 @@ class HttpApiService {
             'Request still failing after token refresh: ${response.statusCode}';
         AppLogger.w('HTTP', errorMsg);
         await _addHttpDebugLog(errorMsg);
-        throw _errorFor(response.statusCode, content);
+        throw _errorFor(response.statusCode, content, request.uri);
       }
 
       // Successfully completed the request after token refresh, reset retry counter

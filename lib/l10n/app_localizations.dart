@@ -7093,6 +7093,12 @@ abstract class AppLocalizations {
   /// Comunidad social
   ///
   /// In en, this message translates to:
+  /// **'This post is no longer available.'**
+  String get socialErrorPostGone;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
   /// **'First choose your community name.'**
   String get socialErrorNameRequired;
 
@@ -7627,7 +7633,7 @@ abstract class AppLocalizations {
   /// Comunidad social
   ///
   /// In en, this message translates to:
-  /// **'The answer may help others. Nobody will know you asked.'**
+  /// **'The community will see your question and the answer, without your name. The answering team and the moderation team can see who wrote it.'**
   String get socialSharePublicAnonymousHelp;
 
   /// Comunidad social
@@ -7651,13 +7657,13 @@ abstract class AppLocalizations {
   /// Comunidad social
   ///
   /// In en, this message translates to:
-  /// **'Only you will see the answer. It is never published.'**
+  /// **'Only you and the answering team will see it. It is never published.'**
   String get socialSharePrivateHelp;
 
   /// Comunidad social
   ///
   /// In en, this message translates to:
-  /// **'Until the team answers it, only you can see it.'**
+  /// **'Until the team answers it, only you and the answering team can see it.'**
   String get socialQuestionPrivacyNote;
 
   /// Comunidad social

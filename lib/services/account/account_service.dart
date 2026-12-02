@@ -179,6 +179,8 @@ class AccountService {
       await _clearMantraCounter();
       await PracticeExport.clearForAccountChange();
       await _clearHealthQueue();
+      // Los envíos sociales pendientes no pasan a la siguiente cuenta (CM-64).
+      await _clearSocial?.call();
       await _authRepository.signOut();
       await _statsManager.clearAllStats();
       // Si no, la siguiente cuenta que entre en este teléfono mezclaría (y

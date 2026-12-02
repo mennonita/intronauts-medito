@@ -3,7 +3,6 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
-import 'package:medito/models/social/social_models.dart';
 import 'package:medito/models/social/social_pending_item.dart';
 import 'package:medito/providers/social/social_actions.dart';
 import 'package:medito/providers/social/social_generation_provider.dart';
@@ -22,7 +21,11 @@ typedef SocialItemBuilder =
     );
 
 /// Muestra el resultado de un envío que cerró la redacción.
-void reportSocialSend(BuildContext context, SocialSendResult result) {
+void reportSocialSend(
+  BuildContext context,
+  SocialSendResult result,
+  SocialPendingKind kind,
+) {
   final l10n = AppLocalizations.of(context)!;
   switch (result.status) {
     case SocialSendStatus.pending:
@@ -32,7 +35,10 @@ void reportSocialSend(BuildContext context, SocialSendResult result) {
     case SocialSendStatus.expired:
       showSocialSnack(context, l10n.socialPendingExpired);
     case SocialSendStatus.rejected:
-      showSocialSnack(context, socialErrorMessage(context, result.error!));
+      showSocialSnack(
+        context,
+        socialSendErrorMessage(context, kind, result.error!),
+      );
     case SocialSendStatus.sent:
     case SocialSendStatus.discarded:
       break;
@@ -47,7 +53,8 @@ class SocialMutedBanner extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(socialProfileProvider).value;
     final sanction = profile?.sanction;
-    if (sanction == null || sanction.kind != SocialSanctionKind.muted) {
+    if (sanction == null ||
+        !profile!.isMutedAt(ref.read(socialClockProvider)())) {
       return const SizedBox.shrink();
     }
     final l10n = AppLocalizations.of(context)!;
@@ -130,18 +137,19 @@ class _SocialComposeSheetState extends ConsumerState<SocialComposeSheet> {
   Future<void> _submit() async {
     if (!_valid || _sending) return;
     final firstAttemptAt = _firstAttemptAt ??= ref.read(socialClockProvider)();
+    final item = widget.buildItem(_clientKey, _body, firstAttemptAt);
+    // Mientras se envía, el texto y las opciones no cambian: lo que se ve es
+    // lo que se mandó (CM-69).
     setState(() {
       _sending = true;
       _error = null;
     });
-    final result = await ref
-        .read(socialActionsProvider)
-        .send(widget.buildItem(_clientKey, _body, firstAttemptAt));
+    final result = await ref.read(socialActionsProvider).send(item);
     if (!mounted) return;
     if (result.status == SocialSendStatus.rejected) {
       setState(() {
         _sending = false;
-        _error = socialErrorMessage(context, result.error!);
+        _error = socialSendErrorMessage(context, item.kind, result.error!);
       });
       return;
     }
@@ -166,7 +174,7 @@ class _SocialComposeSheetState extends ConsumerState<SocialComposeSheet> {
     final length = _body.runes.length;
     final tooShort = length > 0 && length < widget.minLength;
     final profile = ref.watch(socialProfileProvider).value;
-    final muted = profile?.isMuted ?? false;
+    final muted = profile?.isMutedAt(ref.read(socialClockProvider)()) ?? false;
     return Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
       child: SafeArea(
@@ -183,6 +191,7 @@ class _SocialComposeSheetState extends ConsumerState<SocialComposeSheet> {
                 key: const ValueKey('social_compose_text'),
                 controller: _text,
                 autofocus: true,
+                readOnly: _sending,
                 minLines: 3,
                 maxLines: 8,
                 maxLength: widget.maxLength,
@@ -194,7 +203,15 @@ class _SocialComposeSheetState extends ConsumerState<SocialComposeSheet> {
                   errorText: tooShort ? widget.minLengthMessage : null,
                 ),
               ),
-              ?widget.extra,
+              if (widget.extra != null)
+                AbsorbPointer(
+                  key: const ValueKey('social_compose_options'),
+                  absorbing: _sending,
+                  child: Opacity(
+                    opacity: _sending ? 0.5 : 1,
+                    child: widget.extra,
+                  ),
+                ),
               if (_error != null)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: padding8),
@@ -271,7 +288,7 @@ class _PendingCardState extends ConsumerState<_PendingCard> {
     final result = await ref.read(socialActionsProvider).send(widget.item);
     if (!mounted) return;
     setState(() => _sending = false);
-    reportSocialSend(context, result);
+    reportSocialSend(context, result, widget.item.kind);
   }
 
   @override

@@ -10,6 +10,13 @@ const kSocialNameMax = 60;
 final _whitespace = RegExp(r'\s+');
 final _allowed = RegExp(r"^[\p{L}\p{M} .'\-]+$", unicode: true);
 final _letter = RegExp(r'\p{L}', unicode: true);
+final _mark = RegExp(r'\p{M}', unicode: true);
+
+/// Largo del nombre sin contar los acentos separados (marcas combinantes).
+/// Así «José» mide 4 escrito con «é» compuesta o con «e» más acento, igual
+/// que después de la normalización NFC que hace el servidor (D1). El
+/// teléfono no tiene un normalizador NFC: si hay duda, decide el servidor.
+int socialNameLength(String name) => name.replaceAll(_mark, '').runes.length;
 
 /// Quita espacios de los extremos y junta los repetidos.
 String normalizeSocialName(String raw) =>
@@ -19,7 +26,7 @@ String normalizeSocialName(String raw) =>
 /// espacios, `.`, `'` y `-`, y al menos dos palabras de dos letras o más.
 SocialNameProblem? checkSocialName(String raw) {
   final name = normalizeSocialName(raw);
-  final length = name.runes.length;
+  final length = socialNameLength(name);
   if (length < kSocialNameMin || length > kSocialNameMax) {
     return SocialNameProblem.length;
   }

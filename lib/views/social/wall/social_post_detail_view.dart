@@ -214,16 +214,23 @@ class _CommentComposerState extends ConsumerState<_CommentComposer> {
     if (!mounted) return;
     setState(() {
       _sending = false;
-      // Si se rechazó con motivo, el texto se queda para corregirlo.
+      // Si se rechazó con motivo, el texto se queda para corregirlo. El campo
+      // no se puede editar durante el envío, así que limpiar no borra nada
+      // escrito después (CM-69).
       if (result.status != SocialSendStatus.rejected) _reset();
     });
-    reportSocialSend(context, result);
+    reportSocialSend(context, result, SocialPendingKind.comment);
   }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final muted = ref.watch(socialProfileProvider).value?.isMuted ?? false;
+    final muted =
+        ref
+            .watch(socialProfileProvider)
+            .value
+            ?.isMutedAt(ref.read(socialClockProvider)()) ??
+        false;
     final body = _text.text.trim();
     return SafeArea(
       top: false,
@@ -245,6 +252,7 @@ class _CommentComposerState extends ConsumerState<_CommentComposer> {
                     key: const ValueKey('social_comment_field'),
                     controller: _text,
                     enabled: !muted,
+                    readOnly: _sending,
                     minLines: 1,
                     maxLines: 4,
                     maxLength: kSocialCommentMaxLength,

@@ -5,6 +5,7 @@ import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/social/social_models.dart';
 import 'package:medito/providers/social/social_actions.dart';
 import 'package:medito/providers/social/social_blocks_provider.dart';
+import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/social/social_profile_provider.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/social/social_gate.dart';
@@ -24,29 +25,13 @@ class SocialProfileView extends ConsumerStatefulWidget {
 class _SocialProfileViewState extends ConsumerState<SocialProfileView> {
   bool _leaving = false;
 
-  Future<void> _leave() async {
-    final l10n = AppLocalizations.of(context)!;
-    final ok = await confirmSocialDialog(
-      context,
-      title: l10n.socialLeaveConfirmTitle,
-      body: l10n.socialLeaveConfirmBody,
-      confirm: l10n.socialLeaveConfirm,
-      confirmKey: const ValueKey('social_leave_confirm'),
-    );
-    if (!ok || !mounted) return;
-    setState(() => _leaving = true);
-    final navigator = Navigator.of(context);
-    final messenger = ScaffoldMessenger.maybeOf(context);
-    try {
-      await ref.read(socialProfileProvider.notifier).leave();
-      messenger?.showSnackBar(SnackBar(content: Text(l10n.socialLeft)));
-      if (navigator.mounted) navigator.pop();
-    } catch (e) {
-      if (!mounted) return;
-      setState(() => _leaving = false);
-      showSocialSnack(context, socialErrorMessage(context, e));
-    }
-  }
+  Future<void> _leave() => leaveSocialCommunity(
+    context,
+    ref,
+    onBusy: (busy) {
+      if (mounted) setState(() => _leaving = busy);
+    },
+  );
 
   Future<void> _unblock(BlockedMember member) async {
     final l10n = AppLocalizations.of(context)!;
@@ -196,7 +181,10 @@ class _MutedNotice extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final profile = ref.watch(socialProfileProvider).value;
-    if (profile == null || !profile.isMuted) return const SizedBox.shrink();
+    if (profile == null ||
+        !profile.isMutedAt(ref.read(socialClockProvider)())) {
+      return const SizedBox.shrink();
+    }
     final l10n = AppLocalizations.of(context)!;
     final until = profile.sanction?.until;
     return Padding(

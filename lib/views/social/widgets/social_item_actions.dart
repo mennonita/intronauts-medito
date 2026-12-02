@@ -4,6 +4,7 @@ import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/social/social_models.dart';
 import 'package:medito/providers/social/social_actions.dart';
+import 'package:medito/providers/social/social_profile_provider.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/community/widgets/community_formatting.dart';
 import 'package:medito/views/social/widgets/social_messages.dart';
@@ -172,6 +173,46 @@ Future<void> deleteSocialItem(
     await delete();
     if (context.mounted) showSocialSnack(context, l10n.socialDeleted);
   } catch (e) {
+    if (context.mounted) {
+      showSocialSnack(context, socialErrorMessage(context, e));
+    }
+  }
+}
+
+/// «Salir de la comunidad» con confirmación. Al terminar cierra solo la
+/// pantalla desde donde se pidió, si sigue abierta (CM-73). [onBusy] avisa
+/// cuándo empieza y, si falla, cuándo termina.
+Future<void> leaveSocialCommunity(
+  BuildContext context,
+  WidgetRef ref, {
+  ValueChanged<bool>? onBusy,
+}) async {
+  final l10n = AppLocalizations.of(context)!;
+  final ok = await confirmSocialDialog(
+    context,
+    title: l10n.socialLeaveConfirmTitle,
+    body: l10n.socialLeaveConfirmBody,
+    confirm: l10n.socialLeaveConfirm,
+    confirmKey: const ValueKey('social_leave_confirm'),
+  );
+  if (!ok || !context.mounted) return;
+  final route = ModalRoute.of(context);
+  final navigator = Navigator.of(context);
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  final profile = ref.read(socialProfileProvider.notifier);
+  onBusy?.call(true);
+  try {
+    await profile.leave();
+    messenger?.showSnackBar(SnackBar(content: Text(l10n.socialLeft)));
+    if (route != null && route.isActive) {
+      if (route.isCurrent) {
+        navigator.pop();
+      } else {
+        navigator.removeRoute(route);
+      }
+    }
+  } catch (e) {
+    onBusy?.call(false);
     if (context.mounted) {
       showSocialSnack(context, socialErrorMessage(context, e));
     }

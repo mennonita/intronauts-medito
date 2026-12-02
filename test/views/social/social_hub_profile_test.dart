@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,6 +8,7 @@ import 'package:medito/models/social/social_models.dart';
 import 'package:medito/providers/home/app_visibility_provider.dart';
 import 'package:medito/views/community/community_explore_entries.dart';
 import 'package:medito/views/social/social_explore_tile.dart';
+import 'package:medito/views/social/social_gate.dart';
 import 'package:medito/views/social/social_hub_view.dart';
 import 'package:medito/views/social/social_profile_view.dart';
 
@@ -132,6 +135,39 @@ void main() {
     });
   });
 
+  testWidgets('CM-75: al volver de Comunidad a Explorar se revisa el punto', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      const Scaffold(
+        body: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [CommunityExploreEntries()],
+        ),
+      ),
+    );
+    expect(repository.count('fetchMe'), 1);
+    await tester.tap(find.byKey(const ValueKey('community_entry_social')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('social_hub')), findsOneWidget);
+    expect(repository.count('fetchMe'), 1);
+
+    repository.profile = const SocialProfile(
+      registered: true,
+      name: 'Ana López',
+      answeredUnseen: 1,
+    );
+    clock.now = clock.now.add(const Duration(minutes: 2));
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    expect(repository.count('fetchMe'), 2);
+    final badge = tester.widget<Badge>(
+      find.byKey(const ValueKey('community_entry_social_badge')),
+    );
+    expect(badge.isLabelVisible, isTrue);
+  });
+
   group('centro de comunidad', () {
     testWidgets('cada bandera muestra solo su sección', (tester) async {
       for (final flag in _hubKeys.keys) {
@@ -255,5 +291,83 @@ void main() {
       expect(find.byKey(const ValueKey('social_profile')), findsNothing);
       expect(find.text('abrir'), findsOneWidget);
     });
+  });
+
+  Future<void> openProfileRoute(WidgetTester tester) async {
+    await tester.pumpWidget(
+      await socialTestApp(
+        repository: repository,
+        clock: clock,
+        child: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(
+                  builder: (_) => SocialGate(
+                    title: 'Mi perfil',
+                    builder: (_) => const SocialProfileView(),
+                  ),
+                ),
+              ),
+              child: const Text('abrir'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('abrir'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('CM-71: una persona expulsada puede salir y borrar lo suyo', (
+    tester,
+  ) async {
+    repository.profile = const SocialProfile(
+      registered: true,
+      name: 'Ana López',
+      sanction: SocialSanction(kind: SocialSanctionKind.banned),
+    );
+    await openProfileRoute(tester);
+    expect(find.byKey(const ValueKey('social_banned')), findsOneWidget);
+    expect(find.byKey(const ValueKey('social_profile')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('social_leave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('social_leave_confirm')));
+    await tester.pumpAndSettle();
+
+    expect(repository.count('leave'), 1);
+    expect(find.text('abrir'), findsOneWidget);
+  });
+
+  testWidgets('CM-73: una salida lenta solo cierra su propia pantalla', (
+    tester,
+  ) async {
+    await openProfileRoute(tester);
+    repository.gates['leave'] = Completer<void>();
+    await tester.ensureVisible(find.byKey(const ValueKey('social_leave')));
+    await tester.tap(find.byKey(const ValueKey('social_leave')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('social_leave_confirm')));
+    await tester.pump();
+
+    // Mientras tanto la persona abre otra pantalla encima.
+    tester
+        .state<NavigatorState>(find.byType(Navigator))
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('otra pantalla')),
+          ),
+        );
+    await tester.pumpAndSettle();
+    repository.profile = const SocialProfile(registered: false);
+    repository.gates['leave']!.complete();
+    await tester.pumpAndSettle();
+
+    expect(find.text('otra pantalla'), findsOneWidget);
+    tester.state<NavigatorState>(find.byType(Navigator)).pop();
+    await tester.pumpAndSettle();
+    // Debajo ya no está el perfil: se cerró solo esa pantalla.
+    expect(find.text('abrir'), findsOneWidget);
   });
 }

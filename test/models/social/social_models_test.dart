@@ -73,6 +73,18 @@ void main() {
       expect(SocialProfile.fromJson({}).hasNews, isFalse);
     });
 
+    test('CM-74: un silencio vencido ya no cuenta', () {
+      final me = SocialProfile.fromJson({
+        'sanction': {'kind': 'muted', 'until': '2026-12-02T12:00:00.000Z'},
+      });
+      expect(me.isMutedAt(DateTime.utc(2026, 12, 2, 11, 59)), isTrue);
+      expect(me.isMutedAt(DateTime.utc(2026, 12, 2, 12)), isFalse);
+      final open = SocialProfile.fromJson({
+        'sanction': {'kind': 'muted'},
+      });
+      expect(open.isMutedAt(DateTime.utc(2030)), isTrue);
+    });
+
     test('expulsado', () {
       final me = SocialProfile.fromJson({
         'sanction': {'kind': 'banned'},
@@ -181,6 +193,22 @@ void main() {
         expect(checkSocialName(name), isNull, reason: name);
       }
       expect(normalizeSocialName('  José   María  '), 'José María');
+    });
+
+    test('CM-76: acentos compuestos o separados cuentan igual', () {
+      const composed = 'Jos\u00e9 Mar\u00eda';
+      const decomposed = 'Jose\u0301 Mari\u0301a';
+      expect(socialNameLength(composed), 10);
+      expect(socialNameLength(decomposed), 10);
+      expect(checkSocialName(decomposed), isNull);
+      // 60 letras con acento separado: 120 puntos de código, pero cabe.
+      final long = '${'e\u0301' * 30} ${'a\u0301' * 29}';
+      expect(socialNameLength(long), 60);
+      expect(checkSocialName(long), isNull);
+      expect(
+        checkSocialName('${'e\u0301' * 31} ${'a\u0301' * 29}'),
+        SocialNameProblem.length,
+      );
     });
 
     test('rechaza lo que no es un nombre', () {

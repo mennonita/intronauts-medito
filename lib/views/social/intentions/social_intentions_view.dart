@@ -195,7 +195,7 @@ class SocialIntentionCard extends ConsumerWidget {
                   key: ValueKey('social_accompany_${intention.id}'),
                   onPressed: () async {
                     try {
-                      await actions.toggleAccompany(intention, query);
+                      await actions.toggleAccompany(intention);
                     } catch (e) {
                       if (context.mounted) {
                         showSocialSnack(

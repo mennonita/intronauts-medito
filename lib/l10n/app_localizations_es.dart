@@ -4145,6 +4145,9 @@ class AppLocalizationsEs extends AppLocalizations {
   String get socialErrorNotFound => 'Esto ya no está disponible.';
 
   @override
+  String get socialErrorPostGone => 'Esta publicación ya no está disponible.';
+
+  @override
   String get socialErrorNameRequired =>
       'Primero elige tu nombre para la comunidad.';
 
@@ -4470,7 +4473,7 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get socialSharePublicAnonymousHelp =>
-      'La respuesta puede ayudar a otras personas. Nadie sabrá que la hiciste tú.';
+      'La comunidad verá tu pregunta y la respuesta, sin tu nombre. El equipo que responde y el equipo de moderación sí pueden ver quién la escribió.';
 
   @override
   String get socialSharePublicNamed => 'Publicarla con mi nombre';
@@ -4484,11 +4487,11 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get socialSharePrivateHelp =>
-      'Solo tú verás la respuesta. Nunca se publica.';
+      'Solo tú y el equipo que responde la verán. Nunca se publica.';
 
   @override
   String get socialQuestionPrivacyNote =>
-      'Hasta que el equipo la responda, solo tú puedes verla.';
+      'Hasta que el equipo la responda, solo tú y el equipo que responde pueden verla.';
 
   @override
   String get socialQuestionPending => 'Pendiente';

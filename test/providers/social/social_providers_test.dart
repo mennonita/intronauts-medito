@@ -42,13 +42,19 @@ void main() {
     SocialPendingKind kind = SocialPendingKind.post,
     String? parentId,
     DateTime? at,
+    String? owner,
   }) => SocialPendingItem(
     clientKey: key,
     kind: kind,
     body: 'Hola comunidad',
     parentId: parentId,
     firstAttemptAt: at ?? clock.now,
+    owner: owner,
   );
+
+  String? savedPending() => container
+      .read(sharedPreferencesProvider)
+      .getString(SharedPreferenceConstants.socialPendingItems);
 
   setUp(() async {
     repository = FakeSocialRepository();
@@ -113,7 +119,7 @@ void main() {
     });
 
     test('clearAll borra los pendientes guardados', () async {
-      final item = pending('k1');
+      final item = pending('k1', owner: 'account-1');
       container = await makeContainer(
         prefs: {
           SharedPreferenceConstants.socialPendingItems: jsonEncode([
@@ -370,5 +376,224 @@ void main() {
         expect(profile.registered, isFalse);
       },
     );
+  });
+
+  group('revisión 1 (CM-64 a CM-75)', () {
+    test(
+      'CM-64: los pendientes de otra cuenta no se ven ni se reenvían',
+      () async {
+        final mine = pending('mio', owner: 'account-1');
+        final other = pending('ajeno', owner: 'account-2');
+        container = await makeContainer(
+          prefs: {
+            SharedPreferenceConstants.socialPendingItems: jsonEncode([
+              mine.toJson(),
+              other.toJson(),
+            ]),
+          },
+        );
+        expect(container.read(socialPendingProvider).map((i) => i.clientKey), [
+          'mio',
+        ]);
+
+        final result = await container.read(socialActionsProvider).send(other);
+        expect(result.status, SocialSendStatus.discarded);
+        expect(repository.count('createPost'), 0);
+
+        // Al cambiar de cuenta, los de la anterior desaparecen.
+        container.read(testAccountProvider.notifier).set('account-2');
+        expect(container.read(socialPendingProvider).map((i) => i.clientKey), [
+          'ajeno',
+        ]);
+        // Sin cuenta confirmada no se muestra ninguno.
+        container.read(testAccountProvider.notifier).set(null);
+        expect(container.read(socialPendingProvider), isEmpty);
+      },
+    );
+
+    test('CM-64: un envío fallido se guarda con su cuenta', () async {
+      repository.errors['createPost'] = const NetworkConnectionError();
+      await container.read(socialActionsProvider).send(pending('k1'));
+      expect(container.read(socialPendingProvider).single.owner, 'account-1');
+      expect(savedPending(), contains('"owner":"account-1"'));
+    });
+
+    test('CM-65: un envío que falla durante el borrado no regresa', () async {
+      final sub = container.listen(socialPendingProvider, (_, _) {});
+      addTearDown(sub.close);
+      repository.gates['createPost'] = Completer<void>();
+      repository.errors['createPost'] = const NetworkConnectionError();
+      final sending = container.read(socialActionsProvider).send(pending('k1'));
+      await pumpEventQueue();
+
+      final clearing = container
+          .read(socialGenerationProvider.notifier)
+          .clearAll();
+      repository.gates['createPost']!.complete();
+      final result = await sending;
+      await clearing;
+
+      expect(result.status, SocialSendStatus.discarded);
+      expect(container.read(socialPendingProvider), isEmpty);
+      expect(savedPending(), isNull);
+    });
+
+    test('CM-66: «Cargar más» de antes de un bloqueo se descarta', () async {
+      repository.posts = [post('p1')];
+      repository.postsNextCursor = 'c2';
+      final sub = container.listen(wallFeedProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(wallFeedProvider.future);
+
+      repository.gates['fetchPosts'] = Completer<void>();
+      final loading = container.read(wallFeedProvider.notifier).loadMore();
+      await pumpEventQueue();
+      // Bloqueo mientras la página siguiente viene en camino.
+      container.read(socialBlockEpochProvider.notifier).bump();
+      final old = repository.gates.remove('fetchPosts')!;
+      repository.posts = [post('p-bloqueado')];
+      repository.postsNextCursor = null;
+      old.complete();
+      await loading;
+      final feed = await container.read(wallFeedProvider.future);
+
+      expect(feed.items.map((p) => p.id), ['p-bloqueado']);
+      expect(feed.isLoadingMore, isFalse);
+    });
+
+    test('CM-67: un GET /me viejo no deshace el registro', () async {
+      repository.profile = const SocialProfile(registered: false);
+      final sub = container.listen(socialProfileProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(socialProfileProvider.future);
+
+      // Vuelve a la app: sale otra lectura que todavía dice «sin registro».
+      repository.gates['fetchMe'] = Completer<void>();
+      clock.now = clock.now.add(const Duration(minutes: 2));
+      container.read(socialProfileProvider.notifier).refreshIfStale();
+      await pumpEventQueue();
+
+      final applied = await container
+          .read(socialProfileProvider.notifier)
+          .register(name: 'Ana López', acceptRules: true);
+      expect(applied, isTrue);
+      repository.gates.remove('fetchMe')!.complete();
+      await pumpEventQueue();
+
+      final profile = await container.read(socialProfileProvider.future);
+      expect(profile.registered, isTrue);
+      expect(profile.name, 'Ana López');
+    });
+
+    test(
+      'CM-68: un segundo toque mientras va el primero no hace nada',
+      () async {
+        repository.posts = [post('p1', reactions: 4)];
+        final sub = container.listen(wallFeedProvider, (_, _) {});
+        addTearDown(sub.close);
+        await container.read(wallFeedProvider.future);
+        final actions = container.read(socialActionsProvider);
+
+        repository.gates['setReaction'] = Completer<void>();
+        repository.reactionResult = (count: 5, mine: true);
+        final first = actions.toggleReaction(
+          container.read(wallFeedProvider).value!.items.single,
+        );
+        await pumpEventQueue();
+        await actions.toggleReaction(
+          container.read(wallFeedProvider).value!.items.single,
+        );
+        repository.gates['setReaction']!.complete();
+        await first;
+
+        expect(repository.count('setReaction'), 1);
+        final current = container.read(wallFeedProvider).value!.items.single;
+        expect(current.reactedByMe, isTrue);
+        expect(current.reactionCount, 5);
+      },
+    );
+
+    test('CM-68: «Acompañar» cambia en todas las listas abiertas', () async {
+      final intention = SocialIntention(
+        id: 'i1',
+        kind: IntentionKind.intention,
+        body: 'Por la paz',
+        createdAt: kSocialNow,
+        mine: true,
+        author: member('account-1', 'Persona de Prueba'),
+      );
+      repository.intentions = [intention];
+      const all = (kind: IntentionKind.intention, mine: false);
+      const mine = (kind: null, mine: true);
+      final a = container.listen(intentionsFeedProvider(all), (_, _) {});
+      final b = container.listen(intentionsFeedProvider(mine), (_, _) {});
+      addTearDown(a.close);
+      addTearDown(b.close);
+      await container.read(intentionsFeedProvider(all).future);
+      await container.read(intentionsFeedProvider(mine).future);
+
+      await container.read(socialActionsProvider).toggleAccompany(intention);
+
+      for (final query in [all, mine]) {
+        final item = container
+            .read(intentionsFeedProvider(query))
+            .value!
+            .items
+            .single;
+        expect(item.accompaniedByMe, isTrue, reason: '$query');
+        expect(item.accompanyCount, 1, reason: '$query');
+      }
+    });
+
+    test('CM-70: comentar algo retirado no deja pendiente', () async {
+      repository.posts = [post('p1')];
+      final sub = container.listen(wallFeedProvider, (_, _) {});
+      addTearDown(sub.close);
+      await container.read(wallFeedProvider.future);
+      final item = pending(
+        'k1',
+        kind: SocialPendingKind.comment,
+        parentId: 'p1',
+        owner: 'account-1',
+      );
+      container.read(socialPendingProvider.notifier).upsert(item);
+      repository.errors['createComment'] = const ApiRejectedError(
+        statusCode: 404,
+        code: 'not_found',
+      );
+
+      final result = await container.read(socialActionsProvider).send(item);
+
+      expect(result.status, SocialSendStatus.rejected);
+      expect(result.error!.code, 'not_found');
+      expect(container.read(socialPendingProvider), isEmpty);
+      expect(container.read(wallFeedProvider).value!.items, isEmpty);
+    });
+
+    test('CM-75: abrir «Mis preguntas» apaga las respuestas sin ver', () async {
+      repository.profile = const SocialProfile(
+        registered: true,
+        name: 'Ana López',
+        answeredUnseen: 2,
+      );
+      final profile = container.listen(socialProfileProvider, (_, _) {});
+      addTearDown(profile.close);
+      expect(
+        (await container.read(socialProfileProvider.future)).hasNews,
+        isTrue,
+      );
+
+      final mine = container.listen(
+        questionsFeedProvider(QuestionScope.mine),
+        (_, _) {},
+      );
+      addTearDown(mine.close);
+      await container.read(questionsFeedProvider(QuestionScope.mine).future);
+
+      final now = container.read(socialProfileProvider).value!;
+      expect(now.answeredUnseen, 0);
+      expect(now.hasNews, isFalse);
+      expect(repository.count('fetchMe'), 1);
+    });
   });
 }

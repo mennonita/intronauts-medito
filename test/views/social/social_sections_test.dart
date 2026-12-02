@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/social/social_models.dart';
 import 'package:medito/views/social/intentions/social_intentions_view.dart';
 import 'package:medito/views/social/questions/social_questions_view.dart';
@@ -171,6 +174,53 @@ void main() {
       );
     });
 
+    testWidgets('CM-72: explica quién puede ver quién preguntó', (
+      tester,
+    ) async {
+      await pump(tester, const SocialQuestionsView());
+      await tester.tap(find.byKey(const ValueKey('social_question_compose')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Nadie sabrá'), findsNothing);
+      expect(
+        find.text(
+          'La comunidad verá tu pregunta y la respuesta, sin tu nombre. El '
+          'equipo que responde y el equipo de moderación sí pueden ver quién '
+          'la escribió.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.text(
+          'Solo tú y el equipo que responde la verán. Nunca se publica.',
+        ),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('CM-69: las opciones no cambian mientras se envía', (
+      tester,
+    ) async {
+      await pump(tester, const SocialQuestionsView());
+      await tester.tap(find.byKey(const ValueKey('social_question_compose')));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const ValueKey('social_compose_text')),
+        '¿Cómo trabajo con el enojo?',
+      );
+      repository.gates['askQuestion'] = Completer<void>();
+      final submit = find.byKey(const ValueKey('social_compose_submit'));
+      await tester.ensureVisible(submit);
+      await tester.pumpAndSettle();
+      await tester.tap(submit);
+      await tester.pump();
+      final options = tester.widget<AbsorbPointer>(
+        find.byKey(const ValueKey('social_compose_options')),
+      );
+      expect(options.absorbing, isTrue);
+      repository.gates['askQuestion']!.complete();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('preguntar con los tres modos explicados', (tester) async {
       await pump(tester, const SocialQuestionsView());
       await tester.tap(find.text('Mis preguntas'));
@@ -237,6 +287,35 @@ void main() {
 
       expect(find.text('Gracias por compartir'), findsOneWidget);
       expect(find.text('2 comentarios'), findsOneWidget);
+    });
+
+    testWidgets('CM-70: comentar algo retirado avisa y no deja pendiente', (
+      tester,
+    ) async {
+      repository.posts = [post('p1')];
+      await pump(tester, const SocialPostDetailView(postId: 'p1'));
+      repository.errors['createComment'] = const ApiRejectedError(
+        statusCode: 404,
+        code: 'not_found',
+      );
+      repository.errors['fetchPost'] = const ApiRejectedError(
+        statusCode: 404,
+        code: 'not_found',
+      );
+      await tester.enterText(
+        find.byKey(const ValueKey('social_comment_field')),
+        'Gracias',
+      );
+      await tester.pump();
+      await tester.tap(find.byKey(const ValueKey('social_comment_send')));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.text('Esta publicación ya no está disponible.'),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('social_pending_retry')), findsNothing);
+      expect(find.byKey(const ValueKey('social_post_error')), findsOneWidget);
     });
 
     testWidgets('una publicación bloqueada u oculta dice que no está', (

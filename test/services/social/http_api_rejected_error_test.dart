@@ -126,11 +126,34 @@ void main() {
     expect(authHeaders, ['Bearer old-token', 'Bearer new-token']);
   });
 
-  test('un 404 se comporta como hoy', () async {
+  test('un 404 not_found de la comunidad social llega como rechazo', () async {
     replies.add((
       status: 404,
       body: {'error': 'No existe', 'code': 'not_found'},
     ));
+    await expectLater(
+      service.postRequest('community/posts/x/comments', body: {'body': 'a'}),
+      throwsA(
+        isA<ApiRejectedError>()
+            .having((e) => e.statusCode, 'statusCode', 404)
+            .having((e) => e.code, 'code', 'not_found'),
+      ),
+    );
+  });
+
+  test('fuera de la comunidad social un 404 se comporta como hoy', () async {
+    replies
+      ..add((status: 404, body: {'error': 'No existe', 'code': 'not_found'}))
+      ..add((status: 404, body: {'error': 'No existe'}))
+      ..add((status: 404, body: {'code': 'other'}));
+    await expectLater(
+      service.getRequest('events/x'),
+      throwsA(isA<UnknownError>()),
+    );
+    await expectLater(
+      service.getRequest('community/posts/x'),
+      throwsA(isA<UnknownError>()),
+    );
     await expectLater(
       service.getRequest('community/posts/x'),
       throwsA(isA<UnknownError>()),

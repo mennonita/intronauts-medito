@@ -138,6 +138,32 @@ class SocialProfile {
 
   bool get isMuted => sanction?.kind == SocialSanctionKind.muted;
 
+  /// Si el silencio sigue vigente a esta hora. Un silencio sin fecha dura
+  /// hasta que moderación lo quite (CM-74).
+  bool isMutedAt(DateTime now) {
+    if (!isMuted) return false;
+    final until = sanction?.until;
+    return until == null || until.isAfter(now);
+  }
+
+  /// Copia con las respuestas marcadas como vistas: `GET /questions?scope=
+  /// mine` las marca en el servidor (CM-75).
+  SocialProfile withAnswersSeen() => SocialProfile(
+    registered: registered,
+    name: name,
+    verified: verified,
+    memberCode: memberCode,
+    nameLocked: nameLocked,
+    canChangeNameAt: canChangeNameAt,
+    entryCodeRequired: entryCodeRequired,
+    rulesText: rulesText,
+    sanction: sanction,
+    unreadGroups: unreadGroups,
+    answeredUnseen: 0,
+    liveSession: liveSession,
+    serverNow: serverNow,
+  );
+
   /// Punto en la entrada de Explorar: grupos sin leer, respuestas sin ver o
   /// una sesión con la sala abierta o en curso.
   bool get hasNews =>

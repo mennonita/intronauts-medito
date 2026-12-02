@@ -37,6 +37,21 @@ String socialErrorMessage(BuildContext context, Object error) {
   };
 }
 
+/// El mensaje de un envío rechazado. Un comentario cuya publicación ya no
+/// existe dice «Esta publicación ya no está disponible» (CM-70).
+String socialSendErrorMessage(
+  BuildContext context,
+  SocialPendingKind kind,
+  Object error,
+) {
+  if (kind == SocialPendingKind.comment &&
+      error is ApiRejectedError &&
+      error.code == SocialErrorCode.notFound) {
+    return AppLocalizations.of(context)!.socialErrorPostGone;
+  }
+  return socialErrorMessage(context, error);
+}
+
 /// Mensaje para un nombre que no pasa la revisión local.
 String socialNameProblemMessage(BuildContext context, SocialNameProblem p) {
   final l10n = AppLocalizations.of(context)!;

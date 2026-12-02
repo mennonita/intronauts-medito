@@ -36,6 +36,7 @@ class SocialPendingItem {
     this.intentionKind,
     this.anonymous = false,
     this.shareMode,
+    this.owner,
   });
 
   final String clientKey;
@@ -55,6 +56,22 @@ class SocialPendingItem {
   /// Solo preguntas: modo de publicación elegido.
   final String? shareMode;
 
+  /// Cuenta del servidor que lo escribió. Otra cuenta en el mismo teléfono
+  /// nunca lo ve ni lo reenvía (CM-64).
+  final String? owner;
+
+  SocialPendingItem ownedBy(String? account) => SocialPendingItem(
+    clientKey: clientKey,
+    kind: kind,
+    body: body,
+    firstAttemptAt: firstAttemptAt,
+    parentId: parentId,
+    intentionKind: intentionKind,
+    anonymous: anonymous,
+    shareMode: shareMode,
+    owner: account,
+  );
+
   /// Si todavía se puede reintentar con la misma llave.
   bool canRetryAt(DateTime now) =>
       now.difference(firstAttemptAt) < kSocialRetryWindow;
@@ -68,6 +85,7 @@ class SocialPendingItem {
     'intentionKind': ?intentionKind,
     'anonymous': anonymous,
     'shareMode': ?shareMode,
+    'owner': ?owner,
   };
 
   static SocialPendingItem? tryParse(Map<String, dynamic> json) {
@@ -90,6 +108,7 @@ class SocialPendingItem {
       intentionKind: jsonNonEmptyString(json['intentionKind']),
       anonymous: jsonBool(json['anonymous']),
       shareMode: jsonNonEmptyString(json['shareMode']),
+      owner: jsonNonEmptyString(json['owner']),
     );
   }
 }

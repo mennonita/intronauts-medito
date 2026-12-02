@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -306,5 +308,61 @@ void main() {
       find.byKey(const ValueKey('social_compose_submit')),
     );
     expect(submit.onPressed, isNull);
+  });
+
+  testWidgets('CM-69: mientras se envía, el texto no se puede cambiar', (
+    tester,
+  ) async {
+    await pump(tester);
+    repository.gates['createPost'] = Completer<void>();
+    await tester.tap(find.byKey(const ValueKey('social_wall_compose')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('social_compose_text')),
+      'Primera versión',
+    );
+    final submit = find.byKey(const ValueKey('social_compose_submit'));
+    await tester.ensureVisible(submit);
+    await tester.pumpAndSettle();
+    await tester.tap(submit);
+    await tester.pump();
+
+    final field = tester.widget<TextField>(
+      find.byKey(const ValueKey('social_compose_text')),
+    );
+    expect(field.readOnly, isTrue);
+    repository.gates['createPost']!.complete();
+    await tester.pumpAndSettle();
+    expect(
+      repository.sent.firstWhere((s) => s.method == 'createPost').args['body'],
+      'Primera versión',
+    );
+  });
+
+  testWidgets('CM-74: al vencer el silencio se puede volver a publicar', (
+    tester,
+  ) async {
+    repository.profile = SocialProfile(
+      registered: true,
+      name: 'Ana López',
+      sanction: SocialSanction(
+        kind: SocialSanctionKind.muted,
+        until: clock.now.add(const Duration(minutes: 1)),
+      ),
+    );
+    await pump(tester);
+    expect(find.byKey(const ValueKey('social_muted_banner')), findsOneWidget);
+
+    // El servidor ya levantó el silencio; la app lo vuelve a pedir sola.
+    repository.profile = const SocialProfile(
+      registered: true,
+      name: 'Ana López',
+    );
+    clock.now = clock.now.add(const Duration(minutes: 2));
+    await tester.pump(const Duration(seconds: 62));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('social_muted_banner')), findsNothing);
+    expect(repository.count('fetchMe'), 2);
   });
 }

@@ -10,6 +10,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 /// Envíos sin confirmar (CM-45), guardados en el teléfono para que un
 /// reintento use la misma llave aunque la app se haya cerrado.
+///
+/// Cada uno lleva la cuenta que lo escribió (CM-64). Solo se muestran los de
+/// la cuenta confirmada por `meProvider`; mientras no se sepa cuál es, no se
+/// muestra ninguno. Al guardar, los de otras cuentas se descartan.
 final socialPendingProvider =
     NotifierProvider<SocialPendingNotifier, List<SocialPendingItem>>(
       SocialPendingNotifier.new,
@@ -19,6 +23,8 @@ class SocialPendingNotifier extends Notifier<List<SocialPendingItem>> {
   @override
   List<SocialPendingItem> build() {
     ref.watch(socialGenerationProvider);
+    final account = ref.watch(socialAccountIdProvider);
+    if (account == null) return const [];
     final raw = _prefs?.getString(SharedPreferenceConstants.socialPendingItems);
     if (raw == null) return const [];
     try {
@@ -30,6 +36,7 @@ class SocialPendingNotifier extends Notifier<List<SocialPendingItem>> {
               (m) => SocialPendingItem.tryParse(Map<String, dynamic>.from(m)),
             )
             .whereType<SocialPendingItem>()
+            .where((item) => item.owner == account)
             .toList();
       }
     } catch (e) {
@@ -46,13 +53,15 @@ class SocialPendingNotifier extends Notifier<List<SocialPendingItem>> {
     }
   }
 
-  /// Guarda o reemplaza (misma llave) un envío pendiente.
+  /// Guarda o reemplaza (misma llave) un envío pendiente de la cuenta
+  /// actual. Sin cuenta confirmada queda solo en memoria.
   void upsert(SocialPendingItem item) {
+    final account = ref.read(socialAccountIdProvider);
     _save([
       for (final other in state)
         if (other.clientKey != item.clientKey) other,
-      item,
-    ]);
+      item.ownedBy(account),
+    ], persist: account != null);
   }
 
   void remove(String clientKey) {
@@ -60,10 +69,10 @@ class SocialPendingNotifier extends Notifier<List<SocialPendingItem>> {
     _save(state.where((item) => item.clientKey != clientKey).toList());
   }
 
-  void _save(List<SocialPendingItem> items) {
+  void _save(List<SocialPendingItem> items, {bool persist = true}) {
     state = items;
     final prefs = _prefs;
-    if (prefs == null) return;
+    if (prefs == null || !persist) return;
     if (items.isEmpty) {
       prefs.remove(SharedPreferenceConstants.socialPendingItems);
     } else {

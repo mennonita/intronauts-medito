@@ -40,8 +40,14 @@ abstract class SocialFeedNotifier<T> extends AsyncNotifier<SocialFeed<T>> {
 
   String idOf(T item);
 
+  /// Sube en cada recarga (cambio de generación, bloqueo, «jalar para
+  /// actualizar»). Una página que se pidió antes de la recarga se descarta
+  /// aunque Riverpod siga mostrando la lista anterior mientras carga (CM-66).
+  int _version = 0;
+
   @override
   Future<SocialFeed<T>> build() async {
+    _version++;
     ref.watch(socialGenerationProvider);
     ref.watch(socialBlockEpochProvider);
     final page = await fetchPage(null);
@@ -52,13 +58,20 @@ abstract class SocialFeedNotifier<T> extends AsyncNotifier<SocialFeed<T>> {
   Future<void> loadMore() async {
     final current = state.value;
     if (current == null || !current.hasMore || current.isLoadingMore) return;
+    if (state.isLoading) return;
     final generation = ref.socialGeneration;
+    final version = _version;
+    final blocks = ref.read(socialBlockEpochProvider);
+    bool stale() =>
+        !ref.isSocialCurrent(generation) ||
+        version != _version ||
+        ref.read(socialBlockEpochProvider) != blocks;
     state = AsyncData(
       current.copyWith(isLoadingMore: true, loadMoreFailed: false),
     );
     try {
       final page = await fetchPage(current.nextCursor);
-      if (!ref.isSocialCurrent(generation)) return;
+      if (stale()) return;
       final latest = state.value;
       if (latest == null || !latest.isLoadingMore) return;
       final seen = latest.items.map(idOf).toSet();
@@ -74,7 +87,7 @@ abstract class SocialFeedNotifier<T> extends AsyncNotifier<SocialFeed<T>> {
       );
     } catch (e) {
       AppLogger.w('SOCIAL', 'Loading more failed: $e');
-      if (!ref.isSocialCurrent(generation)) return;
+      if (stale()) return;
       final latest = state.value;
       if (latest == null || !latest.isLoadingMore) return;
       state = AsyncData(

@@ -12,8 +12,9 @@ const kExploreTabIndex = 1;
 
 /// Entrada «Comunidad» en Explorar. Muestra un punto cuando `GET /me` dice
 /// que hay grupos sin leer, respuestas sin ver o una sesión con la sala
-/// abierta o en curso. Se refresca al volver a Explorar y al volver a la
-/// app, a lo más una vez por minuto.
+/// abierta o en curso. Se refresca al volver a Explorar (también desde
+/// Comunidad) y al volver a la app, a lo más una vez por minuto. Abrir «Mis
+/// preguntas» apaga al instante el punto de respuestas sin ver.
 class SocialExploreTile extends ConsumerStatefulWidget {
   const SocialExploreTile({super.key});
 
@@ -57,9 +58,14 @@ class _SocialExploreTileState extends ConsumerState<SocialExploreTile> {
         ),
       ),
       trailing: const Icon(Icons.chevron_right),
-      onTap: () => Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (_) => const SocialHubView())),
+      onTap: () async {
+        await Navigator.of(
+          context,
+        ).push(MaterialPageRoute(builder: (_) => const SocialHubView()));
+        // Al volver de Comunidad, Explorar vuelve a estar a la vista: el
+        // punto se revisa con el mismo límite de una vez por minuto (CM-75).
+        _refresh();
+      },
     );
   }
 }

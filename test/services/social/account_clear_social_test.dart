@@ -21,6 +21,12 @@ class _FakeAuthRepository implements AuthRepository {
   Future<void> signOutLocally() async => order.add('signOutLocally');
 
   @override
+  Future<bool> signOut() async {
+    order.add('signOut');
+    return true;
+  }
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => null;
 }
 
@@ -69,6 +75,37 @@ void main() {
     await service.deleteAccount(reason: DeleteAccountReason.switchingApp);
 
     expect(order, ['clearSocial', 'signOutLocally']);
+    expect(
+      prefs.containsKey(SharedPreferenceConstants.socialPendingItems),
+      isFalse,
+    );
+  });
+
+  test('CM-64: cerrar sesión borra lo social antes de salir', () async {
+    SharedPreferences.setMockInitialValues({
+      SharedPreferenceConstants.userId: 'client-id',
+      SharedPreferenceConstants.socialPendingItems: '[]',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    final order = <String>[];
+    final service = AccountService(
+      httpApiService: MockHttpApiService(),
+      authRepository: _FakeAuthRepository(order),
+      preferences: prefs,
+      statsManager: _FakeStatsManager(),
+      clearMantraCounter: () async {},
+      clearHealthQueue: () async {},
+      holdHealthSync: () => () {},
+      clearSocial: () async {
+        order.add('clearSocial');
+        await prefs.remove(SharedPreferenceConstants.socialPendingItems);
+      },
+      retryDelay: Duration.zero,
+    );
+
+    await service.signOut();
+
+    expect(order, ['clearSocial', 'signOut']);
     expect(
       prefs.containsKey(SharedPreferenceConstants.socialPendingItems),
       isFalse,

@@ -7,6 +7,7 @@ import 'package:medito/models/social/social_name.dart';
 import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/social/social_profile_provider.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
+import 'package:medito/views/social/widgets/social_item_actions.dart';
 import 'package:medito/views/social/widgets/social_messages.dart';
 
 /// Puerta de las secciones con texto de los miembros (muro, grupos,
@@ -44,6 +45,20 @@ class SocialGate extends ConsumerWidget {
                   ),
                   const SizedBox(height: padding8),
                   Text(l10n.socialBannedBody, textAlign: TextAlign.center),
+                  // La expulsión se conserva, pero se puede borrar lo propio
+                  // y salir (CM-06, CM-71). No abre nada de la comunidad.
+                  if (me.registered) ...[
+                    const SizedBox(height: padding16),
+                    TextButton.icon(
+                      key: const ValueKey('social_leave'),
+                      style: TextButton.styleFrom(
+                        foregroundColor: Theme.of(context).colorScheme.error,
+                      ),
+                      onPressed: () => leaveSocialCommunity(context, ref),
+                      icon: const Icon(Icons.logout),
+                      label: Text(l10n.socialLeave),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -152,7 +167,7 @@ class _SocialNameSetupViewState extends ConsumerState<SocialNameSetupView> {
     setState(() => _saving = true);
     try {
       final code = _code.text.trim().toUpperCase();
-      await ref
+      final applied = await ref
           .read(socialProfileProvider.notifier)
           .register(
             name: normalizeSocialName(_name.text),
@@ -160,7 +175,14 @@ class _SocialNameSetupViewState extends ConsumerState<SocialNameSetupView> {
             entryCode: _needsCode && code.isNotEmpty ? code : null,
           );
       if (!mounted) return;
-      if (widget.rename) Navigator.of(context).pop();
+      if (applied && widget.rename) {
+        Navigator.of(context).pop();
+        return;
+      }
+      // Si la respuesta se descartó (otra cuenta, se borró lo social) o la
+      // pantalla sigue a la vista, el formulario vuelve a quedar listo
+      // (CM-67).
+      setState(() => _saving = false);
     } catch (e) {
       if (!mounted) return;
       setState(() {

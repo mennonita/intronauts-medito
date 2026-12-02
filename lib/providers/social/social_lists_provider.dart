@@ -3,6 +3,7 @@ import 'package:medito/models/social/social_models.dart';
 import 'package:medito/providers/social/social_blocks_provider.dart';
 import 'package:medito/providers/social/social_feed.dart';
 import 'package:medito/providers/social/social_generation_provider.dart';
+import 'package:medito/providers/social/social_profile_provider.dart';
 import 'package:medito/repositories/social/social_repository.dart';
 
 Duration? _noRetry(int _, Object _) => null;
@@ -105,9 +106,18 @@ class QuestionsFeedNotifier extends SocialFeedNotifier<SocialQuestion> {
   final QuestionScope scope;
 
   @override
-  Future<SocialPage<SocialQuestion>> fetchPage(String? cursor) => ref
-      .read(socialRepositoryProvider)
-      .fetchQuestions(scope: scope, cursor: cursor);
+  Future<SocialPage<SocialQuestion>> fetchPage(String? cursor) async {
+    final generation = ref.socialGeneration;
+    final page = await ref
+        .read(socialRepositoryProvider)
+        .fetchQuestions(scope: scope, cursor: cursor);
+    // `scope=mine` marca las respuestas como vistas en el servidor: el punto
+    // de Explorar y del centro se apaga sin esperar otro `GET /me` (CM-75).
+    if (scope == QuestionScope.mine && ref.isSocialCurrent(generation)) {
+      ref.read(socialProfileProvider.notifier).markAnswersSeen();
+    }
+    return page;
+  }
 
   @override
   String idOf(SocialQuestion item) => item.id;

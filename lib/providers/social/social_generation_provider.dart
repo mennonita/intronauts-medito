@@ -3,6 +3,7 @@ import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
 import 'package:medito/utils/logger.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// Generación del estado social (CM-36, CM-48).
 ///
@@ -26,18 +27,30 @@ class SocialGenerationNotifier extends Notifier<int> {
 
   void bump() => state++;
 
-  /// Olvida todo lo social de esta cuenta en el teléfono: borra los envíos
-  /// pendientes guardados y sube la generación. Los sondeos del chat y los
-  /// latidos observan la generación y se detienen solos.
+  /// Olvida todo lo social en el teléfono: sube la generación y borra los
+  /// envíos pendientes guardados. Los sondeos del chat y los latidos
+  /// observan la generación y se detienen solos.
+  ///
+  /// La generación sube antes de la primera espera (CM-65): un envío que
+  /// falle mientras se borra ya es de la generación anterior y no vuelve a
+  /// guardar su texto. Lanza [StateError] si el teléfono no confirma el
+  /// borrado.
   Future<void> clearAll() async {
+    bump();
+    final SharedPreferences prefs;
     try {
-      await ref
-          .read(sharedPreferencesProvider)
-          .remove(SharedPreferenceConstants.socialPendingItems);
+      prefs = ref.read(sharedPreferencesProvider);
     } catch (e) {
-      AppLogger.w('SOCIAL', 'Could not clear social preferences: $e');
+      AppLogger.w('SOCIAL', 'Social preferences unavailable: $e');
+      return;
     }
-    if (ref.mounted) bump();
+    const key = SharedPreferenceConstants.socialPendingItems;
+    if (!await prefs.remove(key) && prefs.containsKey(key)) {
+      // Un segundo intento antes de avisar que no se pudo.
+      if (!await prefs.remove(key) && prefs.containsKey(key)) {
+        throw StateError('Could not clear social pending items');
+      }
+    }
   }
 }
 

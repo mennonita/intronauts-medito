@@ -134,6 +134,7 @@
     "socialErrorNotAllowed",
     "socialErrorOwnContent",
     "socialErrorNotFound",
+    "socialErrorPostGone",
     "socialErrorNameRequired",
     "socialErrorRulesRequired",
     "socialErrorNameLocked",
