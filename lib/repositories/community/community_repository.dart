@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/exceptions/app_error.dart';
@@ -36,12 +37,14 @@ abstract class CommunityRepository {
   Future<Uri> createPrintLink(String id, PrintOptions options);
 }
 
-/// Solo las compilaciones que no son de producción aceptan enlaces `http`:
-/// las de depuración, el sabor `dev` o las que hablan con un servidor `http`
-/// (la red local de pruebas). Una compilación de tienda con servidor `https`
-/// exige `https`.
+/// Si una compilación acepta enlaces de impresión `http`: solo las de
+/// depuración o del sabor `dev`. Cualquier compilación de lanzamiento de otro
+/// sabor exige `https`, aunque su servidor sea `http`.
+bool insecureLinksAllowedFor({required bool debug, required String? flavor}) =>
+    debug || flavor == 'dev';
+
 bool get allowInsecureCommunityLinks =>
-    kDebugMode || isDevFlavor || Uri.tryParse(contentBaseUrl)?.scheme == 'http';
+    insecureLinksAllowedFor(debug: kDebugMode, flavor: appFlavor);
 
 class CommunityRepositoryImpl implements CommunityRepository {
   CommunityRepositoryImpl({required this.client, bool? allowHttpLinks})

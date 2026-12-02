@@ -38,6 +38,8 @@ class NewsListView extends ConsumerWidget {
             }
           },
           child: ListView(
+            // Deja jalar para refrescar aunque haya pocos o ningún comunicado.
+            physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.only(
               bottom: MediaQuery.paddingOf(context).bottom + padding24,
             ),

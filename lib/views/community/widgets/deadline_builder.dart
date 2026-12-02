@@ -13,10 +13,23 @@ class DeadlineBuilder extends ConsumerStatefulWidget {
     super.key,
     required this.deadlines,
     required this.builder,
+    this.clock,
+    this.onDeadline,
+    this.onResume,
   });
 
   final Iterable<DateTime?> deadlines;
   final Widget Function(BuildContext context, DateTime now) builder;
+
+  /// Hora actual; por omisión la de las secciones de comunidad.
+  final DateTime Function()? clock;
+
+  /// Se llama al llegar una fecha, antes de reconstruir (p. ej. para
+  /// volver a pedir datos).
+  final VoidCallback? onDeadline;
+
+  /// Se llama al regresar la app al frente, antes de reconstruir.
+  final VoidCallback? onResume;
 
   @override
   ConsumerState<DeadlineBuilder> createState() => _DeadlineBuilderState();
@@ -29,6 +42,12 @@ class _DeadlineBuilderState extends ConsumerState<DeadlineBuilder> {
     if (mounted) setState(() {});
   }
 
+  void _onDeadline() {
+    if (!mounted) return;
+    widget.onDeadline?.call();
+    _rebuild();
+  }
+
   void _schedule(DateTime now) {
     _timer?.cancel();
     _timer = null;
@@ -37,7 +56,7 @@ class _DeadlineBuilderState extends ConsumerState<DeadlineBuilder> {
       if (deadline == null || !deadline.isAfter(now)) continue;
       if (next == null || deadline.isBefore(next)) next = deadline;
     }
-    if (next != null) _timer = Timer(next.difference(now), _rebuild);
+    if (next != null) _timer = Timer(next.difference(now), _onDeadline);
   }
 
   @override
@@ -48,8 +67,13 @@ class _DeadlineBuilderState extends ConsumerState<DeadlineBuilder> {
 
   @override
   Widget build(BuildContext context) {
-    ref.listen<int>(appResumeCountProvider, (_, _) => _rebuild());
-    final now = ref.watch(communityClockProvider)();
+    ref.listen<int>(appResumeCountProvider, (_, _) {
+      widget.onResume?.call();
+      _rebuild();
+    });
+    final DateTime Function() clock =
+        widget.clock ?? ref.watch(communityClockProvider);
+    final now = clock();
     _schedule(now);
     return widget.builder(context, now);
   }

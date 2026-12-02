@@ -245,4 +245,16 @@ void main() {
       expect(text.relatedTracks.single.id, 'tr1');
     },
   );
+
+  group('qué compilaciones aceptan enlaces http', () {
+    test('lanzamiento de producción: no', () {
+      expect(insecureLinksAllowedFor(debug: false, flavor: 'prod'), isFalse);
+      expect(insecureLinksAllowedFor(debug: false, flavor: null), isFalse);
+    });
+
+    test('depuración o sabor dev: sí', () {
+      expect(insecureLinksAllowedFor(debug: true, flavor: 'prod'), isTrue);
+      expect(insecureLinksAllowedFor(debug: false, flavor: 'dev'), isTrue);
+    });
+  });
 }

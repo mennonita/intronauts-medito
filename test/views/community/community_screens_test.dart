@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/models/community/community_features.dart';
@@ -6,6 +7,7 @@ import 'package:medito/models/community/news_item.dart';
 import 'package:medito/models/community/prayer_text.dart';
 import 'package:medito/models/community/sangha.dart';
 import 'package:medito/models/community/teaching_event.dart';
+import 'package:medito/providers/home/app_visibility_provider.dart';
 import 'package:medito/views/community/news_list_view.dart';
 import 'package:medito/views/community/teachings_calendar_view.dart';
 import 'package:medito/views/community/text_reader_view.dart';
@@ -151,6 +153,41 @@ void main() {
       expect(upcomingCalls.last.sangha, 's-puebla');
     });
 
+    testWidgets('«Próximos eventos» se refresca al terminar el próximo '
+        'evento y al regresar a la app', (tester) async {
+      tallScreen(tester);
+      var current = now;
+      final repo = repository();
+      bool isUpcoming(({DateTime from, DateTime to, String? sangha}) c) =>
+          c.to.difference(c.from) == const Duration(days: 90);
+      await tester.pumpWidget(
+        await communityTestApp(
+          repository: repo,
+          clock: () => current,
+          child: const TeachingsCalendarView(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(repo.eventCalls.where(isUpcoming), hasLength(1));
+      expect(find.byKey(const ValueKey('upcoming_general')), findsOneWidget);
+
+      // El evento general termina hoy a las 20:30.
+      current = DateTime(2026, 12, 2, 20, 30);
+      await tester.pump(const Duration(hours: 11, minutes: 30));
+      await tester.pumpAndSettle();
+      final upcomingCalls = repo.eventCalls.where(isUpcoming).toList();
+      expect(upcomingCalls, hasLength(2));
+      expect(upcomingCalls.last.from, current);
+      expect(find.byKey(const ValueKey('upcoming_general')), findsNothing);
+      expect(find.byKey(const ValueKey('upcoming_puebla')), findsOneWidget);
+
+      ProviderScope.containerOf(
+        tester.element(find.byType(TeachingsCalendarView)),
+      ).read(appResumeCountProvider.notifier).markResumed();
+      await tester.pumpAndSettle();
+      expect(repo.eventCalls.where(isUpcoming), hasLength(3));
+    });
+
     testWidgets('sin la bandera sanghas no hay fichas de filtro', (
       tester,
     ) async {
@@ -230,6 +267,22 @@ void main() {
       expect(find.byKey(const ValueKey('news_tile_3')), findsOneWidget);
       // Sin más páginas desaparece el botón.
       expect(find.byKey(const ValueKey('news_load_more')), findsNothing);
+    });
+
+    testWidgets('se puede jalar para refrescar aunque no haya comunicados', (
+      tester,
+    ) async {
+      final repo = FakeCommunityRepository();
+      await tester.pumpWidget(
+        await communityTestApp(repository: repo, child: const NewsListView()),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Todavía no hay comunicados.'), findsOneWidget);
+      expect(repo.newsCalls, hasLength(1));
+
+      await tester.fling(find.byType(ListView), const Offset(0, 400), 1000);
+      await tester.pumpAndSettle();
+      expect(repo.newsCalls, hasLength(2));
     });
 
     testWidgets('el detalle muestra el Markdown', (tester) async {

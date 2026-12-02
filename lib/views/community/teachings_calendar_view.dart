@@ -7,6 +7,7 @@ import 'package:medito/models/community/teaching_event.dart';
 import 'package:medito/providers/community/community_providers.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/community/widgets/community_formatting.dart';
+import 'package:medito/views/community/widgets/deadline_builder.dart';
 import 'package:medito/views/community/widgets/event_tile.dart';
 import 'package:medito/views/community/widgets/sangha_filter_chips.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
@@ -81,7 +82,25 @@ class _TeachingsCalendarViewState extends ConsumerState<TeachingsCalendarView> {
               ..._section(
                 upcomingAsync,
                 retry: () => ref.invalidate(upcomingEventsProvider(filter)),
-                data: (upcoming) => _upcomingList(context, upcoming),
+                data: (upcoming) => [
+                  // Se vuelve a pedir al terminar el próximo evento visible y
+                  // al regresar a la app; mientras tanto, lo terminado se
+                  // oculta.
+                  DeadlineBuilder(
+                    deadlines: upcoming.map((e) => e.endsAt),
+                    onDeadline: () =>
+                        ref.invalidate(upcomingEventsProvider(filter)),
+                    onResume: () =>
+                        ref.invalidate(upcomingEventsProvider(filter)),
+                    builder: (context, now) => Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: _upcomingList(
+                        context,
+                        upcoming.where((e) => e.endsAt.isAfter(now)).toList(),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
