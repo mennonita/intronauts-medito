@@ -369,6 +369,27 @@ void main() {
     );
   });
 
+  testWidgets('con otra pantalla encima no sondea ni marca leído; al '
+      'volver se pone al día', (tester) async {
+    await pump(tester);
+    Navigator.of(tester.element(find.byType(SocialChatView))).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('encima')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final polls = server.count('after');
+    final reads = server.count('markRead');
+    server.add(body: 'Mientras tanto');
+    await tester.pump(const Duration(seconds: 30));
+    expect(server.count('after'), polls);
+    expect(server.count('markRead'), reads);
+    Navigator.of(tester.element(find.text('encima'))).pop();
+    await tester.pumpAndSettle();
+    expect(server.count('after'), greaterThan(polls));
+    expect(find.text('Mientras tanto'), findsOneWidget);
+  });
+
   testWidgets('con el chat abierto llegan los mensajes nuevos; al cerrarlo '
       'deja de sondear', (tester) async {
     await pump(tester);

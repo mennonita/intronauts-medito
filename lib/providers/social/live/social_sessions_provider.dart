@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../../models/social/live/social_group_models.dart';
 import '../../../models/social/live/social_session_models.dart';
 import '../../../repositories/social/live/social_sessions_repository.dart';
 import '../social_generation_provider.dart';
@@ -31,7 +32,11 @@ class SocialSessionsNotifier extends AsyncNotifier<List<SocialSession>> {
       state = AsyncData(sessions);
     } catch (error, stack) {
       if (!ref.isSocialCurrent(generation)) return;
-      if (!state.hasValue) state = AsyncError(error, stack);
+      // Sin acceso la lista guardada deja de verse; un fallo pasajero la
+      // conserva (CM-2C-11).
+      if (!state.hasValue || isSocialAccessLost(error)) {
+        state = AsyncError(error, stack);
+      }
     }
   }
 }

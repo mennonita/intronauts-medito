@@ -10,13 +10,13 @@ import 'package:medito/providers/home/app_visibility_provider.dart';
 import 'package:medito/providers/player/audio_state_provider.dart';
 import 'package:medito/providers/player/player_provider.dart';
 import 'package:medito/providers/social/live/server_clock_provider.dart';
+import 'package:medito/providers/social/live/session_leave_queue.dart';
 import 'package:medito/providers/social/live/session_room_controller.dart';
 import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/repositories/social/live/social_sessions_repository.dart';
 import 'package:medito/views/social/live/social_sessions_view.dart';
 import 'package:medito/views/timer/timer_view.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
-import 'package:uuid/uuid.dart';
 
 /// Sala de una sesión de «Meditar juntos»: espera con cuenta regresiva,
 /// relevo al temporizador sincronizado, entrada tarde, final y cancelación.
@@ -47,6 +47,7 @@ class _SocialSessionRoomViewState extends ConsumerState<SocialSessionRoomView>
   late final SessionRoomController _room;
   ValueNotifier<String?>? _syncExpired;
   ValueNotifier<String?>? _startFailed;
+  final _progress = PlaybackProgressProbe();
 
   @override
   void initState() {
@@ -57,9 +58,10 @@ class _SocialSessionRoomViewState extends ConsumerState<SocialSessionRoomView>
             sessionId: widget.sessionId,
             repository: ref.read(socialSessionsRepositoryProvider),
             clock: ref.read(serverClockProvider),
-            // UUIDv7: el servidor ordena las entradas por su hora (descarta
-            // las viejas).
-            newEntryId: const Uuid().v7,
+            // UUIDv7 con la hora del servidor: el servidor ordena las
+            // entradas por esa hora y descarta las viejas (CM-2C-07).
+            newEntryId: () => newSessionEntryId(ref.read(serverClockProvider)),
+            leaveQueue: ref.read(sessionLeaveQueueProvider),
             isCurrent: () =>
                 mounted && ref.read(socialGenerationProvider) == generation,
             initial: widget.initial,
@@ -79,9 +81,16 @@ class _SocialSessionRoomViewState extends ConsumerState<SocialSessionRoomView>
         _room.onTimerRun(request.timerRunId);
       }
     });
+    // `sitting` solo con avance real del audio, no con el salto de inicio
+    // ni con un `playing` que aún no suena (CM-2C-04).
     ref.listenManual(audioStateProvider, (_, audio) {
       final runId = audio.runId;
-      if (runId != null && audio.isPlaying && audio.position > 0) {
+      if (runId == null) return;
+      if (_progress.observe(
+        runId: runId,
+        playing: audio.isPlaying,
+        positionMs: audio.position,
+      )) {
         _room.onPlaybackConfirmed(runId);
       }
     });

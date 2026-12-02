@@ -22,6 +22,9 @@ const kTimerSyncDriftToleranceMs = 250;
 /// Tope de correcciones por sesión.
 const kTimerSyncMaxCorrections = 3;
 
+/// Saltos como máximo para acomodar el arranque si el salto tarda.
+const kTimerSyncMaxStartSeeks = 3;
+
 /// Ancla y duración de una sesión sincronizada.
 typedef TimerSyncPlan = ({int anchorMs, int plannedMs});
 

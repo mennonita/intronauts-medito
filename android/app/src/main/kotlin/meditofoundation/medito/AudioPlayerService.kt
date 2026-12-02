@@ -91,6 +91,9 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
 
     // «Meditar juntos»: sincronización de la corrida en curso; null en una sesión normal.
     private var timerSync: TimerSyncRun? = null
+
+    /** `playbackAttempt` del salto de inicio sincronizado en camino. */
+    private var syncStartAttempt = -1L
     private var focusPolicy: TimerFocusPolicy? = null
     // Pausa puesta por la política de foco (llamada, otra app): no suelta el foco.
     private var pausedByPolicy = false
@@ -839,6 +842,8 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         if (playbackState == Player.STATE_READY) {
             isCompletionHandled = false
             startPositionUpdates()
+            // Fuera de este aviso: puede detener todo o volver a saltar.
+            handler.post { continueSyncStart() }
         }
         if (playbackState == Player.STATE_READY || playbackState == Player.STATE_IDLE) {
             syncBackgroundWithPrimaryState()
@@ -1931,18 +1936,50 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
             pausedByPolicy = false
             // «Meditar juntos»: en el punto real de inicio, y sólo la primera vez, el
             // reloj salta a la posición que le toca según la hora del grupo.
+            // El audio arranca hasta que el salto termina (CM-2C-03).
             when (val start = timerSync?.onPlay()) {
                 is TimerSyncRun.Start.Expired -> {
                     expireSyncStart()
                     return@play
                 }
-                is TimerSyncRun.Start.Seek -> primaryPlayer.seekTo(start.positionMs)
+                is TimerSyncRun.Start.Seek -> {
+                    syncStartAttempt = attempt
+                    primaryPlayer.seekTo(start.positionMs)
+                    return@play
+                }
+                is TimerSyncRun.Start.Wait -> return@play
                 else -> Unit
             }
-            primaryPlayer.play()
-            updateNotification()
-            startPositionUpdates()
-            scheduleTimerBackup()
+            startTimerAudio()
+        }
+    }
+
+    private fun startTimerAudio() {
+        primaryPlayer.play()
+        updateNotification()
+        startPositionUpdates()
+        scheduleTimerBackup()
+    }
+
+    /**
+     * «Meditar juntos»: terminó el salto de inicio (el reproductor volvió a
+     * `STATE_READY`). Con la hora de este momento se decide si suena, si vence o si
+     * hace falta acomodar otra vez.
+     */
+    private fun continueSyncStart() {
+        val sync = timerSync ?: return
+        if (!sync.startPending) return
+        if (syncStartAttempt != playbackAttempt ||
+            playbackGeneration != SharedPreferencesManager.currentGeneration()
+        ) {
+            sync.onPause()
+            return
+        }
+        when (val next = sync.onSeekDone()) {
+            is TimerSyncRun.Start.Expired -> expireSyncStart()
+            is TimerSyncRun.Start.Seek -> primaryPlayer.seekTo(next.positionMs)
+            is TimerSyncRun.Start.Play -> startTimerAudio()
+            else -> Unit
         }
     }
 

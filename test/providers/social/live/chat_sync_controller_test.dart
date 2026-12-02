@@ -257,21 +257,72 @@ void main() {
           async.elapse(_tick);
           expect(state().stopCode, code);
           expect(state().stopped, true);
-          // Lo ya cargado sigue a la vista.
-          expect(state().messages, hasLength(1));
+          // Sin acceso no queda nada en memoria; un grupo cerrado se sigue
+          // leyendo (CM-2C-02).
+          expect(
+            state().messages,
+            hasLength(code == SocialErrorCode.closed ? 1 : 0),
+          );
           async.elapse(const Duration(minutes: 5));
           expect(server.count('after'), 1);
-          // Ni enviar ni volver a la pantalla lo reanudan.
+          // Enviar no lo reanuda.
           controller().send('hola');
-          controller()
-            ..setActive(false)
-            ..setActive(true);
           async.elapse(const Duration(minutes: 1));
           expect(server.count('after'), 1);
           expect(server.count('sendMessage'), 0);
+          // Volver a abrir el chat pregunta de nuevo con una recarga.
+          final latest = server.count('latest');
+          controller()
+            ..setActive(false)
+            ..setActive(true);
+          async.flushMicrotasks();
+          expect(server.count('latest'), latest + 1);
         });
       });
     }
+
+    test('si el acceso volvió, reabrir el chat lo reanuda', () {
+      fakeAsync((async) {
+        server.add(body: 'antes');
+        open(async);
+        server.errors['after'] = const ApiRejectedError(
+          statusCode: 403,
+          code: SocialErrorCode.notGroupMember,
+        );
+        async.elapse(_tick);
+        expect(state().stopped, true);
+        server.errors.clear();
+        controller()
+          ..setActive(false)
+          ..setActive(true);
+        async.flushMicrotasks();
+        expect(state().stopped, false);
+        expect(state().messages.single.body, 'antes');
+      });
+    });
+
+    test('una página de historial en camino no vuelve a llenar la lista '
+        'después de perder el acceso', () {
+      fakeAsync((async) {
+        for (var i = 1; i <= 60; i++) {
+          server.add(body: 'm$i');
+        }
+        open(async);
+        final gate = server.gates['before'] = Completer<void>();
+        unawaited(controller().loadOlder());
+        async.flushMicrotasks();
+        server.errors['after'] = const ApiRejectedError(
+          statusCode: 403,
+          code: SocialErrorCode.banned,
+        );
+        async.elapse(_tick);
+        expect(state().messages, isEmpty);
+        gate.complete();
+        async.flushMicrotasks();
+        expect(state().messages, isEmpty);
+        expect(state().stopCode, SocialErrorCode.banned);
+      });
+    });
 
     test('un grupo que ya no me deja entrar se detiene desde la apertura', () {
       fakeAsync((async) {
@@ -704,6 +755,35 @@ void main() {
         unawaited(controller().loadOlder());
         async.flushMicrotasks();
         expect(state().messages, hasLength(60));
+        expect(
+          state().messages.firstWhere((m) => m.seq == 3).status,
+          SocialMessageStatus.removed,
+        );
+      });
+    });
+
+    test('una página anterior que llega tarde no revive un mensaje que la '
+        'moderación retiró mientras venía (CM-2C-01)', () {
+      fakeAsync((async) {
+        for (var i = 1; i <= 60; i++) {
+          server.add(body: 'm$i');
+        }
+        open(async);
+        // La página sale con el 3 visible y se queda en camino.
+        final gate = server.gates['before'] = Completer<void>();
+        unawaited(controller().loadOlder());
+        async.flushMicrotasks();
+        server.change('m3', SocialMessageStatus.removed);
+        async.elapse(_tick);
+        gate.complete();
+        async.flushMicrotasks();
+        expect(state().messages, hasLength(60));
+        expect(
+          state().messages.firstWhere((m) => m.seq == 3).status,
+          SocialMessageStatus.removed,
+        );
+        // Ningún sondeo posterior lo vuelve a mostrar.
+        async.elapse(const Duration(seconds: 30));
         expect(
           state().messages.firstWhere((m) => m.seq == 3).status,
           SocialMessageStatus.removed,

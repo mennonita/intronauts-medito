@@ -135,10 +135,7 @@ void main() {
 
   testWidgets('sin sesiones muestra el aviso vacío', (tester) async {
     await pumpList(tester, empty: true);
-    expect(
-      find.byKey(const ValueKey('social_sessions_empty')),
-      findsOneWidget,
-    );
+    expect(find.byKey(const ValueKey('social_sessions_empty')), findsOneWidget);
     expect(find.text(l10n.socialLiveSessionsEmpty), findsOneWidget);
     await close(tester);
   });

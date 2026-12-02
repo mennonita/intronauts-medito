@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/models/player/playback_request.dart';
@@ -143,6 +145,22 @@ void main() {
       expect(closes, isEmpty);
     },
   );
+
+  test('la reserva sigue hasta que el audio paró: otro arranque no entra '
+      'durante la parada (CM-2C-05)', () async {
+    final stopping = Completer<void>();
+    when(() => handler.stopRun(any())).thenAnswer((_) => stopping.future);
+    await player.play(request);
+    await pumpEventQueue();
+    expect(player.hasActiveSession, isTrue);
+    expect(player.reserveStart('otra-corrida'), isFalse);
+    expect(player.timerSyncExpired.value, isNull);
+    stopping.complete();
+    await pumpEventQueue();
+    expect(player.hasActiveSession, isFalse);
+    expect(player.timerSyncExpired.value, request.timerRunId);
+    expect(player.reserveStart('otra-corrida'), isTrue);
+  });
 
   test('si el borrado falla, la recuperación ignora esa corrida', () async {
     when(() => handler.stopRun(any())).thenAnswer((_) async {

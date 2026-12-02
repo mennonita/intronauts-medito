@@ -45,6 +45,9 @@ const _stopCodes = {
   kSocialUnauthorizedCode,
 };
 
+/// Cambios guardados de mensajes aún no cargados; más que esto recarga.
+const kChatDeferredLimit = 500;
+
 /// Número al azar en [0, 1) para repartir los reintentos; las pruebas lo fijan.
 final chatJitterProvider = Provider<double Function()>((ref) {
   final random = math.Random();
@@ -125,6 +128,11 @@ class ChatSyncController extends Notifier<ChatState> {
 
   ChatLog _log = ChatLog();
 
+  /// Cambios que trajo un sondeo para mensajes más antiguos que lo cargado.
+  /// Se aplican sobre cada página de historial que llegue, para que una
+  /// página pedida antes no reviva lo que ya se retiró (CM-2C-01).
+  final _deferred = <String, SocialChatMessage>{};
+
   /// Sube con cada petición de mensajes y con cada recarga: la respuesta de
   /// una petición vieja se descarta.
   int _ticket = 0;
@@ -167,6 +175,7 @@ class ChatSyncController extends Notifier<ChatState> {
     _ticket++;
     _history++;
     _log = ChatLog();
+    _deferred.clear();
     _loaded = false;
     _inFlight = false;
     _pollAgain = false;
@@ -208,7 +217,13 @@ class ChatSyncController extends Notifier<ChatState> {
   }
 
   void _resume() {
-    if (!_active || _stopCode != null) return;
+    if (!_active) return;
+    if (_stopCode != null) {
+      // Al volver a abrir se pregunta de nuevo: el acceso pudo volver.
+      _stopCode = null;
+      _reload();
+      return;
+    }
     _quietPolls = 0;
     if (!_loaded) {
       if (!_inFlight) unawaited(_loadLatest());
@@ -332,14 +347,23 @@ class ChatSyncController extends Notifier<ChatState> {
     // Un cambio en un mensaje más antiguo que lo cargado (p. ej. un retiro)
     // no se agrega: dejaría un hueco en la lista. La página anterior lo
     // traerá ya con su estado vigente.
+    // Se guarda para aplicarlo sobre esa página cuando llegue (CM-2C-01).
     final oldest = _log.hasMoreBefore ? _log.oldestSeq : null;
-    final changed = _log.mergeAll(
-      oldest == null
-          ? page.messages
-          : page.messages.where(
-              (m) => m.seq >= oldest || _log.find(m.id) != null,
-            ),
-    );
+    final visible = <SocialChatMessage>[];
+    for (final message in page.messages) {
+      if (oldest == null ||
+          message.seq >= oldest ||
+          _log.find(message.id) != null) {
+        visible.add(message);
+      } else {
+        _defer(message);
+      }
+    }
+    if (_deferred.length > kChatDeferredLimit) {
+      _reload();
+      return;
+    }
+    final changed = _log.mergeAll(visible);
     _log.advanceCursor(page.cursor);
     final advanced = (_log.cursor ?? 0) > cursor;
     final members = page.memberCount;
@@ -379,8 +403,30 @@ class ChatSyncController extends Notifier<ChatState> {
     _schedule(delay);
   }
 
+  void _defer(SocialChatMessage message) {
+    final known = _deferred[message.id];
+    if (known == null || message.syncSeq > known.syncSeq) {
+      _deferred[message.id] = message;
+    }
+  }
+
   void _stop(String code, {ApiRejectedError? error}) {
     _stopCode = code;
+    if (kSocialAccessLostCodes.contains(code)) {
+      // Sin acceso no queda nada en pantalla ni en memoria, y ninguna
+      // respuesta en camino vuelve a llenar la lista.
+      _ticket++;
+      _history++;
+      _inFlight = false;
+      _pollAgain = false;
+      _log.reset();
+      _deferred.clear();
+      _loaded = false;
+      _loadingOlder = false;
+      _olderFailed = false;
+      _failures = 0;
+      _readSeq = 0;
+    }
     _pollTimer?.cancel();
     _pollTimer = null;
     _readTimer?.cancel();
@@ -404,6 +450,7 @@ class ChatSyncController extends Notifier<ChatState> {
     _pollTimer?.cancel();
     _pollTimer = null;
     _log.reset();
+    _deferred.clear();
     _loaded = false;
     _loadingOlder = false;
     _olderFailed = false;
@@ -441,6 +488,17 @@ class ChatSyncController extends Notifier<ChatState> {
       _loadingOlder = false;
       _log.mergeAll(page.messages);
       _log.hasMoreBefore = page.hasMoreBefore && page.messages.isNotEmpty;
+      // Lo que cambió mientras la página venía en camino gana (CM-2C-01).
+      final top = _log.oldestSeq;
+      final reached = [
+        for (final message in _deferred.values)
+          if (!_log.hasMoreBefore || (top != null && message.seq >= top))
+            message,
+      ];
+      for (final message in reached) {
+        _deferred.remove(message.id);
+      }
+      _log.mergeAll(reached);
       _emit();
     } catch (e) {
       if (!current()) return;
@@ -521,6 +579,7 @@ class ChatSyncController extends Notifier<ChatState> {
       _emit();
       return;
     }
+    final history = _history;
     try {
       final message = await _repository.sendMessage(
         groupId,
@@ -529,7 +588,10 @@ class ChatSyncController extends Notifier<ChatState> {
       );
       if (!ref.isSocialCurrent(generation)) return;
       // `null`: era el reintento de algo que ya borré; no se recrea (CM-30).
-      if (message != null) _log.merge(message);
+      // Si el historial se tiró mientras tanto, la recarga lo trae.
+      if (message != null && history == _history && _stopCode == null) {
+        _log.merge(message);
+      }
       _log.removePending(clientKey);
       _emit();
       _pollNow();

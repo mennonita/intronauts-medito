@@ -55,6 +55,9 @@ class _WaitingPlayer extends PlayerProvider {
   @override
   void setSpeed(double speed) {}
 
+  /// Otra corrida toma el reproductor.
+  void takeOver(PlaybackRequest other) => state = other;
+
   @override
   Future<TimerRunCloseResult?> closeTimer({
     required String runId,
@@ -107,9 +110,11 @@ void main() {
     FirebaseAnalyticsTestHelper.setupFirebaseAnalyticsMocks();
   });
 
+  late _CountingBackgroundSounds sounds;
+
   Future<_WaitingPlayer> pumpPlayer(WidgetTester tester) async {
     final player = _WaitingPlayer();
-    final sounds = _CountingBackgroundSounds();
+    sounds = _CountingBackgroundSounds();
     await tester.pumpWidget(
       PreviewShell(
         prefs: prefsDark,
@@ -175,14 +180,35 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('el aviso de otra corrida no cierra la pantalla', (
-    tester,
-  ) async {
+  testWidgets('el aviso de otra corrida no cierra la pantalla', (tester) async {
     final player = await pumpPlayer(tester);
     player.timerSyncExpired.value = 'otra';
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(PlayerView), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('si otra corrida ya tomó el reproductor, el aviso solo quita '
+      'esta pantalla y no toca su sonido (CM-2C-05)', (tester) async {
+    final player = await pumpPlayer(tester);
+    final soundStops = sounds.stops;
+    player.takeOver(
+      timerPlaybackRequest(
+        mode: TimerMode.countdown,
+        duration: const Duration(minutes: 5),
+        filePath: '/tmp/otro.wav',
+        title: 'Otro',
+        runId: 'run-2',
+      ),
+    );
+    await tester.pump();
+    player.timerSyncExpired.value = 'run-1';
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 2));
+    expect(find.byType(PlayerView), findsNothing);
+    expect(sounds.stops, soundStops);
+    expect(player.stops, 0);
     await finish(tester);
   });
 }

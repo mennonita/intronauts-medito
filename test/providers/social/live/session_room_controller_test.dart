@@ -314,6 +314,27 @@ void main() {
       });
     });
 
+    test('salir antes del final sin red: el lugar se suelta en cuanto vuelve '
+        'la red (CM-2C-06)', () {
+      room(const Duration(minutes: -4), (async, room, server, timers) {
+        async.elapse(const Duration(seconds: 1));
+        unawaited(room.join());
+        async.flushMicrotasks();
+        room.onTimerRun('run-1');
+        room.onPlaybackConfirmed('run-1');
+        async.elapse(const Duration(minutes: 3));
+        server.failures.add(const NetworkConnectionError());
+        unawaited(room.onTimerClosed(null));
+        async.flushMicrotasks();
+        expect(server.leaves, ['entry-1']);
+        // La red vuelve: el siguiente intento confirma la salida.
+        async.elapse(const Duration(seconds: 5));
+        expect(server.leaves, ['entry-1', 'entry-1']);
+        async.elapse(const Duration(minutes: 1));
+        expect(server.leaves, ['entry-1', 'entry-1']);
+      });
+    });
+
     test('meditar hasta el final no suelta el lugar y muestra el total', () {
       room(const Duration(seconds: 12), (async, room, server, timers) {
         async.elapse(const Duration(seconds: 3));
@@ -506,5 +527,34 @@ void main() {
     expect(session.phaseAt(startMs - 15 * minute), SocialSessionPhase.lobby);
     expect(session.phaseAt(startMs), SocialSessionPhase.live);
     expect(session.phaseAt(startMs + 20 * minute), SocialSessionPhase.ended);
+  });
+
+  group('avance real del audio (CM-2C-04)', () {
+    test('el salto de inicio y un `playing` sin avance no confirman', () {
+      final probe = PlaybackProgressProbe();
+      bool see(int position, {bool playing = true, String runId = 'r1'}) =>
+          probe.observe(runId: runId, playing: playing, positionMs: position);
+      expect(see(0), isFalse);
+      expect(see(21000), isFalse); // el salto
+      expect(see(21000), isFalse); // aún sin sonar
+      expect(see(21500), isFalse);
+      expect(see(22000), isTrue);
+    });
+
+    test('tras una pausa el primer dato no cuenta como avance; una corrida '
+        'nueva empieza de cero', () {
+      final probe = PlaybackProgressProbe();
+      bool see(int position, {bool playing = true, String runId = 'r1'}) =>
+          probe.observe(runId: runId, playing: playing, positionMs: position);
+      see(1000);
+      expect(see(1600), isFalse);
+      expect(see(1800, playing: false), isFalse);
+      expect(see(5000), isFalse);
+      expect(see(5300), isFalse);
+      expect(see(5500), isTrue);
+      expect(see(3000, runId: 'r2'), isFalse);
+      expect(see(3900, runId: 'r2'), isFalse);
+      expect(see(4000, runId: 'r2'), isTrue);
+    });
   });
 }

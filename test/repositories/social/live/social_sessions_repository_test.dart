@@ -14,8 +14,12 @@ class _Client extends Fake implements HttpApiService {
   final responses = <String, Map<String, dynamic>>{};
   final requests = <({String method, String path, Object? data})>[];
 
+  /// Pasa mientras la petición va en camino.
+  void Function()? onRequest;
+
   Map<String, dynamic> _reply(String method, String path, Object? data) {
     requests.add((method: method, path: path, data: data));
+    onRequest?.call();
     advance(roundTripMs);
     return responses[path] ?? {};
   }
@@ -90,6 +94,20 @@ void main() {
     expect(clock.nowMs(), serverNow + 50);
   });
 
+  test('si la app volvió mientras la respuesta venía, su hora no alimenta '
+      'el reloj (CM-2C-08)', () async {
+    client.responses['community/sessions'] = {
+      'serverNow': '2026-12-09T00:50:00.000Z',
+      'results': <Object>[],
+    };
+    client.onRequest = clock.discardSamples;
+    await repository.fetchSessions();
+    expect(clock.hasSample, isFalse);
+    client.onRequest = null;
+    await repository.fetchSessions();
+    expect(clock.hasSample, isTrue);
+  });
+
   test('detalle con el total al terminar', () async {
     client.responses['community/sessions/s1'] = {
       ..._sessionJson(phase: 'ended', count: null),
@@ -132,7 +150,10 @@ void main() {
     expect(presence.count, 7);
     expect(presence.cancelled, isFalse);
     expect(presence.phase, SocialSessionPhase.lobby);
-    expect(presence.startMs, DateTime.utc(2026, 12, 9, 1).millisecondsSinceEpoch);
+    expect(
+      presence.startMs,
+      DateTime.utc(2026, 12, 9, 1).millisecondsSinceEpoch,
+    );
   });
 
   test('latido de una sesión cancelada', () async {

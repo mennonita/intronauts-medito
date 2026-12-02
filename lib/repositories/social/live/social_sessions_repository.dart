@@ -49,6 +49,7 @@ class SocialSessionsRepositoryImpl implements SocialSessionsRepository {
   Future<Map<String, dynamic>> _timed(
     Future<Map<String, dynamic>> Function() request,
   ) async {
+    final epoch = _clock.epoch;
     final sent = _clock.monotonicMs();
     final response = await request();
     final received = _clock.monotonicMs();
@@ -58,6 +59,7 @@ class SocialSessionsRepositoryImpl implements SocialSessionsRepository {
         sentMs: sent,
         receivedMs: received,
         serverNowMs: serverNow.millisecondsSinceEpoch,
+        epoch: epoch,
       );
     }
     return response;

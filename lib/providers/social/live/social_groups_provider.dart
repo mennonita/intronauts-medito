@@ -47,11 +47,17 @@ class SocialGroupsNotifier extends AsyncNotifier<List<SocialGroup>> {
       state = AsyncData(groups);
     } catch (e, stack) {
       if (!ref.isSocialCurrent(generation)) return;
-      if (!state.hasValue) state = AsyncError(e, stack);
+      // Sin acceso la lista guardada deja de verse; un fallo pasajero la
+      // conserva (CM-2C-11).
+      if (!state.hasValue || isSocialAccessLost(e)) {
+        state = AsyncError(e, stack);
+      }
     }
   }
 
   void _patch(String groupId, SocialGroup Function(SocialGroup group) change) {
+    // Tras un rechazo de acceso la lista vieja no se revive (CM-2C-11).
+    if (state.hasError) return;
     final groups = state.value;
     if (groups == null) return;
     state = AsyncData(

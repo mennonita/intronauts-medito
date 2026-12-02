@@ -707,36 +707,41 @@ class IosAudioHandler extends BaseAudioHandler {
     if (!isCurrent() || (_isTimer && _player.playing)) return;
 
     final sync = _sync;
-    // Una sesión sincronizada que venció no suena nunca.
-    if (sync != null && sync.expired) return;
-    if (sync != null && sync.aligned) {
-      // Reanudar después de una pausa o una interrupción ya no se acomoda.
-      sync.settled = true;
-    } else if (sync != null) {
-      // El punto real de inicio, una sola vez por corrida: el audio salta a
-      // la posición que le toca según la hora del grupo.
-      sync.aligned = true;
-      final position = timerSyncPosition(
-        prepMs: sync.prepMs,
-        leadMs: sync.anchorMonotonicMs - sync.clock.monotonicMs(),
-      );
-      if (timerSyncExpired(
-        positionMs: position,
-        prepMs: sync.prepMs,
-        plannedMs: sync.plannedMs,
-      )) {
+    if (sync != null) {
+      // Un solo arranque a la vez por corrida: otra orden de reproducir
+      // espera a que termine el salto en curso y luego decide (CM-2C-03).
+      while (sync.starting != null) {
+        await sync.starting;
+        if (!isCurrent() || _player.playing) return;
+      }
+      // Una sesión sincronizada que venció no suena nunca.
+      if (sync.expired) return;
+      if (sync.aligned) {
+        // Reanudar después de una pausa o una interrupción ya no se acomoda.
         sync.settled = true;
-        sync.expired = true;
-        onSyncExpired?.call(sync.runId);
+      } else {
+        final done = Completer<void>();
+        sync.starting = done.future;
+        try {
+          if (!await _alignSyncStart(sync, isCurrent)) return;
+          // El punto real de inicio, una sola vez por corrida.
+          sync.aligned = true;
+          unawaited(_player.play());
+        } finally {
+          sync.starting = null;
+          done.complete();
+        }
+        _resumeAmbientAfterPlay();
         return;
       }
-      await _player.seek(Duration(milliseconds: position));
-      // Una pausa u otra sesión durante el salto: esta ya no arranca (CM-44).
-      if (!isCurrent() || _player.playing) return;
     }
 
     unawaited(_player.play());
-    // Bells follow _player on their own; resume the ambient sound if any.
+    _resumeAmbientAfterPlay();
+  }
+
+  // Bells follow _player on their own; resume the ambient sound if any.
+  void _resumeAmbientAfterPlay() {
     if (iosAmbientActive) {
       final resume = resumeAmbient;
       if (resume != null) {
@@ -745,6 +750,43 @@ class IosAudioHandler extends BaseAudioHandler {
         unawaited(iosBackgroundPlayer.play());
       }
     }
+  }
+
+  /// Lleva el audio a la posición que le toca según la hora del grupo. Si el
+  /// salto tardó, se vuelve a acomodar (hasta 3 veces), y justo antes de
+  /// reproducir se revisa de nuevo el vencimiento con la hora de ese momento
+  /// (CM-2C-03). Regresa `false` si no debe sonar.
+  Future<bool> _alignSyncStart(
+    _TimerSyncState sync,
+    bool Function() isCurrent,
+  ) async {
+    int target() => timerSyncPosition(
+      prepMs: sync.prepMs,
+      leadMs: sync.anchorMonotonicMs - sync.clock.monotonicMs(),
+    );
+    bool expiredAt(int position) => timerSyncExpired(
+      positionMs: position,
+      prepMs: sync.prepMs,
+      plannedMs: sync.plannedMs,
+    );
+    var position = target();
+    for (var attempt = 0; attempt < kTimerSyncMaxStartSeeks; attempt++) {
+      if (expiredAt(position)) break;
+      await _player.seek(Duration(milliseconds: position));
+      // Una pausa u otra sesión durante el salto: esta ya no arranca (CM-44).
+      if (!isCurrent() || _player.playing) return false;
+      final now = target();
+      final late = now - position;
+      position = now;
+      if (late.abs() <= kTimerSyncDriftToleranceMs) break;
+    }
+    if (expiredAt(target())) {
+      sync.settled = true;
+      sync.expired = true;
+      onSyncExpired?.call(sync.runId);
+      return false;
+    }
+    return true;
   }
 
   @override
@@ -1032,8 +1074,11 @@ class _TimerSyncState {
   final int prepMs;
   final int plannedMs;
 
-  /// El salto de inicio ya se hizo (o se decidió no empezar).
+  /// El salto de inicio ya se hizo y el audio arrancó.
   bool aligned = false;
+
+  /// El primer arranque va en camino (salto incluido).
+  Future<void>? starting;
 
   /// Ya no se corrige: pasó la preparación, alguien pausó o venció.
   bool settled = false;

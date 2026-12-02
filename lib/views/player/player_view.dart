@@ -676,6 +676,12 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
     if (runId == null || runId.isEmpty || runId != _ownRunId) return;
     if (!mounted || _timerStartErrorShown || _endScreenOpened) return;
     _timerStartErrorShown = true;
+    // Otra corrida ya tomó el reproductor: solo se quita esta pantalla, sin
+    // tocar su sonido ni sus pantallas (CM-2C-05).
+    if (!_ownsPlayerRequest) {
+      _leaveForOtherRun();
+      return;
+    }
     _timerStopped = true;
     _playbackStartFallback?.cancel();
     _releaseScreenOn();

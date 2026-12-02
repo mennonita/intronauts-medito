@@ -59,4 +59,24 @@ void main() {
     clock.addSample(sentMs: 10, receivedMs: 5, serverNowMs: 1000);
     expect(clock.hasSample, isFalse);
   });
+
+  test('una respuesta que salió antes de volver a la app no se usa '
+      '(CM-2C-08)', () {
+    final epoch = clock.epoch;
+    clock.discardSamples();
+    clock.addSample(
+      sentMs: 5000,
+      receivedMs: 5100,
+      serverNowMs: 1000000,
+      epoch: epoch,
+    );
+    expect(clock.hasSample, isFalse);
+    clock.addSample(
+      sentMs: 5000,
+      receivedMs: 5100,
+      serverNowMs: 1000000,
+      epoch: clock.epoch,
+    );
+    expect(clock.hasSample, isTrue);
+  });
 }

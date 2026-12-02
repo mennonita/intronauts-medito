@@ -238,6 +238,87 @@ void main() {
     verifyNever(player.stop);
   });
 
+  test('con 61 s por delante y un salto que tarda 2 s ya no suena: el '
+      'vencimiento se revisa justo antes de reproducir (CM-2C-03)', () async {
+    when(() => player.seek(any())).thenAnswer((invocation) async {
+      seeks.add(
+        (invocation.positionalArguments.first as Duration).inMilliseconds,
+      );
+      monotonic += 2000;
+    });
+    await load(request(-(_planned - 61000)));
+    await handler.play();
+    verifyNever(player.play);
+    expect(expired, ['run-1']);
+    await handler.play();
+    verifyNever(player.play);
+    expect(expired, ['run-1']);
+  });
+
+  test('un salto que tarda se vuelve a acomodar antes de reproducir', () async {
+    var slow = true;
+    when(() => player.seek(any())).thenAnswer((invocation) async {
+      seeks.add(
+        (invocation.positionalArguments.first as Duration).inMilliseconds,
+      );
+      if (slow) monotonic += 2000;
+      slow = false;
+    });
+    await load(request(10000));
+    await handler.play();
+    expect(seeks, [_prep - 10000, _prep - 8000]);
+    verifyInOrder([
+      () => player.seek(any()),
+      () => player.seek(any()),
+      player.play,
+    ]);
+  });
+
+  test('otra orden de reproducir durante el salto espera y no se salta el '
+      'acomodo (CM-2C-03)', () async {
+    final seeking = Completer<void>();
+    when(() => player.seek(any())).thenAnswer((invocation) {
+      seeks.add(
+        (invocation.positionalArguments.first as Duration).inMilliseconds,
+      );
+      return seeking.future;
+    });
+    await load(request(10000));
+    final first = handler.play();
+    await untilCalled(() => player.seek(any()));
+    final second = handler.play();
+    await Future<void>.delayed(Duration.zero);
+    verifyNever(player.play);
+    seeking.complete();
+    await Future.wait([first, second]);
+    // La orden más nueva gana: espera el salto en curso, se acomoda con la
+    // hora de ese momento y suena una sola vez.
+    verify(player.play).called(1);
+    expect(seeks, [_prep - 10000, _prep - 10000]);
+  });
+
+  test('pausa durante el salto y luego reproducir: se acomoda de nuevo con '
+      'la hora de ese momento', () async {
+    final seeking = Completer<void>();
+    var calls = 0;
+    when(() => player.seek(any())).thenAnswer((invocation) {
+      seeks.add(
+        (invocation.positionalArguments.first as Duration).inMilliseconds,
+      );
+      return calls++ == 0 ? seeking.future : Future<void>.value();
+    });
+    await load(request(10000));
+    final first = handler.play();
+    await untilCalled(() => player.seek(any()));
+    await handler.pause();
+    seeking.complete();
+    await first;
+    monotonic += 4000;
+    await handler.play();
+    expect(seeks, [_prep - 10000, _prep - 6000]);
+    verify(player.play).called(1);
+  });
+
   test('en la preparación corrige el desfase hasta tres veces', () async {
     await load(request(20000));
     await handler.play();

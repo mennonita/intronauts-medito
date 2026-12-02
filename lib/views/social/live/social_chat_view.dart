@@ -39,6 +39,9 @@ class _SocialChatViewState extends ConsumerState<SocialChatView>
   bool _foreground = true;
   bool _leaving = false;
 
+  /// Otra pantalla cubre el chat: no se sondea ni se marca leído (CM-2C-12).
+  bool _covered = false;
+
   String get _groupId => widget.group.id;
 
   @override
@@ -52,6 +55,16 @@ class _SocialChatViewState extends ConsumerState<SocialChatView>
     _scroll.addListener(_onScroll);
     _input.addListener(() => setState(() {}));
     // El estado de un proveedor no se cambia mientras se arma la pantalla.
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncActive());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered = !(ModalRoute.of(context)?.isCurrent ?? true);
+    if (covered == _covered) return;
+    _covered = covered;
+    // El estado del proveedor no se cambia mientras se arma la pantalla.
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncActive());
   }
 
@@ -73,7 +86,7 @@ class _SocialChatViewState extends ConsumerState<SocialChatView>
 
   void _syncActive() {
     if (!mounted) return;
-    _controller.setActive(_foreground && !_leaving);
+    _controller.setActive(_foreground && !_leaving && !_covered);
   }
 
   void _onScroll() {

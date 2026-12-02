@@ -98,6 +98,30 @@ void main() {
     expect(ids(), ['g1', 'g2']);
   });
 
+  test('un rechazo de acceso borra la lista guardada (CM-2C-11)', () async {
+    server.groups = [chatGroup('g1')];
+    await load();
+    server.errors['fetchGroups'] = const ApiRejectedError(
+      statusCode: 403,
+      code: 'banned',
+    );
+    await container.read(socialGroupsProvider.notifier).refresh();
+    final state = container.read(socialGroupsProvider);
+    expect(state.hasError, true);
+    expect(state.error, isA<ApiRejectedError>());
+    expect(
+      state.when(
+        data: (_) => 'lista',
+        error: (_, _) => 'aviso',
+        loading: () => 'cargando',
+      ),
+      'aviso',
+    );
+    // Un contador que llega después no revive la lista vieja.
+    container.read(socialGroupsProvider.notifier).setUnread('g1', 3);
+    expect(container.read(socialGroupsProvider).hasError, true);
+  });
+
   test('una respuesta de otra generación no cambia la lista', () async {
     server.groups = [chatGroup('g1', joined: false)];
     await load();

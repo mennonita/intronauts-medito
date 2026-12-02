@@ -1037,8 +1037,6 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
       watch.cancel();
     }
     start.cancelled = true;
-    _activeTimer = null;
-    _endSession();
     if (!_usesAndroidAudio) {
       try {
         await iosAudioHandler.stopRun(request.timerRunId);
@@ -1057,6 +1055,15 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
           stack,
         );
       }
+    }
+    // La reserva se suelta hasta que el audio paró y el registro se borró:
+    // mientras tanto nadie más puede arrancar (CM-2C-05).
+    if (identical(_start, start)) {
+      if (identical(_activeTimer, request) ||
+          _activeTimer?.timerRunId == request.timerRunId) {
+        _activeTimer = null;
+      }
+      _endSession();
     }
     timerSyncExpired.value = request.timerRunId;
   }

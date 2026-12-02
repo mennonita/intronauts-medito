@@ -16,6 +16,12 @@ class ServerClock {
 
   final int Function() _monotonic;
   final _samples = <({int roundTripMs, int offsetMs})>[];
+  int _epoch = 0;
+
+  /// Sube cada vez que se descartan las muestras. Una petición anota la
+  /// época al salir; si al volver ya es otra, su muestra no se usa porque
+  /// mezcla tiempos de antes y después de la pausa (CM-2C-08).
+  int get epoch => _epoch;
 
   /// Reloj que solo avanza; no es una hora, sirve para medir intervalos.
   int monotonicMs() => _monotonic();
@@ -23,12 +29,15 @@ class ServerClock {
   bool get hasSample => _samples.isNotEmpty;
 
   /// Registra una respuesta: [sentMs] y [receivedMs] vienen de [monotonicMs].
+  /// [epoch] es la [epoch] de cuando salió la petición.
   void addSample({
     required int sentMs,
     required int receivedMs,
     required int serverNowMs,
+    int? epoch,
   }) {
     if (receivedMs < sentMs) return;
+    if (epoch != null && epoch != _epoch) return;
     final middle = sentMs + (receivedMs - sentMs) ~/ 2;
     _samples.add((
       roundTripMs: receivedMs - sentMs,
@@ -38,7 +47,10 @@ class ServerClock {
   }
 
   /// La app volvió al frente: las muestras anteriores ya no sirven.
-  void discardSamples() => _samples.clear();
+  void discardSamples() {
+    _samples.clear();
+    _epoch++;
+  }
 
   int? get _offsetMs {
     if (_samples.isEmpty) return null;

@@ -260,15 +260,15 @@ void main() {
     );
     expect(posts(server).where((c) => c.contains('sitting')), isEmpty);
 
-    container
+    void report(int position, {bool playing = true}) => container
         .read(audioStateProvider.notifier)
         .updatePlaybackState(
           pigeon.PlaybackState(
-            isPlaying: true,
+            isPlaying: playing,
             isBuffering: false,
             isSeeking: false,
             isCompleted: false,
-            position: 21000,
+            position: position,
             duration: request.duration,
             speed: pigeon.Speed(speed: 1),
             volume: 100,
@@ -282,6 +282,16 @@ void main() {
             runId: request.timerRunId,
           ),
         );
+    // `playing` con la posición del salto, y el salto mismo: no cuentan.
+    report(0);
+    await tester.pump();
+    report(21000);
+    await tester.pump();
+    report(21000);
+    await tester.pump();
+    expect(posts(server).where((c) => c.contains('sitting')), isEmpty);
+    // Avance real.
+    report(22000);
     await tester.pump();
     expect(posts(server).where((c) => c.contains('sitting')), hasLength(1));
     await closeRoom(tester);
@@ -338,10 +348,7 @@ void main() {
     final endMs = kSessionStart
         .add(const Duration(minutes: 20))
         .millisecondsSinceEpoch;
-    expect(
-      request.timerSyncAnchorServerMs! + request.plannedDurationMs,
-      endMs,
-    );
+    expect(request.timerSyncAnchorServerMs! + request.plannedDurationMs, endMs);
     expect(request.plannedDurationMs % 1000, 0);
     await closeRoom(tester);
   });
@@ -372,7 +379,8 @@ void main() {
               child: TextButton(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
-                    builder: (_) => const SocialSessionRoomView(sessionId: 's1'),
+                    builder: (_) =>
+                        const SocialSessionRoomView(sessionId: 's1'),
                   ),
                 ),
                 child: const Text('abrir'),

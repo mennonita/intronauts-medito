@@ -9,6 +9,43 @@ import '../../../models/social/live/social_session_models.dart';
 import '../../../models/social/live/timer_sync.dart';
 import '../../../models/social/social_error_code.dart';
 import '../../../repositories/social/live/social_sessions_repository.dart';
+import 'session_leave_queue.dart';
+
+/// Confirma que el audio de una corrida de verdad avanza: al menos 1 s de
+/// avance en pasos pequeños mientras suena. Un salto (el de inicio o una
+/// corrección) o un `playing` sin avance no cuentan (CM-2C-04).
+class PlaybackProgressProbe {
+  static const neededMs = 1000;
+  static const maxStepMs = 3000;
+
+  String? _runId;
+  int? _last;
+  int _advanced = 0;
+
+  bool observe({
+    required String runId,
+    required bool playing,
+    required int positionMs,
+  }) {
+    if (runId != _runId) {
+      _runId = runId;
+      _last = null;
+      _advanced = 0;
+    }
+    if (!playing) {
+      _last = null;
+      return false;
+    }
+    final last = _last;
+    _last = positionMs;
+    if (last == null) return false;
+    final step = positionMs - last;
+    // Hacia atrás o de golpe: fue un salto, no avance.
+    if (step <= 0 || step > maxStepMs) return false;
+    _advanced += step;
+    return _advanced >= neededMs;
+  }
+}
 
 /// Lo que la sala muestra en cada momento.
 enum SessionRoomStage {
@@ -71,13 +108,19 @@ class SessionRoomController extends ChangeNotifier {
     required String Function() newEntryId,
     required bool Function() isCurrent,
     SocialSession? initial,
+    SessionLeaveQueue? leaveQueue,
   }) : _repository = repository,
        _clock = clock,
        _newEntryId = newEntryId,
        _isCurrent = isCurrent,
-       _session = initial {
-    _entryId = newEntryId();
-  }
+       _session = initial,
+       _leaves =
+           leaveQueue ??
+           SessionLeaveQueue(
+             repository: repository,
+             clock: clock,
+             account: () => 0,
+           );
 
   static const tick = Duration(seconds: 1);
   static const heartbeatInterval = Duration(seconds: 15);
@@ -96,6 +139,10 @@ class SessionRoomController extends ChangeNotifier {
   final ServerClock _clock;
   final String Function() _newEntryId;
 
+  /// Los lugares por soltar se confirman aquí, aun después de cerrar la
+  /// sala (CM-2C-06).
+  final SessionLeaveQueue _leaves;
+
   /// Falso cuando cambió la cuenta: toda respuesta en vuelo se descarta.
   final bool Function() _isCurrent;
 
@@ -108,7 +155,10 @@ class SessionRoomController extends ChangeNotifier {
   SessionRoomNotice? _notice;
   bool _connectionLost = false;
 
-  late String _entryId;
+  // La entrada se crea al usarse por primera vez: para entonces ya hay
+  // hora del servidor con la que fecharla (CM-2C-07).
+  String? _entry;
+  String get _entryId => _entry ??= _newEntryId();
   // El servidor ya contestó el primer latido de esta entrada.
   bool _opened = false;
   // Esta entrada tiene (o puede tener) un lugar guardado en el servidor.
@@ -283,6 +333,8 @@ class SessionRoomController extends ChangeNotifier {
       if (entry == _entryId) _opened = true;
       _closedRetried = false;
       _connectionLost = false;
+      // Hay red: lo que faltaba soltar sale ya.
+      _leaves.retryNow();
       _apply(presence);
       final session = _session;
       _after(session == null ? heartbeatInterval : _heartbeatGap(session));
@@ -364,22 +416,19 @@ class SessionRoomController extends ChangeNotifier {
   }
 
   void _rotateEntry() {
-    _entryId = _newEntryId();
+    _entry = null;
     _opened = false;
     _holding = false;
   }
 
   /// Suelta el lugar de la entrada actual y estrena otra.
   Future<void> _leave() async {
-    final entry = _entryId;
+    final entry = _entry;
     final held = _holding;
     _rotateEntry();
-    if (!held) return;
-    try {
-      await _repository.leave(sessionId, entryId: entry);
-    } catch (_) {
-      // Sin red el lugar vence solo en el servidor.
-    }
+    if (!held || entry == null) return;
+    // Se reintenta hasta que el servidor lo confirme o la sesión termine.
+    _leaves.add(sessionId, entry, endMs: _session?.endMs);
   }
 
   /// «Unirme ahora»: entrar a una sesión que ya empezó.
@@ -601,11 +650,9 @@ class SessionRoomController extends ChangeNotifier {
     _disposed = true;
     _ticker?.cancel();
     // Salir de la sala suelta el lugar, salvo que la persona esté meditando.
-    if (_holding && !_timerOpen && !_sittingDone) {
-      final entry = _entryId;
-      unawaited(
-        _repository.leave(sessionId, entryId: entry).catchError((Object _) {}),
-      );
+    final entry = _entry;
+    if (_holding && !_timerOpen && !_sittingDone && entry != null) {
+      _leaves.add(sessionId, entry, endMs: _session?.endMs);
     }
     super.dispose();
   }

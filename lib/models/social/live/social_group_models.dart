@@ -2,6 +2,7 @@
 // `/medito/v1/community/groups`). La lectura es tolerante: un elemento con
 // campos que faltan o con tipos raros se descarta en lugar de romper la lista.
 
+import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/community/community_json.dart';
 import 'package:medito/models/social/social_models.dart';
 
@@ -10,6 +11,19 @@ const kChatMessageMaxLength = 2000;
 
 /// 403 de la API cuando la cuenta no puede usar la comunidad.
 const kSocialUnauthorizedCode = 'unauthorized';
+
+/// Rechazos que quitan el acceso a lo que se ve: lo guardado en memoria se
+/// borra en lugar de seguir a la vista (CM-2C-02, CM-2C-11).
+const kSocialAccessLostCodes = {
+  'not_group_member',
+  'banned',
+  'not_found',
+  kSocialUnauthorizedCode,
+};
+
+/// El error dice que esta cuenta perdió el acceso.
+bool isSocialAccessLost(Object error) =>
+    error is ApiRejectedError && kSocialAccessLostCodes.contains(error.code);
 
 /// Mensajes por página de historial (`before`) y de la última página.
 const kChatPageSize = 50;

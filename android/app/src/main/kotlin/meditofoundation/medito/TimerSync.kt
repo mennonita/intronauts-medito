@@ -19,6 +19,9 @@ internal object TimerSync {
     /** Tope de correcciones por sesión. */
     const val MAX_CORRECTIONS = 3
 
+    /** Saltos como máximo para acomodar el arranque si el salto tarda. */
+    const val MAX_START_SEEKS = 3
+
     /** Posición del audio que toca en [nowElapsedMs]; nunca negativa. */
     fun position(prepMs: Long, anchorElapsedMs: Long, nowElapsedMs: Long): Long =
         (prepMs - (anchorElapsedMs - nowElapsedMs)).coerceAtLeast(0L)
@@ -56,33 +59,85 @@ internal class TimerSyncRun(
 
         /** Reanudación: se sigue donde estaba, sin acomodar. */
         object Resume : Start
+
+        /** El salto de inicio terminó a tiempo: ahora sí, `play()`. */
+        object Play : Start
+
+        /** Ya hay un salto de inicio en camino: se espera a que termine. */
+        object Wait : Start
     }
 
     private var aligned = false
     private var settled = false
     private var corrections = 0
 
+    /** Posición del salto de inicio en camino, o null. */
+    private var seeking: Long? = null
+    private var seeks = 0
+
+    /** Hay un salto de inicio en camino; al terminar va [onSeekDone]. */
+    val startPending: Boolean get() = seeking != null
+
     /**
-     * Se llama justo antes de `play()`. Sólo la primera vez de la corrida acomoda
-     * el audio; después (pausa, interrupción, foco) ya no se vuelve a sincronizar.
+     * Se llama al pedir reproducir. Sólo la primera vez de la corrida acomoda el
+     * audio; después (pausa, interrupción, foco) ya no se vuelve a sincronizar. El
+     * audio NO arranca con [Start.Seek]: espera a [onSeekDone] (CM-2C-03).
      */
     fun onPlay(): Start {
         if (aligned) {
             settled = true
             return Start.Resume
         }
-        aligned = true
+        if (seeking != null) return Start.Wait
+        return seekOrExpire()
+    }
+
+    private fun seekOrExpire(): Start {
         val position = TimerSync.position(prepMs, anchorElapsedMs, clock())
         if (TimerSync.expired(position, prepMs, plannedMs)) {
+            aligned = true
             settled = true
+            seeking = null
             return Start.Expired
         }
+        seeks++
+        seeking = position
         return Start.Seek(position)
     }
 
-    /** Una pausa después del inicio termina las correcciones. */
+    /**
+     * El salto de inicio terminó. El vencimiento se revisa con la hora de este
+     * momento, justo antes de `play()`; si el salto tardó, se acomoda otra vez
+     * (hasta 3 saltos). Null si no había salto en camino.
+     */
+    fun onSeekDone(): Start? {
+        val seeked = seeking ?: return null
+        val now = TimerSync.position(prepMs, anchorElapsedMs, clock())
+        if (TimerSync.expired(now, prepMs, plannedMs)) {
+            aligned = true
+            settled = true
+            seeking = null
+            return Start.Expired
+        }
+        if (kotlin.math.abs(now - seeked) > TimerSync.DRIFT_TOLERANCE_MS &&
+            seeks < TimerSync.MAX_START_SEEKS
+        ) {
+            seeks++
+            seeking = now
+            return Start.Seek(now)
+        }
+        seeking = null
+        aligned = true
+        return Start.Play
+    }
+
+    /**
+     * Una pausa después del inicio termina las correcciones. Durante el salto de
+     * inicio lo cancela: al reanudar se acomoda de nuevo con la hora de entonces.
+     */
     fun onPause() {
         if (aligned) settled = true
+        seeking = null
     }
 
     /**
