@@ -1,3 +1,6 @@
+import 'package:medito/models/share/share_card_data.dart';
+import 'package:medito/services/share/share_account.dart';
+import 'package:medito/views/share/share_card_preview_sheet.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:medito/widgets/inputs/medito_segmented_tabs.dart';
 import 'package:flutter/material.dart';
@@ -17,6 +20,7 @@ import 'package:medito/widgets/headers/medito_app_bar_small.dart';
 import 'package:medito/utils/stats_manager.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/home/widgets/bottom_sheet/stats/meditation_calendar_widget.dart';
+import 'package:medito/views/recap/recap_entry_tile.dart';
 import 'package:medito/views/settings/restore_stats_screen.dart';
 
 class StatsScreen extends ConsumerStatefulWidget {
@@ -279,10 +283,28 @@ class _StatsScreenState extends ConsumerState<StatsScreen>
 
   Column _statsList(BuildContext context, LocalAllStats stats) {
     final returns = ref.watch(practiceHistoryProvider).value?.returns ?? 0;
+    final account = ShareAccount();
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: IconButton(
+            tooltip: AppLocalizations.of(context)!.share,
+            icon: const Icon(Icons.share_outlined),
+            onPressed: () => ShareCardPreviewSheet.show(
+              context,
+              account: account,
+              data: StatsCard(
+                streakDays: stats.streakCurrent,
+                sessions: stats.totalTracksCompleted,
+                minutes: Duration(
+                  milliseconds: stats.totalTimeListened,
+                ).inMinutes,
+              ),
+            ),
+          ),
+        ),
         Container(
           decoration: BoxDecoration(
             color: Theme.of(context).cardColor,
@@ -322,6 +344,7 @@ class _StatsScreenState extends ConsumerState<StatsScreen>
             ],
           ),
         ),
+        const RecapEntryTile(),
         Align(
           alignment: Alignment.center,
           child: TextButton.icon(

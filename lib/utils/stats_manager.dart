@@ -7,6 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/constants/types/type_constants.dart';
 import 'package:medito/models/local_all_stats.dart';
+import 'package:medito/models/timer/timer_session.dart';
+import 'package:medito/services/milestones/milestone_store.dart';
+import 'package:medito/services/milestones/practice_write_result.dart'
+    as milestones;
+import 'package:medito/services/milestones/practice_write_results.dart';
+import 'package:medito/services/practice/session_duration_store.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/services/stats_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -960,35 +966,98 @@ class StatsManager {
     if (stats != null) HomeWidgetService.updateWidgetFromStats(stats).ignore();
   }
 
-  Future<void> addAudioCompleted(
+  Future<milestones.PracticeWriteResult?> addAudioCompleted(
     LocalAudioCompleted audioCompleted,
     int duration, {
     bool skipPost = false,
   }) async {
     final generation = _clearGeneration;
-    if (!_isInitialized) {
-      await initialize();
-    }
     await _ensureStatsLoaded();
-    final saved = await _transaction(() async {
-      if (generation != _clearGeneration) return false;
-      _allStats ??= _loadLocalAllStats();
+    final result = await _transaction(() async {
+      if (generation != _clearGeneration) return null;
+      final before = _allStats ??= _loadLocalAllStats();
       final change = _completionChange(audioCompleted, duration);
-      final stats = _withDerivedStats(_applyCompletion(_allStats!, change));
+      final stats = _withDerivedStats(_applyCompletion(before, change));
+      final accountKey = shareAccountKey;
+      final isGuided =
+          !isTimerSessionId(audioCompleted.id) &&
+          !const {
+            TypeConstants.manual1,
+            TypeConstants.manual2,
+            TypeConstants.manual3,
+            TypeConstants.manual4,
+            TypeConstants.streakFreeze,
+          }.contains(audioCompleted.id);
+      final results = PracticeWriteResults.instance;
+      final playback = isGuided
+          ? results.matchGuided(
+              audioCompleted.id,
+              audioCompleted.timestamp,
+              generation,
+            )
+          : null;
+      final origin = playback?.journey;
+      final journeyId =
+          origin != null &&
+              origin.isOpen() &&
+              milestones.crossedJourney(
+                origin.packId,
+                origin.readCatalog(),
+                before.tracksChecked,
+                stats.tracksChecked,
+              )
+          ? origin.packId
+          : null;
+      final playedDuration = duration > 0
+          ? duration
+          : playback?.durationMs ?? 0;
+      final result = _practiceWriteResult(
+        before,
+        stats,
+        accountKey,
+        journeyId: journeyId,
+        journeyOrigin: journeyId == null ? null : origin?.owner,
+      );
+      if (isGuided && playedDuration > 0) {
+        final stored = LocalAudioCompleted.fromJson(
+          change.json['session'] as Map<String, dynamic>,
+        );
+        await SessionDurationStore(_prefs).write(
+          accountKey,
+          SessionDurationStore.sessionKey(stored.id, stored.timestamp),
+          playedDuration ~/ Duration.millisecondsPerSecond,
+        );
+      }
       await _commitLocalChange(
         change: change,
         stats: stats,
         score: stats.consistencyScore,
       );
-      if (generation == _clearGeneration) {
-        _rememberPracticeDay(change, completedAt: audioCompleted.timestamp);
-      }
-      return true;
+      if (generation != _clearGeneration) return null;
+      _rememberPracticeDay(change, completedAt: audioCompleted.timestamp);
+      if (playback != null) results.publish(playback.id, result);
+      return result;
     });
-    if (!saved || skipPost || generation != _clearGeneration) return;
-    await flushPendingPost();
-    _updateHomeWidget();
+    if (result != null && !skipPost && generation == _clearGeneration) {
+      await flushPendingPost();
+      _updateHomeWidget();
+    }
+    return result;
   }
+
+  milestones.PracticeWriteResult _practiceWriteResult(
+    LocalAllStats before,
+    LocalAllStats after,
+    String accountKey, {
+    String? journeyId,
+    Object? journeyOrigin,
+  }) => milestones.PracticeWriteResult(
+    before: milestones.StatsSnapshot.fromStats(calculateStreak(before)),
+    after: milestones.StatsSnapshot.fromStats(after),
+    accountKey: accountKey,
+    journeyId: journeyId,
+    journeyOrigin: journeyOrigin,
+  );
 
   /// Cambio de una sesión terminada; si cruzó el inicio del día de la persona
   /// (medianoche más su desfase) cuenta en el día en que empezó.
@@ -1043,9 +1112,18 @@ class StatsManager {
   /// historial de su dueño (R77): la cuenta activa, o el historial de antes de
   /// verificar cuando la sesión empezó sin cuenta. Una sesión de otra cuenta
   /// verificada se rechaza sin escribir nada.
-  Future<TimerRecordResult> recordTimerRun(Map<String, dynamic> payload) async {
+  Future<TimerRecordResult> recordTimerRun(
+    Map<String, dynamic> payload,
+  ) async => (await recordTimerRunWithResult(payload)).status;
+
+  Future<
+    ({TimerRecordResult status, milestones.PracticeWriteResult? practiceWrite})
+  >
+  recordTimerRunWithResult(Map<String, dynamic> payload) async {
     final runId = payload[TypeConstants.runIdKey] as String?;
-    if (runId == null || runId.isEmpty) return TimerRecordResult.rejected;
+    if (runId == null || runId.isEmpty) {
+      return (status: TimerRecordResult.rejected, practiceWrite: null);
+    }
     final ownerId = payload[timerOwnerIdKey] as String? ?? '';
     final generation = _clearGeneration;
     try {
@@ -1053,7 +1131,7 @@ class StatsManager {
       await _ensureStatsLoaded();
     } catch (error) {
       AppLogger.e('STATS_MANAGER', 'No se pudo abrir el historial', error);
-      return TimerRecordResult.failed;
+      return (status: TimerRecordResult.failed, practiceWrite: null);
     }
     final completion = LocalAudioCompleted(
       id: payload[TypeConstants.trackIdKey] as String,
@@ -1062,6 +1140,7 @@ class StatsManager {
     final duration = payload[TypeConstants.durationIdKey] as int;
     final endMs = completion.timestamp;
     TimerRecordResult result;
+    milestones.PracticeWriteResult? practiceWrite;
     try {
       result = await _transaction(() async {
         if (generation != _clearGeneration) return TimerRecordResult.failed;
@@ -1074,9 +1153,8 @@ class StatsManager {
           final change = _completionChange(completion, duration);
           // La sesión se calcula en una copia: la memoria la publica solo
           // cuando el guardado se confirmó (TMR-04).
-          final stats = _withDerivedStats(
-            _applyCompletion(_allStats!, change),
-          );
+          final before = _allStats!;
+          final stats = _withDerivedStats(_applyCompletion(before, change));
           // La marca de Salud viaja en la MISMA escritura, pero la memoria
           // solo la publica cuando el guardado se confirmó (TIMER-03).
           final runs = _appendRun(_recordedRuns, {
@@ -1088,6 +1166,7 @@ class StatsManager {
                 'accountId': ownerId,
               },
           });
+          final snapshot = _practiceWriteResult(before, stats, shareAccountKey);
           await _commitLocalChange(
             change: change,
             stats: stats,
@@ -1096,6 +1175,8 @@ class StatsManager {
           );
           if (generation == _clearGeneration) {
             _rememberPracticeDay(change, completedAt: endMs);
+            practiceWrite = snapshot;
+            PracticeWriteResults.instance.publish(runId, snapshot);
           }
           return TimerRecordResult.accepted;
         }
@@ -1110,7 +1191,7 @@ class StatsManager {
       });
     } catch (error) {
       AppLogger.e('STATS_MANAGER', 'No se pudo guardar la sesión', error);
-      return TimerRecordResult.failed;
+      return (status: TimerRecordResult.failed, practiceWrite: null);
     }
     if ((result == TimerRecordResult.accepted ||
             result == TimerRecordResult.duplicate) &&
@@ -1123,7 +1204,7 @@ class StatsManager {
       flushPendingPost().ignore();
       _updateHomeWidget();
     }
-    return result;
+    return (status: result, practiceWrite: practiceWrite);
   }
 
   /// Verdadero cuando el historial ya tiene guardada la sesión [runId] (la
@@ -1568,22 +1649,44 @@ class StatsManager {
   Future<void> setTracksChecked(
     List<String> ids, {
     required bool checked,
+    JourneyOrigin? journey,
+    void Function(milestones.PracticeWriteResult)? onJourneyCompleted,
   }) async {
     final generation = _clearGeneration;
     await _ensureStatsLoaded();
-    final saved = await _transaction(() async {
-      if (generation != _clearGeneration) return false;
-      _allStats ??= _loadLocalAllStats();
+    final write = await _transaction(() async {
+      if (generation != _clearGeneration) return null;
+      final before = _allStats ??= _loadLocalAllStats();
       final change = StatsChange.check(ids, checked);
       final updated = change.apply(
-        _allStats!,
+        before,
         _getCurrentDate().millisecondsSinceEpoch,
       );
-      if (identical(updated, _allStats)) return false;
+      if (identical(updated, before)) return null;
+      final crossed =
+          checked &&
+          journey != null &&
+          journey.isOpen() &&
+          milestones.crossedJourney(
+            journey.packId,
+            journey.readCatalog(),
+            before.tracksChecked,
+            updated.tracksChecked,
+          );
+      final result = crossed
+          ? _practiceWriteResult(
+              before,
+              updated,
+              shareAccountKey,
+              journeyId: journey.packId,
+              journeyOrigin: journey.owner,
+            )
+          : null;
       await _commitLocalChange(change: change, stats: updated);
-      return true;
+      return (journey: result);
     });
-    if (!saved || generation != _clearGeneration) return;
+    if (write == null || generation != _clearGeneration) return;
+    if (write.journey case final result?) onJourneyCompleted?.call(result);
     await flushPendingPost();
   }
 
@@ -1620,6 +1723,7 @@ class StatsManager {
       // Invalida los envíos de la cuenta anterior mientras cambia el dueño.
       _clearGeneration++;
       _confirmedRuns.add(null);
+      PracticeWriteResults.instance.clear();
       try {
         _allStats ??= _loadLocalAllStats();
         final active = await _archiveActiveStats();
@@ -1714,8 +1818,17 @@ class StatsManager {
       _changingAccount = true;
       _clearGeneration++;
       _confirmedRuns.add(null);
+      PracticeWriteResults.instance.clear();
       try {
         final active = preservePending ? await _archiveActiveStats() : null;
+        if (!preservePending) {
+          final accountKey =
+              _verifiedUserId ??
+              _prefs.getString(SharedPreferenceConstants.serverUserId) ??
+              'anon';
+          await SessionDurationStore(_prefs).deleteAccount(accountKey);
+          await MilestoneStore(_prefs).deleteAccount(accountKey);
+        }
         _verifiedUserId = null;
         _allStats = LocalAllStats.empty();
         _loadRecordState(null);
@@ -1740,6 +1853,22 @@ class StatsManager {
   String? get verifiedUserId => _verifiedUserId;
 
   int get localGeneration => _clearGeneration;
+
+  String get shareAccountKey => _verifiedUserId ?? 'anon';
+
+  bool get isShareAccountStable {
+    if (_changingAccount) return false;
+    if (!_isInitialized) return _verifiedUserId == null;
+    final persistedOwner = _prefs.getString(
+      SharedPreferenceConstants.serverUserId,
+    );
+    return persistedOwner == _verifiedUserId &&
+        (persistedOwner == null ||
+            _prefs.getBool(SharedPreferenceConstants.isLoggedIn) == true);
+  }
+
+  Stream<void> get shareAccountChanges =>
+      _confirmedRuns.stream.where((runId) => runId == null).map((_) {});
 
   Future<bool> hasLocalStats() async {
     if (!_isInitialized) {
@@ -1944,6 +2073,7 @@ class StatsManager {
     _lastSyncedAt = null;
     _clearGeneration++;
     _confirmedRuns.add(null);
+    PracticeWriteResults.instance.clear();
     _changingAccount = false;
     _verifiedUserId = null;
     _loadRecordState(null);

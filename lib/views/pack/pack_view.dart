@@ -1,5 +1,16 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:medito/models/share/share_card_data.dart';
+import 'package:medito/providers/milestones/practice_write_results_provider.dart';
+import 'package:medito/providers/stats_provider.dart';
+import 'package:medito/services/milestones/milestone_store.dart';
+import 'package:medito/services/milestones/practice_write_result.dart';
+import 'package:medito/services/milestones/practice_write_results.dart';
+import 'package:medito/services/share/share_account.dart';
+import 'package:medito/views/player/start_session.dart';
+import 'package:medito/views/share/milestone_celebration.dart';
+import 'package:medito/views/share/share_card_preview_sheet.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
@@ -46,6 +57,80 @@ class _PackViewState extends ConsumerState<PackView>
   static const _collapsedAppBarHeight = 64.0;
   final _analytics = FirebaseAnalyticsService();
   bool _markingAll = false;
+  final _journeyOwner = Object();
+  ShareAccount? _journeyAccount;
+  bool _wasCurrent = true;
+
+  JourneyOrigin _journeyOrigin(ShareAccount account) {
+    final route = ModalRoute.of(context);
+    return (
+      packId: widget.id,
+      owner: _journeyOwner,
+      isOpen: () => mounted && route?.isActive == true && account.isCurrent,
+      isCovered: () => route?.isCurrent == false,
+      readCatalog: () => ref.read(packTrackIdsProvider).asData?.value,
+    );
+  }
+
+  void _watchJourneyTrack(String trackId) {
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    PracticeWriteResults.instance.openJourneyTrack(
+      trackId,
+      _journeyOrigin(ShareAccount()),
+    );
+  }
+
+  Future<void> _startPackSession(
+    BuildContext context,
+    WidgetRef ref, {
+    required String trackId,
+    required String path,
+  }) async {
+    _watchJourneyTrack(trackId);
+    try {
+      await startSession(context, ref, trackId: trackId, path: path);
+    } finally {
+      if (mounted && ModalRoute.of(this.context)?.isCurrent == true) {
+        PracticeWriteResults.instance.closeJourneyTrack(_journeyOwner);
+      }
+    }
+  }
+
+  void _queueJourney(PracticeWriteResult result) {
+    if (!mounted ||
+        !identical(result.journeyOrigin, _journeyOwner) ||
+        result.journeyId != widget.id) {
+      return;
+    }
+    final account = ShareAccount(accountKey: result.accountKey);
+    if (!account.isCurrent) return;
+    _journeyAccount = account;
+    _scheduleJourneyCheck();
+  }
+
+  void _scheduleJourneyCheck() {
+    if (_journeyAccount == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      final account = _journeyAccount;
+      _journeyAccount = null;
+      if (account == null || !account.isCurrent) return;
+      final pack = ref.read(packProvider(packId: widget.id)).value;
+      if (pack == null) return;
+      showMilestoneCelebration(
+        context,
+        milestones: [
+          (
+            id: 'journey-${widget.id}',
+            data: JourneyCard(journeyTitle: pack.title),
+          ),
+        ],
+        store: MilestoneStore(ref.read(sharedPreferencesProvider)),
+        account: account,
+      );
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
 
   @override
   void initState() {
@@ -63,6 +148,7 @@ class _PackViewState extends ConsumerState<PackView>
 
   @override
   void dispose() {
+    PracticeWriteResults.instance.closeJourneyTrack(_journeyOwner);
     super.dispose();
   }
 
@@ -70,6 +156,21 @@ class _PackViewState extends ConsumerState<PackView>
   Widget build(BuildContext context) {
     super.build(context);
     final packAsyncValue = ref.watch(packProvider(packId: widget.id));
+    ref.listen(practiceWriteResultsProvider, (previous, next) {
+      for (final entry in next.entries) {
+        if (!identical(previous?[entry.key], entry.value)) {
+          _queueJourney(entry.value);
+        }
+      }
+    });
+    final isCurrent = ModalRoute.isCurrentOf(context) == true;
+    if (isCurrent) {
+      _scheduleJourneyCheck();
+      if (!_wasCurrent) {
+        PracticeWriteResults.instance.closeJourneyTrack(_journeyOwner);
+      }
+    }
+    _wasCurrent = isCurrent;
 
     void popContext() => Navigator.pop(context);
 
@@ -117,7 +218,10 @@ class _PackViewState extends ConsumerState<PackView>
                   Positioned(
                     top: math.max(slotTop - offset, _dockedPlayTop),
                     right: PackPathButton.rightInset,
-                    child: PackPlayButton(pack: data),
+                    child: PackPlayButton(
+                      pack: data,
+                      onStartSession: _startPackSession,
+                    ),
                   ),
               ],
             );
@@ -166,6 +270,8 @@ class _PackViewState extends ConsumerState<PackView>
     WidgetRef ref, {
     bool floatingPlay = false,
   }) {
+    final complete = ref.watch(completedPackIdsProvider).contains(widget.id);
+    final account = ShareAccount();
     return RefreshIndicator(
       onRefresh: () async {
         if (widget.id == 'favorites') {
@@ -190,6 +296,9 @@ class _PackViewState extends ConsumerState<PackView>
               PackPathButton(
                 pack: pack,
                 buttonKey: _playButtonKey,
+                // El mismo inicio conserva el origen en ambos botones.
+                // ignore: invalid_use_of_visible_for_testing_member
+                onStartSession: _startPackSession,
                 // The floating copy takes over once the slot is measured.
                 hideButton: floatingPlay,
                 child: Column(
@@ -202,6 +311,19 @@ class _PackViewState extends ConsumerState<PackView>
                   ],
                 ),
               ),
+              if (complete)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: TextButton.icon(
+                    onPressed: () => ShareCardPreviewSheet.show(
+                      context,
+                      account: account,
+                      data: JourneyCard(journeyTitle: pack.title),
+                    ),
+                    icon: const Icon(Icons.share_outlined),
+                    label: Text(AppLocalizations.of(context)!.share),
+                  ),
+                ),
               ..._listItems(pack, ref),
               _markAllButton(pack),
               height32,
@@ -271,19 +393,53 @@ class _PackViewState extends ConsumerState<PackView>
     );
   }
 
-  Future<bool> _setComplete(PackItemsModel item, bool complete) {
-    return ref
-        .read(packProvider(packId: widget.id).notifier)
-        .setIsComplete(trackId: item.id, complete: complete);
+  Future<bool> _setComplete(PackItemsModel item, bool complete) async {
+    if (!complete) {
+      return ref
+          .read(packProvider(packId: widget.id).notifier)
+          .setIsComplete(trackId: item.id, complete: false);
+    }
+    try {
+      await _markTracks([item.id]);
+      return true;
+    } catch (_) {
+      return false;
+    }
   }
 
-  Future<void> _markAll(bool complete) async {
+  Future<void> _markTracks(List<String> ids) async {
+    final account = ShareAccount();
+    final manager = ref.read(statsManagerProvider);
+    await manager.initialize();
+    if (!mounted || !account.isCurrent) return;
+    await manager.setTracksChecked(
+      ids,
+      checked: true,
+      journey: _journeyOrigin(account),
+      onJourneyCompleted: _queueJourney,
+    );
+    if (!mounted || !account.isCurrent) return;
+    try {
+      await ref.read(statsProvider.notifier).refreshFromLocal();
+    } catch (_) {
+      // El guardado ya quedó confirmado.
+    }
+  }
+
+  Future<void> _markAll(bool complete, PackModel pack) async {
     if (_markingAll) return;
     setState(() => _markingAll = true);
     try {
-      await ref
-          .read(packProvider(packId: widget.id).notifier)
-          .markAll(complete: complete);
+      if (complete) {
+        await _markTracks([
+          for (final item in pack.items)
+            if (item.type == TypeConstants.track) item.id,
+        ]);
+      } else {
+        await ref
+            .read(packProvider(packId: widget.id).notifier)
+            .markAll(complete: false);
+      }
     } finally {
       if (mounted) setState(() => _markingAll = false);
     }
@@ -303,7 +459,7 @@ class _PackViewState extends ConsumerState<PackView>
       child: SizedBox(
         width: double.infinity,
         child: TextButton.icon(
-          onPressed: _markingAll ? null : () => _markAll(!allComplete),
+          onPressed: _markingAll ? null : () => _markAll(!allComplete, pack),
           style: TextButton.styleFrom(
             minimumSize: const Size.fromHeight(48),
             foregroundColor: context.brandAccent,
@@ -331,7 +487,14 @@ class _PackViewState extends ConsumerState<PackView>
   }
 
   void _onListItemTap(String id, String type, BuildContext context) {
-    handleNavigation(type, [id], context, ref: ref);
+    if (type == TypeConstants.track) _watchJourneyTrack(id);
+    unawaited(
+      handleNavigation(type, [id], context, ref: ref).whenComplete(() {
+        if (mounted && ModalRoute.of(this.context)?.isCurrent == true) {
+          PracticeWriteResults.instance.closeJourneyTrack(_journeyOwner);
+        }
+      }),
+    );
   }
 
   @override

@@ -3663,4 +3663,258 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get timerNoteUnconfirmed =>
       'No pudimos confirmar tu nota. Intenta de nuevo.';
+
+  @override
+  String get shareStory => 'Historia';
+
+  @override
+  String get shareSquare => 'Cuadrado';
+
+  @override
+  String get shareShowMeditationName => 'Mostrar nombre de la meditación';
+
+  @override
+  String get shareUnavailable => 'No se pudo compartir la imagen.';
+
+  @override
+  String get shareQuoteMidnight => 'Medianoche';
+
+  @override
+  String get shareQuoteIndigo => 'Índigo';
+
+  @override
+  String get shareQuoteOcean => 'Océano';
+
+  @override
+  String get shareQuoteForest => 'Bosque';
+
+  @override
+  String get shareQuoteSunset => 'Atardecer';
+
+  @override
+  String get shareQuoteRose => 'Rosa';
+
+  @override
+  String get shareQuoteCream => 'Crema';
+
+  @override
+  String get shareQuoteSlate => 'Pizarra';
+
+  @override
+  String shareQuoteBackground(String palette) {
+    return 'Fondo $palette';
+  }
+
+  @override
+  String shareQuoteAttribution(String author) {
+    return '— $author';
+  }
+
+  @override
+  String get shareBrand => 'Intronauts';
+
+  @override
+  String get milestoneNotNow => 'Ahora no';
+
+  @override
+  String milestoneStreak(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '¡Llevas $days días seguidos!',
+      one: '¡Llevas 1 día seguido!',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String milestoneSessions(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '¡$count sesiones de práctica!',
+      one: '¡1 sesión de práctica!',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String milestoneJourney(String journey) {
+    return 'Terminaste «$journey»';
+  }
+
+  @override
+  String shareMeditatedMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Meditaste $minutes minutos',
+      one: 'Meditaste 1 minuto',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shareStatsTotals(int minutes, int sessions, int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutos',
+      one: '1 minuto',
+    );
+    String _temp1 = intl.Intl.pluralLogic(
+      sessions,
+      locale: localeName,
+      other: '$sessions sesiones',
+      one: '1 sesión',
+    );
+    String _temp2 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days días seguidos',
+      one: '1 día seguido',
+    );
+    return '$_temp0 · $_temp1 · $_temp2';
+  }
+
+  @override
+  String shareRecapYear(int year) {
+    return 'Tu año en Intronauts $year';
+  }
+
+  @override
+  String shareApproximateMinutes(int minutes) {
+    return '$minutes aprox.';
+  }
+
+  @override
+  String shareRecapMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: 'Meditaste $minutes minutos este año',
+      one: 'Meditaste 1 minuto este año',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shareRecapSessions(int sessions) {
+    String _temp0 = intl.Intl.pluralLogic(
+      sessions,
+      locale: localeName,
+      other: '$sessions sesiones',
+      one: '1 sesión',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shareRecapActiveDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Practicaste $days días',
+      one: 'Practicaste 1 día',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String shareRecapLongestStreak(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: 'Tu racha más larga: $days días',
+      one: 'Tu racha más larga: 1 día',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String recapTitle(int year) {
+    return 'Tu año en Intronauts $year';
+  }
+
+  @override
+  String recapStatsTitle(int year) {
+    return 'Tu año $year';
+  }
+
+  @override
+  String get recapHide => 'Ocultar';
+
+  @override
+  String recapMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes minutos',
+      one: '1 minuto',
+    );
+    return 'Meditaste $_temp0 este año';
+  }
+
+  @override
+  String recapApproxMinutes(int minutes) {
+    String _temp0 = intl.Intl.pluralLogic(
+      minutes,
+      locale: localeName,
+      other: '$minutes (aprox.) minutos',
+      one: '1 (aprox.) minuto',
+    );
+    return 'Meditaste $_temp0 este año';
+  }
+
+  @override
+  String recapActiveDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days días',
+      one: '1 día',
+    );
+    return 'Practicaste $_temp0';
+  }
+
+  @override
+  String recapLongestStreak(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days días',
+      one: '1 día',
+    );
+    return 'Tu racha más larga: $_temp0';
+  }
+
+  @override
+  String recapSessions(int sessions) {
+    String _temp0 = intl.Intl.pluralLogic(
+      sessions,
+      locale: localeName,
+      other: '$sessions sesiones de práctica',
+      one: '1 sesión de práctica',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get recapFavorite => 'Tu meditación favorita';
+
+  @override
+  String get recapActiveMonth => 'Tu mes más activo';
+
+  @override
+  String recapProportions(int guided, int timer, int other) {
+    return 'Guiadas $guided% · Temporizador $timer% · Otras $other%';
+  }
+
+  @override
+  String recapProgress(int slide, int total) {
+    return 'Diapositiva $slide de $total';
+  }
+
+  @override
+  String get recapPrevious => 'Anterior';
 }

@@ -2625,5 +2625,214 @@
   "exportFailed": "Couldn't create the file. Please try again.",
   "exportShareSubject": "My practice",
   "timerNoteConflict": "You already saved another note for this session. Your text is still here so you can copy it.",
-  "timerNoteUnconfirmed": "We couldn't confirm your note. Try again."
+  "timerNoteUnconfirmed": "We couldn't confirm your note. Try again.",
+  "shareStory": "Story",
+  "shareSquare": "Square",
+  "shareShowMeditationName": "Show meditation name",
+  "shareUnavailable": "The image could not be shared.",
+  "shareQuoteMidnight": "Midnight",
+  "shareQuoteIndigo": "Indigo",
+  "shareQuoteOcean": "Ocean",
+  "shareQuoteForest": "Forest",
+  "shareQuoteSunset": "Sunset",
+  "shareQuoteRose": "Rose",
+  "shareQuoteCream": "Cream",
+  "shareQuoteSlate": "Slate",
+  "shareQuoteBackground": "{palette} background",
+  "@shareQuoteBackground": {
+    "placeholders": {
+      "palette": {
+        "type": "String"
+      }
+    }
+  },
+  "shareQuoteAttribution": "— {author}",
+  "@shareQuoteAttribution": {
+    "placeholders": {
+      "author": {
+        "type": "String"
+      }
+    }
+  },
+  "shareBrand": "Intronauts",
+  "milestoneNotNow": "Not now",
+  "milestoneStreak": "{days, plural, =1{You’ve practiced 1 day in a row!} other{You’ve practiced {days} days in a row!}}",
+  "@milestoneStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "milestoneSessions": "{count, plural, =1{1 practice session!} other{{count} practice sessions!}}",
+  "@milestoneSessions": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "milestoneJourney": "You finished “{journey}”",
+  "@milestoneJourney": {
+    "placeholders": {
+      "journey": {
+        "type": "String"
+      }
+    }
+  },
+  "shareMeditatedMinutes": "{minutes, plural, =1{You meditated for 1 minute} other{You meditated for {minutes} minutes}}",
+  "@shareMeditatedMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "shareStatsTotals": "{minutes, plural, =1{1 minute} other{{minutes} minutes}} · {sessions, plural, =1{1 session} other{{sessions} sessions}} · {days, plural, =1{1 day in a row} other{{days} days in a row}}",
+  "@shareStatsTotals": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "sessions": {
+        "type": "int"
+      },
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "shareRecapYear": "Your year in Intronauts {year}",
+  "@shareRecapYear": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "shareApproximateMinutes": "{minutes} approx.",
+  "@shareApproximateMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "shareRecapMinutes": "{minutes, plural, =1{You meditated for 1 minute this year} other{You meditated for {minutes} minutes this year}}",
+  "@shareRecapMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "shareRecapSessions": "{sessions, plural, =1{1 session} other{{sessions} sessions}}",
+  "@shareRecapSessions": {
+    "placeholders": {
+      "sessions": {
+        "type": "int"
+      }
+    }
+  },
+  "shareRecapActiveDays": "{days, plural, =1{You practiced 1 day} other{You practiced {days} days}}",
+  "@shareRecapActiveDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "shareRecapLongestStreak": "{days, plural, =1{Your longest streak: 1 day} other{Your longest streak: {days} days}}",
+  "@shareRecapLongestStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "recapTitle": "Your year in Intronauts {year}",
+  "@recapTitle": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "recapStatsTitle": "Your year {year}",
+  "@recapStatsTitle": {
+    "placeholders": {
+      "year": {
+        "type": "int"
+      }
+    }
+  },
+  "recapHide": "Hide",
+  "recapMinutes": "You meditated {minutes, plural, =1{1 minute} other{{minutes} minutes}} this year",
+  "@recapMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "recapApproxMinutes": "You meditated {minutes, plural, =1{1 (approx.) minute} other{{minutes} (approx.) minutes}} this year",
+  "@recapApproxMinutes": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "recapActiveDays": "You practiced {days, plural, =1{1 day} other{{days} days}}",
+  "@recapActiveDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "recapLongestStreak": "Your longest streak: {days, plural, =1{1 day} other{{days} days}}",
+  "@recapLongestStreak": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "recapSessions": "{sessions, plural, =1{1 practice session} other{{sessions} practice sessions}}",
+  "@recapSessions": {
+    "placeholders": {
+      "sessions": {
+        "type": "int"
+      }
+    }
+  },
+  "recapFavorite": "Your favorite meditation",
+  "recapActiveMonth": "Your most active month",
+  "recapProportions": "Guided {guided}% · Timer {timer}% · Other {other}%",
+  "@recapProportions": {
+    "placeholders": {
+      "guided": {
+        "type": "int"
+      },
+      "timer": {
+        "type": "int"
+      },
+      "other": {
+        "type": "int"
+      }
+    }
+  },
+  "recapProgress": "Slide {slide} of {total}",
+  "@recapProgress": {
+    "placeholders": {
+      "slide": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "recapPrevious": "Previous"
 }

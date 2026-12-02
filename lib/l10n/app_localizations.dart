@@ -6423,6 +6423,246 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We couldn\'t confirm your note. Try again.'**
   String get timerNoteUnconfirmed;
+
+  /// No description provided for @shareStory.
+  ///
+  /// In en, this message translates to:
+  /// **'Story'**
+  String get shareStory;
+
+  /// No description provided for @shareSquare.
+  ///
+  /// In en, this message translates to:
+  /// **'Square'**
+  String get shareSquare;
+
+  /// No description provided for @shareShowMeditationName.
+  ///
+  /// In en, this message translates to:
+  /// **'Show meditation name'**
+  String get shareShowMeditationName;
+
+  /// No description provided for @shareUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'The image could not be shared.'**
+  String get shareUnavailable;
+
+  /// No description provided for @shareQuoteMidnight.
+  ///
+  /// In en, this message translates to:
+  /// **'Midnight'**
+  String get shareQuoteMidnight;
+
+  /// No description provided for @shareQuoteIndigo.
+  ///
+  /// In en, this message translates to:
+  /// **'Indigo'**
+  String get shareQuoteIndigo;
+
+  /// No description provided for @shareQuoteOcean.
+  ///
+  /// In en, this message translates to:
+  /// **'Ocean'**
+  String get shareQuoteOcean;
+
+  /// No description provided for @shareQuoteForest.
+  ///
+  /// In en, this message translates to:
+  /// **'Forest'**
+  String get shareQuoteForest;
+
+  /// No description provided for @shareQuoteSunset.
+  ///
+  /// In en, this message translates to:
+  /// **'Sunset'**
+  String get shareQuoteSunset;
+
+  /// No description provided for @shareQuoteRose.
+  ///
+  /// In en, this message translates to:
+  /// **'Rose'**
+  String get shareQuoteRose;
+
+  /// No description provided for @shareQuoteCream.
+  ///
+  /// In en, this message translates to:
+  /// **'Cream'**
+  String get shareQuoteCream;
+
+  /// No description provided for @shareQuoteSlate.
+  ///
+  /// In en, this message translates to:
+  /// **'Slate'**
+  String get shareQuoteSlate;
+
+  /// No description provided for @shareQuoteBackground.
+  ///
+  /// In en, this message translates to:
+  /// **'{palette} background'**
+  String shareQuoteBackground(String palette);
+
+  /// No description provided for @shareQuoteAttribution.
+  ///
+  /// In en, this message translates to:
+  /// **'— {author}'**
+  String shareQuoteAttribution(String author);
+
+  /// No description provided for @shareBrand.
+  ///
+  /// In en, this message translates to:
+  /// **'Intronauts'**
+  String get shareBrand;
+
+  /// No description provided for @milestoneNotNow.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now'**
+  String get milestoneNotNow;
+
+  /// No description provided for @milestoneStreak.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{You’ve practiced 1 day in a row!} other{You’ve practiced {days} days in a row!}}'**
+  String milestoneStreak(int days);
+
+  /// No description provided for @milestoneSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =1{1 practice session!} other{{count} practice sessions!}}'**
+  String milestoneSessions(int count);
+
+  /// No description provided for @milestoneJourney.
+  ///
+  /// In en, this message translates to:
+  /// **'You finished “{journey}”'**
+  String milestoneJourney(String journey);
+
+  /// No description provided for @shareMeditatedMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{You meditated for 1 minute} other{You meditated for {minutes} minutes}}'**
+  String shareMeditatedMinutes(int minutes);
+
+  /// No description provided for @shareStatsTotals.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{1 minute} other{{minutes} minutes}} · {sessions, plural, =1{1 session} other{{sessions} sessions}} · {days, plural, =1{1 day in a row} other{{days} days in a row}}'**
+  String shareStatsTotals(int minutes, int sessions, int days);
+
+  /// No description provided for @shareRecapYear.
+  ///
+  /// In en, this message translates to:
+  /// **'Your year in Intronauts {year}'**
+  String shareRecapYear(int year);
+
+  /// No description provided for @shareApproximateMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes} approx.'**
+  String shareApproximateMinutes(int minutes);
+
+  /// No description provided for @shareRecapMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'{minutes, plural, =1{You meditated for 1 minute this year} other{You meditated for {minutes} minutes this year}}'**
+  String shareRecapMinutes(int minutes);
+
+  /// No description provided for @shareRecapSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{sessions, plural, =1{1 session} other{{sessions} sessions}}'**
+  String shareRecapSessions(int sessions);
+
+  /// No description provided for @shareRecapActiveDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{You practiced 1 day} other{You practiced {days} days}}'**
+  String shareRecapActiveDays(int days);
+
+  /// No description provided for @shareRecapLongestStreak.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{Your longest streak: 1 day} other{Your longest streak: {days} days}}'**
+  String shareRecapLongestStreak(int days);
+
+  /// No description provided for @recapTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your year in Intronauts {year}'**
+  String recapTitle(int year);
+
+  /// No description provided for @recapStatsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your year {year}'**
+  String recapStatsTitle(int year);
+
+  /// No description provided for @recapHide.
+  ///
+  /// In en, this message translates to:
+  /// **'Hide'**
+  String get recapHide;
+
+  /// No description provided for @recapMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'You meditated {minutes, plural, =1{1 minute} other{{minutes} minutes}} this year'**
+  String recapMinutes(int minutes);
+
+  /// No description provided for @recapApproxMinutes.
+  ///
+  /// In en, this message translates to:
+  /// **'You meditated {minutes, plural, =1{1 (approx.) minute} other{{minutes} (approx.) minutes}} this year'**
+  String recapApproxMinutes(int minutes);
+
+  /// No description provided for @recapActiveDays.
+  ///
+  /// In en, this message translates to:
+  /// **'You practiced {days, plural, =1{1 day} other{{days} days}}'**
+  String recapActiveDays(int days);
+
+  /// No description provided for @recapLongestStreak.
+  ///
+  /// In en, this message translates to:
+  /// **'Your longest streak: {days, plural, =1{1 day} other{{days} days}}'**
+  String recapLongestStreak(int days);
+
+  /// No description provided for @recapSessions.
+  ///
+  /// In en, this message translates to:
+  /// **'{sessions, plural, =1{1 practice session} other{{sessions} practice sessions}}'**
+  String recapSessions(int sessions);
+
+  /// No description provided for @recapFavorite.
+  ///
+  /// In en, this message translates to:
+  /// **'Your favorite meditation'**
+  String get recapFavorite;
+
+  /// No description provided for @recapActiveMonth.
+  ///
+  /// In en, this message translates to:
+  /// **'Your most active month'**
+  String get recapActiveMonth;
+
+  /// No description provided for @recapProportions.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided {guided}% · Timer {timer}% · Other {other}%'**
+  String recapProportions(int guided, int timer, int other);
+
+  /// No description provided for @recapProgress.
+  ///
+  /// In en, this message translates to:
+  /// **'Slide {slide} of {total}'**
+  String recapProgress(int slide, int total);
+
+  /// No description provided for @recapPrevious.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous'**
+  String get recapPrevious;
 }
 
 class _AppLocalizationsDelegate

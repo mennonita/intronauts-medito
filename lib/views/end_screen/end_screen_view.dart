@@ -1,7 +1,14 @@
-import 'package:medito/providers/stats_provider.dart';
-import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'dart:async';
 
+import 'package:medito/models/share/share_card_data.dart';
+import 'package:medito/providers/milestones/practice_write_results_provider.dart';
+import 'package:medito/services/milestones/milestone_store.dart';
+import 'package:medito/services/milestones/practice_write_results.dart';
+import 'package:medito/services/share/share_account.dart';
+import 'package:medito/views/share/milestone_celebration.dart';
+import 'package:medito/views/share/share_card_preview_sheet.dart';
+import 'package:medito/providers/stats_provider.dart';
+import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -61,12 +68,16 @@ class EndScreenView extends ConsumerStatefulWidget {
 
   // Tiempo meditado del temporizador.
   final Duration? timerElapsed;
+  final Object? playbackId;
+  final ShareAccount? shareAccount;
 
   const EndScreenView({
     super.key,
     required this.request,
     this.priorStats,
     this.timerElapsed,
+    this.playbackId,
+    this.shareAccount,
   });
 
   @override
@@ -76,6 +87,63 @@ class EndScreenView extends ConsumerStatefulWidget {
 class _EndScreenViewState extends ConsumerState<EndScreenView>
     with TickerProviderStateMixin {
   final _analytics = FirebaseAnalyticsService();
+  late final _shareAccount = widget.shareAccount ?? ShareAccount();
+  bool _checkedMilestone = false;
+
+  void _checkMilestone() {
+    final id = widget.playbackId;
+    if (id == null ||
+        _checkedMilestone ||
+        !_statsAnimationController.isCompleted) {
+      return;
+    }
+    final result = ref.read(practiceWriteResultsProvider)[id];
+    if (result == null) return;
+    _checkedMilestone = true;
+    if (!_shareAccount.isCurrent ||
+        result.accountKey != _shareAccount.key ||
+        ModalRoute.of(context)?.isCurrent != true) {
+      return;
+    }
+    final milestones = crossedSessionMilestones(result);
+    if (milestones.isEmpty) return;
+    showMilestoneCelebration(
+      context,
+      milestones: milestones,
+      store: MilestoneStore(ref.read(sharedPreferencesProvider)),
+      account: _shareAccount,
+    );
+  }
+
+  void _queueMilestoneCheck() {
+    if (widget.playbackId == null || _checkedMilestone) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _checkMilestone();
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  void _shareSession() {
+    final timer = widget.request.isTimer;
+    final elapsed =
+        widget.timerElapsed ??
+        Duration(
+          milliseconds: timer
+              ? widget.request.plannedDurationMs
+              : widget.request.duration,
+        );
+    unawaited(
+      ShareCardPreviewSheet.show(
+        context,
+        account: _shareAccount,
+        data: SessionCard(
+          minutes: elapsed.inMinutes,
+          trackTitle: timer ? null : widget.request.title,
+          isTimer: timer,
+        ),
+      ),
+    );
+  }
 
   bool _reminderPromptImpressionLogged = false;
   bool _accountPromptImpressionLogged = false;
@@ -113,7 +181,7 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
     _statsAnimationController = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 600),
-    );
+    )..addStatusListener((_) => _queueMilestoneCheck());
 
     _reminderAnimationController = AnimationController(
       vsync: this,
@@ -194,6 +262,10 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
 
   @override
   void dispose() {
+    if (widget.playbackId case final id?) {
+      // El proveedor puede tener otros oyentes durante el desmontaje.
+      scheduleMicrotask(() => PracticeWriteResults.instance.forget(id));
+    }
     _reminderAnimationDelay?.cancel();
     _cardAnimationDelay?.cancel();
     _statsAnimationController.dispose();
@@ -231,6 +303,15 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.playbackId case final id?) {
+      ref.listen(
+        practiceWriteResultsProvider.select((results) => results[id]),
+        (_, _) {
+          _queueMilestoneCheck();
+        },
+      );
+      if (ModalRoute.isCurrentOf(context) == true) _queueMilestoneCheck();
+    }
     return Scaffold(
       bottomNavigationBar: BottomActionBar(
         leftItem: BottomActionBarItem(
@@ -269,6 +350,7 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
                   TimerCompletionSummary(
                     request: widget.request,
                     timerElapsed: widget.timerElapsed,
+                    onShare: _shareSession,
                   ),
                 SlideTransition(
                   position: _statsSlideAnimation,
@@ -279,6 +361,12 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
                         : _buildStatsArea(),
                   ),
                 ),
+                if (!widget.request.isTimer)
+                  TextButton.icon(
+                    onPressed: _shareSession,
+                    icon: const Icon(Icons.share_outlined),
+                    label: Text(AppLocalizations.of(context)!.share),
+                  ),
                 SlideTransition(
                   position: _reminderSlideAnimation,
                   child: FadeTransition(

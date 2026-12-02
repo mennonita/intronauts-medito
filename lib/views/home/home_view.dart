@@ -25,6 +25,7 @@ import 'widgets/editorial/carousel_widget.dart';
 import 'widgets/header/home_hero.dart';
 import 'widgets/products/home_products_section.dart';
 import 'widgets/quote/quote_widget.dart';
+import 'widgets/recap/recap_home_card.dart';
 import 'widgets/shortcuts/shortcuts_items_widget.dart';
 import 'widgets/up_next/up_next_widget.dart';
 
@@ -167,6 +168,7 @@ class _HomeViewState extends ConsumerState<HomeView>
                         child: HomeAnnouncementSection(),
                       ),
                     ),
+                  const SliverToBoxAdapter(child: RecapHomeCard()),
                   SliverToBoxAdapter(
                     child: AdaptiveHomeSections(
                       children: [

@@ -17,10 +17,12 @@ class TimerCompletionSummary extends ConsumerWidget {
     super.key,
     required this.request,
     this.timerElapsed,
+    this.onShare,
   });
 
   final PlaybackRequest request;
   final Duration? timerElapsed;
+  final VoidCallback? onShare;
 
   Future<void> _openNote(BuildContext context) async {
     final saved = await showModalBottomSheet<bool>(
@@ -88,6 +90,13 @@ class TimerCompletionSummary extends ConsumerWidget {
                 ),
                 child: Text(l10n.timerRepeat),
               ),
+              if (onShare != null)
+                OutlinedButton.icon(
+                  style: OutlinedButton.styleFrom(minimumSize: minimumSize),
+                  onPressed: onShare,
+                  icon: const Icon(Icons.share_outlined),
+                  label: Text(l10n.share),
+                ),
             ],
           ),
           const TimerHealthCard(),

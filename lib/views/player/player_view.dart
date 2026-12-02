@@ -27,6 +27,8 @@ import 'package:medito/providers/providers.dart';
 import 'package:medito/providers/stats_provider.dart';
 import 'package:medito/providers/timer/timer_content_provider.dart';
 import 'package:medito/providers/timer/timer_preferences_provider.dart';
+import 'package:medito/services/milestones/practice_write_results.dart';
+import 'package:medito/services/share/share_account.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
 import 'package:medito/services/timer/timer_route_tracker.dart';
 import 'package:medito/views/end_screen/end_screen_view.dart';
@@ -75,6 +77,8 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
   /// La sesión de esta pantalla, tomada una sola vez al abrirla (R31). Un
   /// temporizador solo cierra, guarda o abre el resumen de su propio `runId`.
   PlaybackRequest? _ownRequest;
+  ShareAccount? _shareAccount;
+  Object? _guidedShareId;
   ValueNotifier<String?>? _timerStartFailed;
   bool _timerStartErrorShown = false;
   // Un diálogo de salir o terminar está abierto: no se abre otro encima.
@@ -190,6 +194,13 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
     final request = _ownRequest;
     if (request == null) return;
     _completionGate.reset();
+    final startedAt = DateTime.now().millisecondsSinceEpoch;
+    final accountGeneration = StatsManager().localGeneration;
+    _shareAccount = ShareAccount(
+      accountKey: request.isTimer
+          ? (request.timerOwnerId.isEmpty ? 'anon' : request.timerOwnerId)
+          : null,
+    );
     try {
       await ref.read(playerProvider.notifier).play(request);
       if (!mounted || _isClosing || _timerStopped) return;
@@ -197,6 +208,16 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
       // temporizador anterior volvió a ser la sesión): no se toca el sonido
       // de fondo ni el estado de esa sesión (REV-01).
       if (!_ownsPlayerRequest) return;
+      if (!request.isTimer && _shareAccount?.isCurrent == true) {
+        final id = _guidedShareId = _sessionMark();
+        PracticeWriteResults.instance.watchGuided(
+          id: id,
+          trackId: request.trackId,
+          startedAt: startedAt,
+          durationMs: request.duration,
+          accountGeneration: accountGeneration,
+        );
+      }
       _completionGate.trackLoaded(
         isCompleted: ref.read(audioStateProvider).isCompleted,
         runId: request.isTimer ? request.timerRunId : null,
@@ -916,6 +937,10 @@ class _PlayerViewState extends ConsumerState<PlayerView> {
               request: currentlyPlayingTrack,
               priorStats: _statsAtSessionStart,
               timerElapsed: elapsed,
+              playbackId: isTimer
+                  ? currentlyPlayingTrack.timerRunId
+                  : _guidedShareId,
+              shareAccount: _shareAccount,
             ),
           ),
         );
