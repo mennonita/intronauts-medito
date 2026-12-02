@@ -7,6 +7,7 @@ import 'package:medito/providers/home/announcement_provider.dart';
 import 'package:medito/providers/home/app_visibility_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
 import 'package:medito/views/home/widgets/announcement/announcement_widget.dart';
+import 'package:medito/views/community/news_detail_view.dart';
 import 'package:medito/views/home/widgets/announcement/home_announcement_section.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -78,5 +79,32 @@ void main() {
     await pumpSection(tester, announcement(null));
     await tester.pump(const Duration(days: 1));
     expect(find.byType(AnnouncementWidget), findsOneWidget);
+  });
+
+  testWidgets('tocar un comunicado abre su detalle', (tester) async {
+    await pumpSection(
+      tester,
+      const AnnouncementModel(
+        id: 'n1',
+        text: 'Retiro de fin de año',
+        colorBackground: null,
+        colorText: null,
+        title: 'Retiro de fin de año',
+        body: 'Detalles del retiro.',
+        publishedAt: '2026-12-01T18:00:00Z',
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('announcement_open_detail')));
+    await tester.pumpAndSettle();
+    expect(find.byType(NewsDetailView), findsOneWidget);
+    expect(find.text('Detalles del retiro.'), findsOneWidget);
+  });
+
+  testWidgets('un aviso que no es comunicado no se abre', (tester) async {
+    await pumpSection(tester, announcement(null));
+    expect(
+      find.byKey(const ValueKey('announcement_open_detail')),
+      findsNothing,
+    );
   });
 }

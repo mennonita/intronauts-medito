@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 
@@ -11,11 +12,15 @@ class SplashWelcomeLayout extends StatelessWidget {
     required this.isSigningIn,
     required this.onGetStarted,
     required this.onSignIn,
+    this.brand,
   });
   final bool showAccountButtons;
   final bool isSigningIn;
   final VoidCallback onGetStarted;
   final VoidCallback onSignIn;
+
+  /// Marca a mostrar; `null` = la de esta compilación.
+  final AppBrand? brand;
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) {
@@ -89,7 +94,7 @@ class SplashWelcomeLayout extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 16),
                                 Text(
-                                  AppLocalizations.of(context)!.appName,
+                                  brandAppName(brand: brand),
                                   style: Theme.of(context)
                                       .textTheme
                                       .displayLarge
@@ -121,31 +126,36 @@ class SplashWelcomeLayout extends StatelessWidget {
                                         color: Colors.white,
                                       ),
                                 ),
-                                const SizedBox(height: 16),
-                                Align(
-                                  alignment: constraints.maxWidth >= 700
-                                      ? Alignment.center
-                                      : Alignment.centerLeft,
-                                  child: Text(
-                                    AppLocalizations.of(
-                                      context,
-                                    )!.splashSubtitle,
-                                    textAlign: constraints.maxWidth >= 700
-                                        ? TextAlign.center
-                                        : TextAlign.start,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          fontSize: 18,
-                                          fontWeight: FontWeight.w500,
-                                          height: 1.35,
-                                          color: Colors.white.withValues(
-                                            alpha: 0.85,
+                                // «Gratis para siempre…» describe la oferta
+                                // de Intronauts; otras marcas no la comparten.
+                                if ((brand ?? currentBrand) ==
+                                    AppBrand.intronauts) ...[
+                                  const SizedBox(height: 16),
+                                  Align(
+                                    alignment: constraints.maxWidth >= 700
+                                        ? Alignment.center
+                                        : Alignment.centerLeft,
+                                    child: Text(
+                                      AppLocalizations.of(
+                                        context,
+                                      )!.splashSubtitle,
+                                      textAlign: constraints.maxWidth >= 700
+                                          ? TextAlign.center
+                                          : TextAlign.start,
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleMedium
+                                          ?.copyWith(
+                                            fontSize: 18,
+                                            fontWeight: FontWeight.w500,
+                                            height: 1.35,
+                                            color: Colors.white.withValues(
+                                              alpha: 0.85,
+                                            ),
                                           ),
-                                        ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),

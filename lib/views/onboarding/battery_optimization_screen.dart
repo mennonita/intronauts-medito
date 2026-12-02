@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:medito/config/brand.dart';
 import 'package:medito/widgets/onboarding/onboarding_content.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:disable_battery_optimization/disable_battery_optimization.dart';
@@ -120,7 +121,7 @@ class _BatteryOptimizationScreenState extends State<BatteryOptimizationScreen>
                                 ),
                                 const SizedBox(height: 16),
                                 Text(
-                                  l10n.onboardingBatteryBody,
+                                  brandCopy(l10n.onboardingBatteryBody),
                                   style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(fontSize: 16, height: 1.5),
                                   textAlign: TextAlign.center,

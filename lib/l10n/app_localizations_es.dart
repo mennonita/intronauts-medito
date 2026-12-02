@@ -4777,4 +4777,8 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get socialLiveChatMessageActions => 'Opciones del mensaje';
+
+  @override
+  String get homeLayoutReorderHint =>
+      'Mantén presionado un elemento y arrástralo para ordenarlo a tu gusto';
 }

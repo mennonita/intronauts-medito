@@ -1,5 +1,7 @@
 import 'package:medito/constants/constants.dart';
+import 'package:medito/models/community/news_item.dart';
 import 'package:medito/models/home/announcement/announcement_model.dart';
+import 'package:medito/views/community/news_detail_view.dart';
 import 'package:medito/views/home/home_styles.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/routes/routes.dart';
@@ -10,6 +12,19 @@ import 'dart:ui';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+/// El comunicado completo detrás del aviso de Inicio, o `null` si el servidor
+/// no lo manda (avisos que no son comunicados).
+NewsItem? announcementNewsItem(AnnouncementModel announcement) {
+  return NewsItem.tryParse({
+    'id': announcement.id,
+    'title': announcement.title,
+    'body': announcement.body,
+    'publishedAt': announcement.publishedAt,
+    'expiresAt': announcement.expiresAt,
+    'sangha': announcement.sangha,
+  });
+}
 
 class AnnouncementWidget extends ConsumerStatefulWidget {
   const AnnouncementWidget({
@@ -71,6 +86,15 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
     if (widget.announcement.text == null) {
       return const SizedBox.shrink();
     }
+    final newsItem = announcementNewsItem(widget.announcement);
+    final content = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _iconBadge(context),
+        width16,
+        _text(context, selectable: newsItem == null),
+      ],
+    );
 
     // The retheme uses one flat card surface everywhere; the announcement
     // follows it instead of the server-supplied colours, which read as a
@@ -97,10 +121,23 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
               ),
               child: Column(
                 children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [_iconBadge(context), width16, _text(context)],
-                  ),
+                  // Si es un comunicado, tocar el texto abre su detalle.
+                  if (newsItem == null)
+                    content
+                  else
+                    Material(
+                      type: MaterialType.transparency,
+                      child: InkWell(
+                        key: const ValueKey('announcement_open_detail'),
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute(
+                            builder: (_) => NewsDetailView(item: newsItem),
+                          ),
+                        ),
+                        child: content,
+                      ),
+                    ),
                   height16,
                   _actionBtn(context),
                 ],
@@ -164,7 +201,7 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
     );
   }
 
-  Flexible _text(BuildContext context) {
+  Flexible _text(BuildContext context, {required bool selectable}) {
     var markDownTheme = Theme.of(context).textTheme.bodyMedium?.copyWith(
       color: Theme.of(context).colorScheme.onSurface,
     );
@@ -172,7 +209,7 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
     return Flexible(
       child: MarkdownWidget(
         body: widget.announcement.text ?? '',
-        selectable: true,
+        selectable: selectable,
         textAlign: WrapAlignment.start,
         a: markDownTheme?.copyWith(
           decoration: TextDecoration.underline,

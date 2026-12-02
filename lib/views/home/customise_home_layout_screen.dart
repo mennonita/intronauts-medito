@@ -70,7 +70,7 @@ class CustomiseHomeLayoutScreenState
                   vertical: 8,
                 ),
                 child: Text(
-                  'Tap and hold to drag items into your preferred order',
+                  AppLocalizations.of(context)!.homeLayoutReorderHint,
                   style: Theme.of(context).textTheme.bodyMedium,
                   textAlign: TextAlign.center,
                 ),

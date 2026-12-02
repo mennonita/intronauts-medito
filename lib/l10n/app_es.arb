@@ -1889,5 +1889,6 @@
   "socialLiveChatLoadOlderFailed": "No se pudieron cargar los mensajes anteriores. Toca para reintentar.",
   "socialLiveChatReconnecting": "Sin conexión. Reintentando…",
   "socialLiveChatLoadFailed": "No se pudo cargar el chat. Reintentando…",
-  "socialLiveChatMessageActions": "Opciones del mensaje"
+  "socialLiveChatMessageActions": "Opciones del mensaje",
+  "homeLayoutReorderHint": "Mantén presionado un elemento y arrástralo para ordenarlo a tu gusto"
 }

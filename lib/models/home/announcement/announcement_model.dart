@@ -15,6 +15,11 @@ abstract class AnnouncementModel with _$AnnouncementModel {
     String? ctaPath,
     // Fecha ISO en que el comunicado deja de mostrarse (opcional).
     String? expiresAt,
+    // Campos del comunicado completo (Casa Tíbet); permiten abrir su detalle.
+    String? title,
+    String? body,
+    String? publishedAt,
+    Map<String, dynamic>? sangha,
   }) = _AnnouncementModel;
 
   factory AnnouncementModel.fromJson(Map<String, Object?> json) =>

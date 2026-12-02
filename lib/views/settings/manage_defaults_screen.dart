@@ -41,7 +41,7 @@ class ManageDefaultsScreen extends ConsumerWidget {
           pinned: true,
           floating: true,
           elevation: 0.0,
-          title: HomeHeaderWidget(greeting: l10n.manageDefaults),
+          title: HomeHeaderWidget(greeting: l10n.defaults),
         ),
         _buildContent(context, ref, guideName, duration, l10n),
       ],

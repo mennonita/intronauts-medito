@@ -3281,5 +3281,7 @@
   "socialLiveChatLoadFailed": "Couldn't load the chat. Retrying…",
   "@socialLiveChatLoadFailed": {"description": "Comunidad en vivo"},
   "socialLiveChatMessageActions": "Message options",
-  "@socialLiveChatMessageActions": {"description": "Comunidad en vivo"}
+  "@socialLiveChatMessageActions": {"description": "Comunidad en vivo"},
+  "homeLayoutReorderHint": "Tap and hold to drag items into your preferred order",
+  "@homeLayoutReorderHint": {"description": "Ajustes > Diseño de Inicio: instrucción para reordenar"}
 }

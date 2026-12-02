@@ -123,12 +123,28 @@ void main() {
 
   testWidgets('en curso dice cuántos meditan', (tester) async {
     await pumpList(tester, beforeStart: const Duration(minutes: -2));
-    expect(
-      find.text(
-        '${l10n.socialLiveSessionPhaseLive} · '
-        '${l10n.socialLiveSessionSitting(3)}',
+    final statusFinder = find.text(
+      '${l10n.socialLiveSessionPhaseLive} · '
+      '${l10n.socialLiveSessionSitting(3)}',
+    );
+    expect(statusFinder, findsOneWidget);
+
+    // El texto usa el par de contraste del fondo resaltado.
+    final scheme = Theme.of(tester.element(statusFinder)).colorScheme;
+    final card = tester.widget<Card>(
+      find.byKey(const ValueKey('social_session_s1')),
+    );
+    expect(card.color, scheme.primaryContainer);
+    final tile = tester.widget<ListTile>(
+      find.descendant(
+        of: find.byKey(const ValueKey('social_session_s1')),
+        matching: find.byType(ListTile),
       ),
-      findsOneWidget,
+    );
+    expect(tile.textColor, scheme.onPrimaryContainer);
+    expect(
+      tester.widget<Text>(statusFinder).style?.color,
+      scheme.onPrimaryContainer,
     );
     await close(tester);
   });

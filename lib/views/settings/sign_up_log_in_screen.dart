@@ -759,7 +759,7 @@ class SignUpLogInFormState extends ConsumerState<SignUpLogInForm> {
             ),
             children: [
               TextSpan(
-                text: 'Terms of Service',
+                text: AppLocalizations.of(context)!.termsOfService,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.primary,
                   decoration: TextDecoration.underline,
@@ -774,7 +774,7 @@ class SignUpLogInFormState extends ConsumerState<SignUpLogInForm> {
               ),
               TextSpan(text: AppLocalizations.of(context)!.andText),
               TextSpan(
-                text: 'Privacy Policy',
+                text: AppLocalizations.of(context)!.privacyPolicy,
                 style: TextStyle(
                   color: Theme.of(context).colorScheme.primary,
                   decoration: TextDecoration.underline,

@@ -2,6 +2,7 @@
 
 import 'dart:async';
 
+import 'package:medito/config/brand.dart';
 import 'package:medito/widgets/onboarding/onboarding_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -606,10 +607,10 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen>
               children: [
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'INTRONAUTS',
-                        style: TextStyle(
+                        brandAppName().toUpperCase(),
+                        style: const TextStyle(
                           color: Colors.black54,
                           fontSize: 12,
                           fontWeight: FontWeight.w600,

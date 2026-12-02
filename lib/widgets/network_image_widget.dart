@@ -40,10 +40,10 @@ class NetworkImageWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Skip loading images from dead domains
-    if (HTTPConstants.isDeadDomain(url)) {
-      return errorWidget ??
-          Image.asset(AssetConstants.placeholder, fit: BoxFit.cover);
+    // Sin imagen (contenido sin portada) o de un dominio muerto: no se pide
+    // nada a la red y se muestra la portada de reemplazo.
+    if (url.trim().isEmpty || HTTPConstants.isDeadDomain(url)) {
+      return errorWidget ?? _coverPlaceholder();
     }
 
     var scaledImageUrl = url.startsWith('http')
@@ -91,12 +91,10 @@ class NetworkImageWidget extends StatelessWidget {
             ),
             placeholder: (_, _) => _shimmerLoading(),
             errorWidget: (context, url, error) =>
-                errorWidget ??
-                Image.asset(AssetConstants.placeholder, fit: BoxFit.cover),
+                errorWidget ?? _coverPlaceholder(),
           );
         }
-        return errorWidget ??
-            Image.asset(AssetConstants.placeholder, fit: BoxFit.cover);
+        return errorWidget ?? _coverPlaceholder();
       },
     );
   }
@@ -124,12 +122,48 @@ class NetworkImageWidget extends StatelessWidget {
             loadingBuilder: (_, child, loadingProgress) =>
                 loadingProgress == null ? child : _shimmerLoading(),
             errorBuilder: (context, error, stackTrace) =>
-                errorWidget ??
-                Image.asset(AssetConstants.placeholder, fit: BoxFit.cover),
+                errorWidget ?? _coverPlaceholder(),
           );
         }
-        return errorWidget ??
-            Image.asset(AssetConstants.placeholder, fit: BoxFit.cover);
+        return errorWidget ?? _coverPlaceholder();
+      },
+    );
+  }
+
+  /// Portada de reemplazo con los colores del tema (antes era una foto
+  /// negra): degradado suave y un ícono centrado.
+  Widget _coverPlaceholder() {
+    return Builder(
+      builder: (context) {
+        final theme = Theme.of(context);
+        final isDark = theme.brightness == Brightness.dark;
+        final onSurface = theme.colorScheme.onSurface;
+        final sides = [height, width].whereType<double>();
+        final iconSize = sides.isEmpty
+            ? 32.0
+            : (sides.reduce((a, b) => a < b ? a : b) * 0.35).clamp(16.0, 48.0);
+        return Container(
+          key: const ValueKey('network_image_placeholder'),
+          height: height,
+          width: width,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: isDark
+                  ? const [ColorConstants.softGrey, ColorConstants.onyx]
+                  : const [ColorConstants.lightCard, ColorConstants.lightGrey],
+            ),
+          ),
+          foregroundDecoration: BoxDecoration(gradient: gradient),
+          child: Center(
+            child: Icon(
+              Icons.self_improvement,
+              size: iconSize,
+              color: onSurface.withValues(alpha: 0.35),
+            ),
+          ),
+        );
       },
     );
   }

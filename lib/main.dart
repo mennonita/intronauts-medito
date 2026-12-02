@@ -3,6 +3,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:medito/config/brand.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -248,7 +249,7 @@ Future<void> initializeAudioService() async {
 }
 
 class ParentWidget extends ConsumerStatefulWidget {
-  static const String _title = 'Intronauts';
+  static final String _title = brandAppName();
 
   const ParentWidget({super.key});
 

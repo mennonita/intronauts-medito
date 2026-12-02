@@ -4792,4 +4792,8 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get socialLiveChatMessageActions => 'Message options';
+
+  @override
+  String get homeLayoutReorderHint =>
+      'Tippe und halte, um die Elemente in deine bevorzugte Reihenfolge zu ziehen';
 }

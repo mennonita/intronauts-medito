@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:medito/config/brand.dart';
 import 'package:medito/widgets/onboarding/onboarding_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -99,7 +100,7 @@ class TrackingPermissionScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 20),
                                 Text(
-                                  l10n.trackingPermissionTitle,
+                                  brandCopy(l10n.trackingPermissionTitle),
                                   style: Theme.of(context)
                                       .textTheme
                                       .displayLarge
@@ -112,7 +113,7 @@ class TrackingPermissionScreen extends ConsumerWidget {
                                 ),
                                 const SizedBox(height: 16),
                                 Text(
-                                  l10n.trackingPermissionBody,
+                                  brandCopy(l10n.trackingPermissionBody),
                                   style: Theme.of(context).textTheme.bodyMedium
                                       ?.copyWith(
                                         fontSize: 16,

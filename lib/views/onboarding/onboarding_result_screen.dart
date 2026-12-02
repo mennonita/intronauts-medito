@@ -1,3 +1,4 @@
+import 'package:medito/config/brand.dart';
 import 'package:medito/models/local_all_stats.dart';
 import 'package:medito/providers/practice_history_provider.dart';
 import 'package:medito/views/end_screen/widgets/return_message.dart';
@@ -240,8 +241,9 @@ class _OnboardingResultScreenState
         : switch (widget.state) {
             OnboardingResultState.stateA => l10n.onboardingResultLearnHeading,
             OnboardingResultState.stateB => l10n.onboardingResultEaseInHeading,
-            OnboardingResultState.stateC =>
+            OnboardingResultState.stateC => brandCopy(
               l10n.onboardingResultPracticeHeading,
+            ),
           };
 
     final body = switch (widget.state) {

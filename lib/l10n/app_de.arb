@@ -1839,5 +1839,6 @@
   "exportFailed": "Die Datei konnte nicht erstellt werden. Bitte versuche es erneut.",
   "exportShareSubject": "Meine Praxis",
   "timerNoteConflict": "Du hast für diese Sitzung schon eine andere Notiz gespeichert. Dein Text bleibt hier, damit du ihn kopieren kannst.",
-  "timerNoteUnconfirmed": "Wir konnten deine Notiz nicht bestätigen. Versuch es noch einmal."
+  "timerNoteUnconfirmed": "Wir konnten deine Notiz nicht bestätigen. Versuch es noch einmal.",
+  "homeLayoutReorderHint": "Tippe und halte, um die Elemente in deine bevorzugte Reihenfolge zu ziehen"
 }

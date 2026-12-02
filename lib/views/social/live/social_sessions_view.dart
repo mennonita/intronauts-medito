@@ -195,6 +195,9 @@ class _SessionTile extends StatelessWidget {
         : phase == SocialSessionPhase.lobby
         ? l10n.socialLiveSessionWaiting(count)
         : l10n.socialLiveSessionSitting(count);
+    // Fondo y texto del mismo par del tema: con primaryContainer el texto
+    // claro por defecto casi no se leía.
+    final foreground = open ? theme.colorScheme.onPrimaryContainer : null;
     return Card(
       key: ValueKey('social_session_${session.id}'),
       margin: const EdgeInsets.symmetric(
@@ -204,6 +207,8 @@ class _SessionTile extends StatelessWidget {
       color: open ? theme.colorScheme.primaryContainer : null,
       child: ListTile(
         onTap: onTap,
+        textColor: foreground,
+        iconColor: foreground,
         title: Text(session.title),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -215,7 +220,7 @@ class _SessionTile extends StatelessWidget {
             if (status != null)
               Text(
                 people == null ? status : '$status · $people',
-                style: theme.textTheme.labelLarge,
+                style: theme.textTheme.labelLarge?.copyWith(color: foreground),
               ),
           ],
         ),

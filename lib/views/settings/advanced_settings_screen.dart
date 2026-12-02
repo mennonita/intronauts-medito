@@ -1,3 +1,4 @@
+import 'package:medito/config/brand.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -86,7 +87,7 @@ class AdvancedSettingsScreen extends ConsumerWidget {
         icon: Icon(Icons.description_outlined, color: onSurface),
         title: l10n.licenses,
         onTap: () =>
-            showLicensePage(context: context, applicationName: l10n.appName),
+            showLicensePage(context: context, applicationName: brandAppName()),
       ),
       RowItemWidget(
         icon: const SizedBox(width: 24),

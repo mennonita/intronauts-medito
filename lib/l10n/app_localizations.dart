@@ -8103,6 +8103,12 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Message options'**
   String get socialLiveChatMessageActions;
+
+  /// Ajustes > Diseño de Inicio: instrucción para reordenar
+  ///
+  /// In en, this message translates to:
+  /// **'Tap and hold to drag items into your preferred order'**
+  String get homeLayoutReorderHint;
 }
 
 class _AppLocalizationsDelegate
