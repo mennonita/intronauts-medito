@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/community/features_provider.dart';
+import 'package:medito/providers/home/app_visibility_provider.dart';
+import 'package:medito/providers/social/live/social_sessions_provider.dart';
 import 'package:medito/providers/social/social_profile_provider.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/social/intentions/social_intentions_view.dart';
@@ -17,21 +21,61 @@ import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 class SocialHubView extends ConsumerStatefulWidget {
   const SocialHubView({super.key});
 
+  /// Cada cuánto se vuelve a pedir la próxima sesión mientras se ve.
+  static const sessionsRefreshInterval = Duration(seconds: 60);
+
   @override
   ConsumerState<SocialHubView> createState() => _SocialHubViewState();
 }
 
-class _SocialHubViewState extends ConsumerState<SocialHubView> {
+class _SocialHubViewState extends ConsumerState<SocialHubView>
+    with WidgetsBindingObserver {
+  Timer? _sessionsTimer;
+  bool _resumed = true;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) ref.read(socialProfileProvider.notifier).refreshIfStale();
+      if (!mounted) return;
+      ref.read(socialProfileProvider.notifier).refreshIfStale();
+      _refreshSessions();
     });
+    // El subtítulo de «Meditar juntos» pide su lista por su cuenta: al abrir,
+    // al volver a la app, al regresar de otra pantalla y cada 60 s mientras
+    // se ve (CM-2C-R3-06).
+    _sessionsTimer = Timer.periodic(SocialHubView.sessionsRefreshInterval, (_) {
+      if (!_resumed || !(ModalRoute.of(context)?.isCurrent ?? true)) return;
+      _refreshSessions();
+    });
+    ref.listenManual<int>(appResumeCountProvider, (_, _) => _refreshSessions());
   }
 
-  void _push(Widget page) =>
-      Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _resumed = state == AppLifecycleState.resumed;
+  }
+
+  @override
+  void dispose() {
+    _sessionsTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  void _refreshSessions() {
+    if (!mounted || !ref.read(featuresProvider).sessions) return;
+    unawaited(ref.read(socialSessionsProvider.notifier).refresh());
+  }
+
+  void _push(Widget page) => unawaited(
+    Navigator.of(context).push(MaterialPageRoute(builder: (_) => page)).then((
+      _,
+    ) {
+      _refreshSessions();
+    }),
+  );
 
   void _pushGated(String title, WidgetBuilder builder) =>
       _push(SocialGate(title: title, builder: builder));

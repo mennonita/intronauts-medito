@@ -162,7 +162,7 @@ void main() {
     expect(player.reserveStart('otra-corrida'), isTrue);
   });
 
-  test('si el borrado falla, la recuperación ignora esa corrida', () async {
+  test('si el borrado falla, la recuperación la borra sin contarla', () async {
     when(() => handler.stopRun(any())).thenAnswer((_) async {
       prefs.fail = true;
     });
@@ -170,11 +170,13 @@ void main() {
     await pumpEventQueue();
     expect(player.timerSyncExpired.value, request.timerRunId);
     expect(player.hasActiveSession, isFalse);
-    // Sigue marcada como la sesión viva del proceso: no se recupera.
-    expect(store.liveRunId, request.timerRunId);
+    // El descarte queda recordado y deja de ser la viva: la recuperación la
+    // borra sin contarla como práctica (CM-2C-R3-03).
+    expect(store.liveRunId, isNull);
     prefs.fail = false;
     expect(await store.recoverTimerRuns(), isNull);
     expect(store.finished, isEmpty);
+    expect(store.active, isNull);
     expect(closes, isEmpty);
   });
 

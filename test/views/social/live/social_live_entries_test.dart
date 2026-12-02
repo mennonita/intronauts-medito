@@ -6,8 +6,10 @@ import 'package:medito/models/social/live/server_clock.dart';
 import 'package:medito/models/social/live/social_session_models.dart';
 import 'package:medito/providers/social/live/server_clock_provider.dart';
 import 'package:medito/repositories/social/live/social_sessions_repository.dart';
+import 'package:medito/views/social/social_hub_view.dart';
 import 'package:medito/views/social/social_live_entries.dart';
 
+import '../fake_social_repository.dart';
 import 'fake_social_sessions_repository.dart';
 
 final l10n = lookupAppLocalizations(const Locale('es'));
@@ -91,5 +93,47 @@ void main() {
   ) async {
     await pumpTile(tester, const Duration(hours: -2));
     expect(find.text('general'), findsOneWidget);
+  });
+
+  testWidgets('Comunidad pide las sesiones por su cuenta: al abrir, cada '
+      '60 s y al regresar de otra pantalla (CM-2C-R3-06)', (tester) async {
+    final binding = tester.binding;
+    final clock = ServerClock(
+      monotonicMs: () => binding.clock.now().millisecondsSinceEpoch,
+    );
+    final server = FakeSocialSessionsRepository(
+      clock: clock,
+      serverStartMs:
+          kSessionStart.millisecondsSinceEpoch -
+          const Duration(hours: 5).inMilliseconds,
+    );
+    int lists() => server.calls.where((call) => call == 'GET list').length;
+    await tester.pumpWidget(
+      await socialTestApp(
+        repository: FakeSocialRepository(),
+        overrides: [
+          serverClockProvider.overrideWithValue(clock),
+          socialSessionsRepositoryProvider.overrideWithValue(server),
+        ],
+        child: const SocialHubView(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final opened = lists();
+    expect(opened, greaterThanOrEqualTo(1));
+    expect(find.text('Sesión de la tarde'), findsOneWidget);
+    // Una sesión que se programa después aparece sin abrir «Meditar juntos».
+    server.session = SocialSession(
+      id: 's2',
+      title: 'Sesión nueva',
+      startsAt: kSessionStart,
+      endsAt: kSessionStart.add(const Duration(minutes: 20)),
+      phase: SocialSessionPhase.upcoming,
+    );
+    await tester.pump(SocialHubView.sessionsRefreshInterval);
+    await tester.pump();
+    expect(lists(), opened + 1);
+    expect(find.text('Sesión nueva'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 }

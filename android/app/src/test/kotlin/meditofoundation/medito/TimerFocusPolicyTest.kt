@@ -106,4 +106,23 @@ class TimerFocusPolicyTest {
         policy.onUserPause()
         assertEquals(none, policy.onCallState(callActive = false, isPlaying = false))
     }
+
+    @Test fun normalModeDoesNotStartDuringACallAndStartsWhenItEnds() {
+        // CM-2C-R3-04: el permiso de foco guardado no basta durante una llamada.
+        val policy = TimerFocusPolicy(mixWithOthers = false)
+        assertFalse(policy.onStartAttempt(callActive = true, focusGranted = true))
+        assertEquals(none, policy.onCallState(callActive = true, isPlaying = false))
+        assertEquals(listOf(FocusAction.Resume), policy.onCallState(callActive = false, isPlaying = false))
+        // El GAIN que llega después no reanuda otra vez.
+        assertEquals(none, policy.onFocusChange(FocusChange.GAIN, isPlaying = true))
+    }
+
+    @Test fun normalModeCallEndWithoutAWaitingStartDoesNothing() {
+        val policy = TimerFocusPolicy(mixWithOthers = false)
+        assertEquals(none, policy.onCallState(callActive = true, isPlaying = true))
+        assertEquals(none, policy.onCallState(callActive = false, isPlaying = true))
+        assertFalse(policy.onStartAttempt(callActive = true, focusGranted = true))
+        policy.onUserPause()
+        assertEquals(none, policy.onCallState(callActive = false, isPlaying = false))
+    }
 }

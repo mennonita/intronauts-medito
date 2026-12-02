@@ -308,6 +308,52 @@ void main() {
       });
     });
 
+    test('un grupo cerrado recarga una vez: un mensaje retirado después del '
+        'cierre ya no se ve (CM-2C-R3-05)', () {
+      fakeAsync((async) {
+        server
+          ..add(body: 'm1')
+          ..add(body: 'm2');
+        open(async);
+        expect(state().messages, hasLength(2));
+        server.change('m1', SocialMessageStatus.removed);
+        server.errors['after'] = const ApiRejectedError(
+          statusCode: 409,
+          code: SocialErrorCode.closed,
+        );
+        final latest = server.count('latest');
+        async.elapse(_tick);
+        expect(state().stopCode, SocialErrorCode.closed);
+        expect(server.count('latest'), latest + 1);
+        expect(
+          state().messages.where((m) => m.body == 'm1' && m.hasText),
+          isEmpty,
+        );
+        async.elapse(const Duration(minutes: 2));
+        expect(server.count('latest'), latest + 1);
+      });
+    });
+
+    test('si el servidor ya no deja leer el grupo cerrado, el chat queda '
+        'vacío y no insiste (CM-2C-R3-05)', () {
+      fakeAsync((async) {
+        server.add(body: 'm1');
+        open(async);
+        const closed = ApiRejectedError(
+          statusCode: 409,
+          code: SocialErrorCode.closed,
+        );
+        server.errors['after'] = closed;
+        server.errors['latest'] = closed;
+        final latest = server.count('latest');
+        async.elapse(_tick);
+        expect(state().stopCode, SocialErrorCode.closed);
+        expect(state().messages, isEmpty);
+        async.elapse(const Duration(minutes: 2));
+        expect(server.count('latest'), latest + 1);
+      });
+    });
+
     for (final code in [
       SocialErrorCode.nameRequired,
       SocialErrorCode.rulesRequired,

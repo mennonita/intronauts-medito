@@ -9,60 +9,9 @@ import '../../utils/logger.dart';
 import 'session_bell_schedule.dart';
 import 'timer_bell_schedule.dart';
 
-/// Posición de un reproductor sin la hora del teléfono (CM-2C-15).
-///
-/// `just_audio` calcula `position` sumando la hora del teléfono desde el
-/// último aviso nativo, y marca `playing` antes de que el reproductor nativo
-/// arranque. Aquí se parte del último aviso nativo (`playbackEvent`) y se
-/// avanza con un reloj que solo avanza, y solo cuando llegó un aviso nativo
-/// después de pedir reproducir.
-class MonotonicPlayerPosition {
-  MonotonicPlayerPosition(this.player, {int Function()? monotonicMs})
-    : _monotonic = monotonicMs ?? _defaultMonotonic;
-
-  static final _stopwatch = Stopwatch()..start();
-  static int _defaultMonotonic() => _stopwatch.elapsedMilliseconds;
-
-  final AudioPlayer player;
-  final int Function() _monotonic;
-  PlaybackEvent? _event;
-  int _eventAt = 0;
-  bool _wasPlaying = false;
-  bool _confirmed = false;
-
-  int get positionMs {
-    final now = _monotonic();
-    final playing =
-        player.playing && player.processingState == ProcessingState.ready;
-    final event = player.playbackEvent;
-    if (playing && !_wasPlaying) {
-      // Recién se pidió reproducir. `just_audio` publica su propio aviso junto
-      // con `playing`: ese no cuenta, se espera el siguiente (el nativo).
-      _confirmed = false;
-      _event = event;
-      _eventAt = now;
-    } else if (!identical(event, _event)) {
-      _event = event;
-      _eventAt = now;
-      if (playing) _confirmed = true;
-    }
-    _wasPlaying = playing;
-    final base = event.updatePosition.inMilliseconds;
-    if (!playing || !_confirmed) return base;
-    return base + ((now - _eventAt) * player.speed).round();
-  }
-}
-
 class IosSessionBells {
-  IosSessionBells(
-    this.primary, {
-    AudioPlayer Function()? createPlayer,
-    int Function()? monotonicMs,
-  }) : _createPlayer = createPlayer ?? _newBellPlayer,
-       _syncedPosition = MonotonicPlayerPosition(
-         primary,
-         monotonicMs: monotonicMs,
-       ) {
+  IosSessionBells(this.primary, {AudioPlayer Function()? createPlayer})
+    : _createPlayer = createPlayer ?? _newBellPlayer {
     primary.positionStream.listen((_) => _update());
     primary.playerStateStream.listen((_) => _update());
     primary.positionDiscontinuityStream.listen((event) {
@@ -263,13 +212,17 @@ class IosSessionBells {
   /// grupo, no un cambio de posición que pidió la persona.
   bool timerSynced = false;
 
-  final MonotonicPlayerPosition _syncedPosition;
+  /// Posición del reloj sincronizado que da el reproductor: salto de inicio
+  /// más un reloj que solo avanza. Cambiar la hora del teléfono no dispara
+  /// campanas (CM-2C-R3-01).
+  int Function()? syncedPositionMs;
 
-  /// En una sesión sincronizada las campanas siguen la posición nativa y un
-  /// reloj que solo avanza: cambiar la hora del teléfono no las dispara.
-  int get _timerPositionMs => timerSynced
-      ? _syncedPosition.positionMs
-      : primary.position.inMilliseconds;
+  int get _timerPositionMs {
+    final synced = syncedPositionMs;
+    return timerSynced && synced != null
+        ? synced()
+        : primary.position.inMilliseconds;
+  }
 
   void seekTimer(Duration position) {
     final timer = _timerSchedule;

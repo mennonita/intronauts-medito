@@ -445,7 +445,15 @@ class IosTimerRunStore {
   }) async {
     final event = generation ?? PlaybackAccount.generation;
     final cleared = await _discard(runId, event);
-    if (!cleared && rememberOnFailure) _abandoned.add(runId);
+    if (!cleared && rememberOnFailure) {
+      // Dentro del candado: ninguna escritura ni recuperación se intercala.
+      // Deja de ser la viva para que la recuperación la borre (CM-2C-R3-03).
+      await _locked(() async {
+        if (_closed.containsKey(runId)) return;
+        _abandoned.add(runId);
+        if (_liveRunId == runId) _liveRunId = null;
+      });
+    }
     return cleared;
   }
 

@@ -204,9 +204,10 @@ void main() {
       expect(saved()!['finished'], isEmpty);
     });
 
-    test('la recuperación la borra sin entregarla', () async {
+    test('la recuperación la borra sin entregarla, aunque sea de este '
+        'proceso (CM-2C-R3-03)', () async {
       await abandon();
-      store.releaseLiveRun('a');
+      expect(store.liveRunId, isNull);
       expect(await store.recoverTimerRuns(), isNull);
       expect(saved()!['active'], isNull);
       expect(delivered, isEmpty);

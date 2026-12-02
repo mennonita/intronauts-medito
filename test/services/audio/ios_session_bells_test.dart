@@ -73,10 +73,6 @@ void main() {
     ).thenAnswer((_) => discontinuities.stream);
     when(() => primary.position).thenAnswer((_) => position);
     mono = 0;
-    // Por omisión cada lectura es un aviso nativo nuevo con la posición actual.
-    when(
-      () => primary.playbackEvent,
-    ).thenAnswer((_) => PlaybackEvent(updatePosition: position));
     when(() => primary.speed).thenReturn(1.0);
     when(() => primary.playing).thenAnswer((_) => playing);
     when(() => primary.processingState).thenAnswer((_) => processing);
@@ -94,11 +90,7 @@ void main() {
     when(() => bell.playing).thenReturn(false);
     when(() => bell.position).thenReturn(Duration.zero);
     controller =
-        IosSessionBells(
-            primary,
-            createPlayer: () => createQueue.removeAt(0),
-            monotonicMs: () => mono,
-          )
+        IosSessionBells(primary, createPlayer: () => createQueue.removeAt(0))
           ..endBackup = TimerEndBackup(scheduler: backup)
           ..onEndCueStarted = () => endCues++;
   });
@@ -600,13 +592,11 @@ void main() {
       verify(bell.play).called(1);
     });
 
-    test('adelantar la hora del teléfono no dispara campanas: cuenta la '
-        'posición nativa y un reloj que solo avanza (CM-2C-15)', () async {
-      var native = PlaybackEvent(updatePosition: const Duration(seconds: 25));
-      when(() => primary.playbackEvent).thenAnswer((_) => native);
+    test('con la posición del reproductor sincronizado, adelantar la hora '
+        'del teléfono no dispara campanas (CM-2C-R3-01)', () async {
+      // La posición que da el reproductor: salto + reloj que solo avanza.
+      controller.syncedPositionMs = () => 25000 + mono;
       await install();
-      positions.add(position);
-      native = PlaybackEvent(updatePosition: const Duration(seconds: 25));
       positions.add(position);
       await flush();
       // `just_audio` suma la hora del teléfono: aquí saltaría 20 minutos.
@@ -632,40 +622,5 @@ void main() {
         verifyNever(bell.play);
       },
     );
-  });
-
-  group('MonotonicPlayerPosition (CM-2C-15)', () {
-    test('no avanza hasta el aviso nativo posterior a `play()`; luego avanza '
-        'con el reloj monotónico y no con la hora del teléfono', () {
-      final player = _Player();
-      var now = 0;
-      var event = PlaybackEvent(updatePosition: const Duration(seconds: 10));
-      var isPlaying = false;
-      when(() => player.playbackEvent).thenAnswer((_) => event);
-      when(() => player.playing).thenAnswer((_) => isPlaying);
-      when(() => player.processingState).thenReturn(ProcessingState.ready);
-      when(() => player.speed).thenReturn(1.0);
-      final position = MonotonicPlayerPosition(player, monotonicMs: () => now);
-      expect(position.positionMs, 10000);
-      // `play()` de just_audio: `playing` y su propio aviso, sin audio nativo.
-      isPlaying = true;
-      event = PlaybackEvent(updatePosition: const Duration(seconds: 10));
-      now += 3000;
-      expect(position.positionMs, 10000);
-      now += 3000;
-      expect(position.positionMs, 10000);
-      // El reproductor nativo arranca.
-      event = PlaybackEvent(updatePosition: const Duration(seconds: 10));
-      expect(position.positionMs, 10000);
-      now += 1500;
-      expect(position.positionMs, 11500);
-      // Pausa: se queda en el último aviso nativo.
-      isPlaying = false;
-      event = PlaybackEvent(
-        updatePosition: const Duration(milliseconds: 11500),
-      );
-      now += 60000;
-      expect(position.positionMs, 11500);
-    });
   });
 }

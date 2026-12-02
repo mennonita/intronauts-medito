@@ -1946,17 +1946,18 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         val policy = focusPolicy
         if (params != null && policy != null) {
             val inCall = TimerFocusPolicy.isCallMode(audioManager.mode)
-            // Modo normal: se espera el foco si quedó en espera o hay llamada.
-            // Modo mezcla: se revisa la llamada en cada arranque (R103).
-            val waitForFocus = !params.mixWithOthers && !granted && (focusDelayed || inCall)
-            if (!policy.onStartAttempt(params.mixWithOthers && inCall, !waitForFocus)) {
+            // La llamada se lee del modo de audio en cada arranque, en los dos
+            // modos (R103, CM-2C-R3-04). Modo normal: además se espera el foco
+            // si quedó en espera.
+            val waitForFocus = !params.mixWithOthers && !granted && focusDelayed
+            if (!policy.onStartAttempt(inCall, !waitForFocus)) {
                 Log.d(TAG, "🔊 El reloj espera: llamada o foco pendiente")
                 pausedByPolicy = true
                 // Un salto de inicio en camino se cancela: al reanudar se acomoda de nuevo.
                 timerSync?.onPause()
                 updateNotification()
-                // Dart ve la espera (no es una carga fallida) y, en modo mezcla,
-                // la revisión de cada segundo detecta el fin de la llamada (REV-06).
+                // Dart ve la espera (no es una carga fallida) y la revisión de
+                // cada segundo detecta el fin de la llamada (REV-06).
                 startPositionUpdates()
                 return false
             }
@@ -2299,8 +2300,8 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         val params = timerParams ?: return null
         if (timerSeed == null || isCompletionHandled) return null
 
-        // Modo mezcla: las llamadas se ven en el modo de audio.
-        focusPolicy?.takeIf { it.mixWithOthers }?.let { policy ->
+        // Las llamadas se ven en el modo de audio.
+        focusPolicy?.let { policy ->
             applyFocusActions(policy.onCallState(TimerFocusPolicy.isCallMode(audioManager.mode), timerWantsToPlay()))
         }
         if (!timerEndPassed && position >= params.endMs) markTimerEndPassed()

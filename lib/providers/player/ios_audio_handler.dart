@@ -107,7 +107,6 @@ class TimerInterruptionController {
 class IosAudioHandler extends BaseAudioHandler {
   final AudioPlayer _player;
   late final sessionBells = IosSessionBells(_player);
-  late final _syncedPosition = MonotonicPlayerPosition(_player);
   final IosTimerRunStore? _runStore;
   final TimerEndBackup? _endBackup;
   IosTimerRunStore get runStore => _runStore ?? IosTimerRunStore.instance;
@@ -315,11 +314,14 @@ class IosAudioHandler extends BaseAudioHandler {
       );
     });
 
-    _player.positionStream.listen((_) {
-      correctSyncDrift();
-      _trackTimerPosition();
-    });
+    _player.positionStream.listen((_) => _trackTimerPosition());
     _player.playingStream.listen((playing) {
+      // «Meditar juntos»: el reloj de la corrida sigue al reproductor también
+      // en pausas y reanudaciones que no pasan por `pause()`/`play()`.
+      final sync = _sync;
+      if (sync != null && sync.aligned) {
+        playing ? sync.run() : sync.freeze();
+      }
       // Una pausa (manual o por interrupción) guarda la posición de inmediato.
       if (!playing) _trackTimerPosition(force: true);
     });
@@ -442,7 +444,7 @@ class IosAudioHandler extends BaseAudioHandler {
     // posición cuando el audio ya arrancó (CM-2C-16).
     final sync = _sync;
     if (sync != null && !sync.aligned) return;
-    final position = _player.position.inMilliseconds;
+    final position = timerPosition.inMilliseconds;
     final untilEnd = TimerTimeline.fromRequest(request).untilEndCueMs(position);
     final passed = untilEnd != null && untilEnd <= 0;
     if (passed && !_endPassedSeen) {
@@ -473,7 +475,7 @@ class IosAudioHandler extends BaseAudioHandler {
       final timeline = TimerTimeline.fromRequest(request);
       final durationMs = max(
         request.plannedDurationMs,
-        timeline.elapsedMs(_player.position.inMilliseconds),
+        timeline.elapsedMs(timerPosition.inMilliseconds),
       );
       // Si el guardado falla, el registro conserva el tiempo final en memoria
       // y lo guarda en la siguiente escritura.
@@ -522,7 +524,18 @@ class IosAudioHandler extends BaseAudioHandler {
     }
   }
 
-  Duration get position => _player.position;
+  Duration get position => timerPosition;
+
+  /// Posición del reloj. En «Meditar juntos», una vez arrancado, es la
+  /// posición del salto de inicio más el tiempo de un reloj que solo avanza:
+  /// la hora del teléfono no cuenta, y no depende de avisos nativos que
+  /// just_audio no publica en iOS (CM-2C-R3-01/02). Campanas, sala, registro,
+  /// aviso final y cierre leen esta misma posición.
+  Duration get timerPosition {
+    final sync = _sync;
+    if (sync == null || !sync.aligned) return _player.position;
+    return Duration(milliseconds: sync.positionMs());
+  }
 
   bool get playing => _player.playerState.playing;
 
@@ -558,11 +571,8 @@ class IosAudioHandler extends BaseAudioHandler {
         _player.durationStream,
         _sessionCompleted.stream,
         (speed, state, track, position, bufferedPosition, duration, completed) {
-          // «Meditar juntos»: la sala confirma la asistencia con avance
-          // nativo, no con la hora del teléfono (CM-2C-15).
-          if (_sync != null) {
-            position = Duration(milliseconds: _syncedPosition.positionMs);
-          }
+          // «Meditar juntos»: la sala lee la misma posición que las campanas.
+          if (_sync != null) position = timerPosition;
           return IosStateData(
             speed,
             state.processingState == ProcessingState.completed && !completed
@@ -732,14 +742,17 @@ class IosAudioHandler extends BaseAudioHandler {
       if (sync.expired) return;
       if (sync.aligned) {
         // Reanudar después de una pausa o una interrupción ya no se acomoda.
-        sync.settled = true;
+        sync.run();
       } else {
         final done = Completer<void>();
         sync.starting = done.future;
         try {
-          if (!await _alignSyncStart(sync, isCurrent)) return;
-          // El punto real de inicio, una sola vez por corrida.
+          final position = await _alignSyncStart(sync, isCurrent);
+          if (position == null) return;
+          // El punto real de inicio, una sola vez por corrida: desde aquí el
+          // reloj cuenta con el reloj que solo avanza.
           sync.aligned = true;
+          sync.startAt(position);
           unawaited(_player.play());
         } finally {
           sync.starting = null;
@@ -769,8 +782,8 @@ class IosAudioHandler extends BaseAudioHandler {
   /// Lleva el audio a la posición que le toca según la hora del grupo. Si el
   /// salto tardó, se vuelve a acomodar (hasta 3 veces), y justo antes de
   /// reproducir se revisa de nuevo el vencimiento con la hora de ese momento
-  /// (CM-2C-03). Regresa `false` si no debe sonar.
-  Future<bool> _alignSyncStart(
+  /// (CM-2C-03). Regresa la posición de arranque, o null si no debe sonar.
+  Future<int?> _alignSyncStart(
     _TimerSyncState sync,
     bool Function() isCurrent,
   ) async {
@@ -788,26 +801,25 @@ class IosAudioHandler extends BaseAudioHandler {
       if (expiredAt(position)) break;
       await _player.seek(Duration(milliseconds: position));
       // Una pausa u otra sesión durante el salto: esta ya no arranca (CM-44).
-      if (!isCurrent() || _player.playing) return false;
+      if (!isCurrent() || _player.playing) return null;
       final now = target();
       final late = now - position;
       position = now;
       if (late.abs() <= kTimerSyncDriftToleranceMs) break;
     }
-    if (expiredAt(target())) {
-      sync.settled = true;
+    final start = target();
+    if (expiredAt(start)) {
       sync.expired = true;
       onSyncExpired?.call(sync.runId);
-      return false;
+      return null;
     }
-    return true;
+    return start;
   }
 
   @override
   Future<void> pause() async {
     _playGeneration++;
-    final sync = _sync;
-    if (sync != null && sync.aligned) sync.settled = true;
+    _sync?.freeze();
     unawaited(_player.pause());
     unawaited(_pauseAmbient());
 
@@ -919,46 +931,6 @@ class IosAudioHandler extends BaseAudioHandler {
     }
   }
 
-  /// Durante la preparación de una sesión sincronizada, y solo si nadie la
-  /// pausó, vuelve a acomodar el audio cuando se desfasó más de 250 ms. A lo
-  /// mucho 3 veces; después de `prepMs − 1500` no se toca nada.
-  @visibleForTesting
-  void correctSyncDrift() {
-    final sync = _sync;
-    if (sync == null ||
-        !sync.aligned ||
-        sync.settled ||
-        sync.correcting ||
-        !_player.playing) {
-      return;
-    }
-    final position = _player.position.inMilliseconds;
-    if (position >= sync.prepMs - kTimerSyncDriftWindowMs) {
-      sync.settled = true;
-      return;
-    }
-    final target = timerSyncCorrection(
-      positionMs: position,
-      targetMs: timerSyncPosition(
-        prepMs: sync.prepMs,
-        leadMs: sync.anchorMonotonicMs - sync.clock.monotonicMs(),
-      ),
-      prepMs: sync.prepMs,
-      corrections: sync.corrections,
-    );
-    if (target == null) return;
-    sync.corrections++;
-    sync.correcting = true;
-    // El salto no reanuda nada: si la persona pausa mientras tanto, el
-    // reproductor queda en pausa.
-    unawaited(
-      _player
-          .seek(Duration(milliseconds: target))
-          .catchError((Object _) {})
-          .whenComplete(() => sync.correcting = false),
-    );
-  }
-
   /// Ancla de una sesión sincronizada en el reloj que solo avanza. Se calcula
   /// una vez, al cargar la sesión: desde aquí la hora del teléfono no cuenta.
   _TimerSyncState? _syncStateFor(PlaybackRequest request) {
@@ -1035,6 +1007,9 @@ class IosAudioHandler extends BaseAudioHandler {
       sessionBells.reset();
 
       sessionBells.timerSynced = sync != null;
+      sessionBells.syncedPositionMs = sync == null
+          ? null
+          : () => timerPosition.inMilliseconds;
       await sessionBells.setBellCues(
         cues: request.isTimer ? request.timerBellCues ?? const [] : null,
         enabled: timerBells?.enabled ?? false,
@@ -1094,13 +1069,33 @@ class _TimerSyncState {
   /// El primer arranque va en camino (salto incluido).
   Future<void>? starting;
 
-  /// Ya no se corrige: pasó la preparación, alguien pausó o venció.
-  bool settled = false;
-
   /// En el punto de inicio quedaban menos de 60 s: esta corrida no suena.
   bool expired = false;
-  bool correcting = false;
-  int corrections = 0;
+
+  // Posición = [_baseMs] + lo que avanzó el reloj monotónico desde
+  // [_runningSince]. La hora del teléfono no entra en ninguna parte.
+  int _baseMs = 0;
+  int? _runningSince;
+
+  int positionMs() {
+    final since = _runningSince;
+    return since == null ? _baseMs : _baseMs + clock.monotonicMs() - since;
+  }
+
+  /// El audio arranca en [positionMs] ahora mismo.
+  void startAt(int positionMs) {
+    _baseMs = positionMs;
+    _runningSince = clock.monotonicMs();
+  }
+
+  /// Reanudación: sigue desde donde se quedó.
+  void run() => _runningSince ??= clock.monotonicMs();
+
+  /// Pausa o interrupción: la posición se congela.
+  void freeze() {
+    _baseMs = positionMs();
+    _runningSince = null;
+  }
 }
 
 class IosStateData {

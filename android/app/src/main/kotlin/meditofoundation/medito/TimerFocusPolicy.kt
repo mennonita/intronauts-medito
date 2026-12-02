@@ -49,6 +49,9 @@ internal class TimerFocusPolicy(val mixWithOthers: Boolean) {
         private set
     private var inCall = false
 
+    /** Un arranque esperó por una llamada: al terminarla se reanuda (CM-2C-R3-04). */
+    private var waitingForCall = false
+
     fun onFocusChange(change: FocusChange, isPlaying: Boolean): List<FocusAction> {
         // En modo mezcla nunca se pide foco; cualquier aviso es ajeno.
         if (mixWithOthers) return listOf(FocusAction.None)
@@ -87,11 +90,21 @@ internal class TimerFocusPolicy(val mixWithOthers: Boolean) {
         }
     }
 
-    /** Sólo en modo mezcla: llamadas detectadas por el modo de audio. */
+    /**
+     * Llamadas detectadas por el modo de audio. Modo normal: el foco manda, y
+     * sólo un arranque que esperó por la llamada se reanuda cuando termina.
+     */
     fun onCallState(callActive: Boolean, isPlaying: Boolean): List<FocusAction> {
-        if (!mixWithOthers) return listOf(FocusAction.None)
         val was = inCall
         inCall = callActive
+        if (!mixWithOthers) {
+            if (!callActive && was && waitingForCall) {
+                waitingForCall = false
+                resumeLater = false
+                return listOf(FocusAction.Resume)
+            }
+            return listOf(FocusAction.None)
+        }
         if (callActive && !was) {
             if (isPlaying) {
                 resumeLater = true
@@ -107,19 +120,20 @@ internal class TimerFocusPolicy(val mixWithOthers: Boolean) {
     }
 
     /**
-     * Antes de arrancar o reanudar el reloj (R103). Modo normal: sin foco
-     * concedido se espera el GAIN. Modo mezcla: durante una llamada se espera
-     * a que termine. Devuelve true si puede sonar ya.
+     * Antes de arrancar o reanudar el reloj (R103). Durante una llamada se
+     * espera a que termine; en modo normal, además, sin foco concedido se
+     * espera el GAIN. Devuelve true si puede sonar ya.
      */
     fun onStartAttempt(callActive: Boolean, focusGranted: Boolean): Boolean {
-        if (mixWithOthers) {
-            inCall = callActive
-            if (callActive) {
-                resumeLater = true
-                return false
-            }
-            return true
+        // En los dos modos, durante una llamada no se arranca: el permiso de
+        // foco guardado puede ser de antes de la llamada (CM-2C-R3-04).
+        inCall = callActive
+        if (callActive) {
+            resumeLater = true
+            if (!mixWithOthers) waitingForCall = true
+            return false
         }
+        if (mixWithOthers) return true
         if (!focusGranted) {
             resumeLater = true
             return false
@@ -130,10 +144,12 @@ internal class TimerFocusPolicy(val mixWithOthers: Boolean) {
     /** Una pausa de la persona cancela la reanudación automática. */
     fun onUserPause() {
         resumeLater = false
+        waitingForCall = false
     }
 
     /** La persona reanudó por su cuenta: ya no hay nada pendiente. */
     fun onUserResume() {
         resumeLater = false
+        waitingForCall = false
     }
 }

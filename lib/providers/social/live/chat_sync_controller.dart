@@ -143,6 +143,8 @@ class ChatSyncController extends Notifier<ChatState> {
   bool _active = false;
   bool _atBottom = true;
   bool _loaded = false;
+  // `closed` ya hizo su única recarga final (CM-2C-R3-05).
+  bool _closedReloaded = false;
   bool _inFlight = false;
   bool _pollAgain = false;
   bool _loadingOlder = false;
@@ -186,6 +188,7 @@ class ChatSyncController extends Notifier<ChatState> {
     _readSeq = 0;
     _memberCount = null;
     _stopCode = null;
+    _closedReloaded = false;
     _sendTail = Future<void>.value();
     ref.listen(socialBlockEpochProvider, (previous, next) {
       if (_ready && previous != next) _reload();
@@ -221,6 +224,7 @@ class ChatSyncController extends Notifier<ChatState> {
     if (_stopCode != null) {
       // Al volver a abrir se pregunta de nuevo: el acceso pudo volver.
       _stopCode = null;
+      _closedReloaded = false;
       _reload();
       return;
     }
@@ -419,9 +423,10 @@ class ChatSyncController extends Notifier<ChatState> {
     _inFlight = false;
     _pollAgain = false;
     _loadingOlder = false;
-    if (code != SocialErrorCode.closed) {
-      // Sin acceso, sin nombre o sin aceptar las normas no queda nada en
-      // pantalla ni en memoria. Un grupo cerrado se sigue leyendo.
+    final reloadClosed = code == SocialErrorCode.closed && !_closedReloaded;
+    if (code != SocialErrorCode.closed || reloadClosed) {
+      // No queda nada viejo en pantalla ni en memoria: un mensaje retirado
+      // después del cierre no debe seguir visible (CM-2C-R3-05).
       _log.reset();
       _deferred.clear();
       _loaded = false;
@@ -439,6 +444,33 @@ class ChatSyncController extends Notifier<ChatState> {
       unawaited(ref.read(socialGroupsProvider.notifier).refresh());
     }
     _emit();
+    if (reloadClosed) {
+      _closedReloaded = true;
+      unawaited(_loadClosed());
+    }
+  }
+
+  /// Grupo cerrado: una sola recarga de la última página, con el estado
+  /// vigente de cada mensaje, y ya no se sondea. Si el servidor ya no deja
+  /// leer, el chat queda vacío.
+  Future<void> _loadClosed() async {
+    final ticket = ++_ticket;
+    final generation = ref.socialGeneration;
+    try {
+      final page = await _repository.fetchMessages(groupId);
+      if (!_isCurrent(ticket, generation) ||
+          _stopCode != SocialErrorCode.closed ||
+          page.reset) {
+        return;
+      }
+      _log.mergeAll(page.messages);
+      _log.hasMoreBefore = false;
+      _loaded = true;
+      _emit();
+    } catch (e) {
+      if (!_isCurrent(ticket, generation)) return;
+      AppLogger.w('SOCIAL', 'Closed chat reload failed: $e');
+    }
   }
 
   /// Tira el historial local y recarga la última página (`reset`, bloqueo o

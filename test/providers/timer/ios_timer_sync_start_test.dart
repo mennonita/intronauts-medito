@@ -230,12 +230,12 @@ void main() {
     await handler.play();
     verify(player.play).called(1);
     expect(seeks, [_prep + _planned - 61000]);
-    // El primer aviso de posición llega 5 s después: quedan 56 s.
+    // 5 s después quedan 56 s: nada lo vence.
     monotonic += 5000;
-    when(
-      () => player.position,
-    ).thenReturn(const Duration(milliseconds: _prep + _planned - 56000));
-    handler.correctSyncDrift();
+    expect(
+      handler.position,
+      const Duration(milliseconds: _prep + _planned - 56000),
+    );
     expect(expired, isEmpty);
     expect(seeks.length, 1);
     expect(playing, isTrue);
@@ -323,51 +323,25 @@ void main() {
     verify(player.play).called(1);
   });
 
-  test('en la preparación corrige el desfase hasta tres veces', () async {
+  test('la posición sale del salto y del reloj que solo avanza: la hora del '
+      'teléfono y la posición de just_audio no cuentan; la pausa la congela '
+      '(CM-2C-R3-01/02)', () async {
     await load(request(20000));
     await handler.play();
     expect(seeks, [10000]);
-    Future<void> tick(int nowMs, int positionMs) async {
-      monotonic = nowMs;
-      when(
-        () => player.position,
-      ).thenReturn(Duration(milliseconds: positionMs));
-      handler.correctSyncDrift();
-      await Future<void>.delayed(Duration.zero);
-    }
-
-    await tick(1000, 10900); // 100 ms: se deja
-    expect(seeks, [10000]);
-    await tick(1000, 10500);
-    await tick(2000, 11600);
-    await tick(3000, 12600);
-    expect(seeks, [10000, 11000, 12000, 13000]);
-    await tick(4000, 13000); // ya van tres
-    expect(seeks.length, 4);
-  });
-
-  test('después de una pausa o cerca del inicio ya no se corrige', () async {
-    await load(request(20000));
-    await handler.play();
+    // just_audio diría 25 min (hora del teléfono adelantada).
+    when(() => player.position).thenReturn(const Duration(minutes: 25));
+    expect(handler.position, const Duration(seconds: 10));
+    monotonic = 4000;
+    expect(handler.position, const Duration(seconds: 14));
     await handler.pause();
-    playing = true;
-    monotonic = 5000;
-    when(() => player.position).thenReturn(const Duration(seconds: 11));
-    handler.correctSyncDrift();
-    expect(seeks, [10000]);
-
-    await handler.stopPlayback();
-    seeks.clear();
-    playing = false;
-    await load(request(20000, runId: 'run-2'));
+    monotonic = 60000;
+    expect(handler.position, const Duration(seconds: 14));
     await handler.play();
-    when(
-      () => player.position,
-    ).thenReturn(const Duration(milliseconds: _prep - 1500));
-    handler.correctSyncDrift();
-    when(() => player.position).thenReturn(const Duration(seconds: 12));
-    handler.correctSyncDrift();
-    expect(seeks.length, 1);
+    monotonic = 61000;
+    expect(handler.position, const Duration(seconds: 15));
+    // Un solo salto: reanudar no vuelve a acomodar.
+    expect(seeks, [10000]);
   });
 
   test('la posición del salto de inicio no se guarda como práctica; la del '

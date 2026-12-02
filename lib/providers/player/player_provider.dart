@@ -1041,12 +1041,12 @@ class PlayerProvider extends Notifier<PlaybackRequest?>
     if (!_usesAndroidAudio) {
       try {
         await iosAudioHandler.stopRun(request.timerRunId);
-        // Si el borrado falla, el registro sigue marcado como la sesión viva
-        // de este proceso y la recuperación no lo toma; además nunca sonó,
-        // así que tampoco tendría tiempo que guardar.
+        // Nunca sonó: si el borrado falla, el registro recuerda el descarte y
+        // ni el siguiente inicio ni la recuperación la cuentan (CM-2C-R3-03).
         await IosTimerRunStore.instance.discard(
           request.timerRunId,
           generation: start.accountGeneration,
+          rememberOnFailure: true,
         );
       } catch (error, stack) {
         AppLogger.e(

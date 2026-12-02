@@ -386,15 +386,19 @@ Future<Widget> socialTestApp({
   ),
   TestClock? clock,
   Map<String, Object> prefs = const {},
+  List<Override> overrides = const [],
 }) async {
   final community = FakeCommunityRepository()..features = features;
   return ProviderScope(
-    overrides: await socialOverrides(
-      repository: repository,
-      community: community,
-      clock: clock,
-      prefs: prefs,
-    ),
+    overrides: [
+      ...await socialOverrides(
+        repository: repository,
+        community: community,
+        clock: clock,
+        prefs: prefs,
+      ),
+      ...overrides,
+    ],
     retry: (_, _) => null,
     child: MaterialApp(
       locale: const Locale('es'),
