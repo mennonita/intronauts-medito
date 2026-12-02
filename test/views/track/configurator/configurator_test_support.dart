@@ -1,0 +1,194 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/l10n/app_localizations.dart';
+import 'package:medito/models/background_sounds/background_sounds_model.dart';
+import 'package:medito/models/favorites/favorite_item.dart';
+import 'package:medito/models/me/me_model.dart';
+import 'package:medito/models/player/playback_request.dart';
+import 'package:medito/models/tags/tag_model.dart';
+import 'package:medito/models/track/track.dart';
+import 'package:medito/providers/background_sounds/background_sounds_notifier.dart';
+import 'package:medito/providers/favorites/favorites_provider.dart';
+import 'package:medito/providers/me/me_provider.dart';
+import 'package:medito/providers/player/player_provider.dart';
+import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
+import 'package:medito/providers/tags/tags_provider.dart';
+import 'package:medito/repositories/track/track_repository.dart';
+import 'package:medito/views/previews/preview_support.dart';
+
+import '../../../helpers/firebase_analytics_test_helper.dart';
+import '../../../helpers/firebase_test_helper.dart';
+
+const practice = Track(
+  id: 'practice',
+  title: 'Práctica guiada',
+  description: 'Descripción de la práctica',
+  coverUrl: 'https://images.medito.space/cover.jpg',
+  isPublished: true,
+  hasBackgroundSound: false,
+  artist: TrackArtist(name: 'Guía', path: ''),
+  voices: [
+    TrackVoice(
+      guideName: 'Guía',
+      audioFiles: [
+        TrackAudioFile(
+          id: 'original',
+          path: 'https://example.test/first.mp3',
+          duration: 60000,
+        ),
+      ],
+    ),
+  ],
+  partsRevision: 'first-revision',
+  parts: [
+    TrackPart(
+      id: 'first',
+      title: 'Respira',
+      durationMs: 60000,
+      defaultPauseAfterMs: 5000,
+    ),
+    TrackPart(
+      id: 'second',
+      title: 'Escucha',
+      durationMs: 40000,
+      defaultPauseAfterMs: 15000,
+    ),
+    TrackPart(
+      id: 'last',
+      title: 'Vuelve',
+      durationMs: 25000,
+      defaultPauseAfterMs: 0,
+    ),
+  ],
+);
+
+const regularTrack = Track(
+  id: 'regular',
+  title: 'Práctica inicial',
+  description: '',
+  coverUrl: 'https://images.medito.space/cover.jpg',
+  isPublished: true,
+  hasBackgroundSound: false,
+  voices: [
+    TrackVoice(
+      guideName: 'Guía',
+      audioFiles: [
+        TrackAudioFile(
+          id: 'standard',
+          path: 'https://example.test/standard.mp3',
+          duration: 60000,
+        ),
+      ],
+    ),
+  ],
+);
+
+const rain = BackgroundSoundsModel(
+  id: 'rain',
+  title: 'Lluvia',
+  path: 'https://example.test/rain.mp3',
+  duration: 60000,
+);
+
+const renderedPractice = (
+  url: 'https://example.test/session.mp3?exp=123&sig=abc',
+  durationMs: 139712,
+  fileId: 'render-key',
+);
+
+class ConfiguratorTestRepository extends Fake implements TrackRepository {
+  ConfiguratorTestRepository(this.tracks);
+
+  final Map<String, Track> tracks;
+  Future<RenderedTrack> Function()? render;
+  final fetched = <String>[];
+  final requests = <(String, String, List<String>, List<int>)>[];
+
+  @override
+  Future<Track> fetchTrack(String trackId) async {
+    fetched.add(trackId);
+    return tracks[trackId]!;
+  }
+
+  @override
+  Future<RenderedTrack> renderTrack(
+    String trackId,
+    String partsRevision,
+    List<String> partIds,
+    List<int> pausesMs,
+  ) async {
+    requests.add((trackId, partsRevision, partIds, pausesMs));
+    return render == null ? renderedPractice : render!();
+  }
+}
+
+class ConfiguratorTestPlayer extends PlayerProvider {
+  final prepared = <PlaybackRequest>[];
+  final played = <PlaybackRequest>[];
+
+  @override
+  PlaybackRequest? build() => null;
+
+  @override
+  void prepare(PlaybackRequest request) => prepared.add(request);
+
+  @override
+  Future<void> play(PlaybackRequest request) async => played.add(request);
+}
+
+class _EmptyFavorites extends FavoritesNotifier {
+  @override
+  Future<List<FavoriteItem>> build() async => [];
+}
+
+class ConfiguratorTestObserver extends NavigatorObserver {
+  final pushed = <Route<dynamic>>[];
+
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    pushed.add(route);
+  }
+}
+
+Future<void> setupConfiguratorTest() async {
+  await FirebaseTestHelper.initializeFirebaseForTest();
+  FirebaseAnalyticsTestHelper.setupFirebaseAnalyticsMocks();
+}
+
+Widget configuratorTestApp({
+  required Widget home,
+  required ConfiguratorTestRepository repository,
+  required ConfiguratorTestPlayer player,
+  MemoryPrefs? prefs,
+  GlobalKey<NavigatorState>? navigatorKey,
+  List<NavigatorObserver> observers = const [],
+  List<Override> overrides = const [],
+}) => ProviderScope(
+  overrides: [
+    sharedPreferencesProvider.overrideWithValue(prefs ?? MemoryPrefs({})),
+    trackRepositoryProvider.overrideWithValue(repository),
+    playerProvider.overrideWith(() => player),
+    favoritesNotifierProvider.overrideWith(_EmptyFavorites.new),
+    tagCatalogProvider.overrideWithValue(TagCatalog.empty),
+    meProvider.overrideWith((ref) async => const MeModel(id: 'signed-in')),
+    backgroundSoundCatalogProvider.overrideWithValue(
+      const BackgroundSoundCatalog(
+        sounds: [rain],
+        downloadedIds: {},
+        offline: false,
+        loading: false,
+      ),
+    ),
+    ...overrides,
+  ],
+  child: MaterialApp(
+    locale: const Locale('es'),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    navigatorKey: navigatorKey,
+    navigatorObservers: observers,
+    home: home,
+  ),
+);

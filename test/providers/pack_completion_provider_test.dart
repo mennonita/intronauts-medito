@@ -28,6 +28,13 @@ class _FakeClient implements HttpApiService {
   }) async => response;
 
   @override
+  Future<Map<String, dynamic>> postRequestWithTimeout(
+    String path, {
+    dynamic body,
+    required Duration timeout,
+  }) async => throw UnsupportedError(path);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

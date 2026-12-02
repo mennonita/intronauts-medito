@@ -150,6 +150,24 @@ class MockHttpApiService extends _i1.Mock implements _i2.HttpApiService {
           as _i3.Future<Map<String, dynamic>>);
 
   @override
+  _i3.Future<Map<String, dynamic>> postRequestWithTimeout(
+    String? path, {
+    dynamic body,
+    required Duration? timeout,
+  }) =>
+      (super.noSuchMethod(
+            Invocation.method(
+              #postRequestWithTimeout,
+              [path],
+              {#body: body, #timeout: timeout},
+            ),
+            returnValue: _i3.Future<Map<String, dynamic>>.value(
+              <String, dynamic>{},
+            ),
+          )
+          as _i3.Future<Map<String, dynamic>>);
+
+  @override
   _i3.Future<Map<String, dynamic>> deleteRequest(
     String? path, {
     dynamic body,

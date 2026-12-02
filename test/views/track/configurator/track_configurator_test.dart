@@ -1,0 +1,322 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/constants/strings/shared_preference_constants.dart';
+import 'package:medito/exceptions/app_error.dart';
+import 'package:medito/models/background_sounds/background_sounds_model.dart';
+import 'package:medito/models/track/track.dart';
+import 'package:medito/providers/auth/auth_state_provider.dart';
+import 'package:medito/repositories/track/track_repository.dart';
+import 'package:medito/views/player/player_view.dart';
+import 'package:medito/views/previews/preview_support.dart';
+import 'package:medito/views/track/track_view.dart';
+
+import 'configurator_test_support.dart';
+
+const _pausesKey = 'track_part_pauses_practice';
+const _soundKey = SharedPreferenceConstants.bgSound;
+const _screen = TrackView(trackId: 'practice');
+
+void main() {
+  setUpAll(setupConfiguratorTest);
+
+  testWidgets(
+    'muestra el total real y permite ajustar y restablecer las pausas',
+    (tester) async {
+      final repository = ConfiguratorTestRepository({'practice': practice});
+      final prefs = MemoryPrefs({});
+      await tester.pumpWidget(
+        configuratorTestApp(
+          home: _screen,
+          repository: repository,
+          player: ConfiguratorTestPlayer(),
+          prefs: prefs,
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('Configura tu práctica'), findsOneWidget);
+      expect(find.text('Duración total'), findsOneWidget);
+      expect(find.text('Pausas entre la voz'), findsOneWidget);
+      expect(find.text('Después de "Respira"'), findsOneWidget);
+      expect(find.text('Después de "Escucha"'), findsOneWidget);
+      expect(find.text('Después de "Vuelve"'), findsNothing);
+      expect(find.byIcon(Icons.timer_sharp), findsNothing);
+      final slider = find.byType(Slider);
+      expect(tester.widget<Slider>(slider).divisions, isNull);
+      expect(tester.widget<Slider>(slider).min, 125);
+      expect(tester.widget<Slider>(slider).value, 145);
+      expect(find.text('2:25'), findsOneWidget);
+
+      tester.widget<Slider>(slider).onChanged!(157);
+      await tester.pump();
+      expect(tester.widget<Slider>(slider).value, 155);
+      expect(find.text('0:10'), findsOneWidget);
+      expect(find.text('0:20'), findsOneWidget);
+
+      final add = find.byTooltip('Aumenta la pausa').first;
+      await tester.ensureVisible(add);
+      await tester.tap(add);
+      await tester.pump();
+      expect(tester.widget<Slider>(slider).value, 170);
+      expect(find.text('0:25'), findsOneWidget);
+      final remove = find.byTooltip('Reduce la pausa').first;
+      await tester.tap(remove);
+      await tester.pump();
+      expect(tester.widget<Slider>(slider).value, 155);
+
+      await tester.tap(find.text('Restablecer'));
+      await tester.pump();
+      expect(tester.widget<Slider>(slider).value, 145);
+      expect(find.text('0:05'), findsOneWidget);
+      // El dispositivo guarda las pausas de cada práctica.
+      expect(jsonDecode(prefs.getString(_pausesKey)!), {
+        'partIds': ['first', 'second', 'last'],
+        'pausesMs': [5000, 15000],
+      });
+    },
+  );
+
+  testWidgets('el extremo del control usa todo el tiempo disponible', (
+    tester,
+  ) async {
+    final track = practice.copyWith(
+      parts: [
+        for (var index = 0; index < 4; index++)
+          TrackPart(
+            id: 'part-$index',
+            title: 'Parte $index',
+            durationMs: 1000000,
+            defaultPauseAfterMs: 600000,
+          ),
+        const TrackPart(
+          id: 'last',
+          title: 'Vuelve',
+          durationMs: 1392000,
+          defaultPauseAfterMs: 0,
+        ),
+      ],
+    );
+    await tester.pumpWidget(
+      configuratorTestApp(
+        home: _screen,
+        repository: ConfiguratorTestRepository({'practice': track}),
+        player: ConfiguratorTestPlayer(),
+      ),
+    );
+    await tester.pump();
+    final slider = find.byType(Slider);
+    final initial = tester.widget<Slider>(slider);
+    expect(initial.min, 5392);
+    expect(initial.max, 7200);
+    expect(initial.value, 7197);
+    expect(find.text('7:30'), findsNWidgets(3));
+    expect(find.text('7:35'), findsOneWidget);
+
+    initial.onChanged!(7199);
+    await tester.pump();
+    expect(tester.widget<Slider>(slider).value, 7192);
+
+    await tester.ensureVisible(slider);
+    await tester.tapAt(tester.getRect(slider).centerRight - const Offset(2, 0));
+    await tester.pump();
+    expect(tester.widget<Slider>(slider).value, 7200);
+    expect(find.text('120:00'), findsOneWidget);
+    expect(find.text('7:38'), findsOneWidget);
+    for (final button in tester.widgetList<IconButton>(
+      find.widgetWithIcon(IconButton, Icons.add),
+    )) {
+      expect(button.onPressed, isNull);
+    }
+  });
+
+  for (final matchingIds in [true, false]) {
+    testWidgets(
+      'restaura pausas solo con partes en el mismo orden: $matchingIds',
+      (tester) async {
+        final prefs = MemoryPrefs({
+          _pausesKey: jsonEncode({
+            'partIds': matchingIds
+                ? ['first', 'second', 'last']
+                : ['second', 'first', 'last'],
+            'pausesMs': [800000, -5000],
+          }),
+        });
+        await tester.pumpWidget(
+          configuratorTestApp(
+            home: _screen,
+            repository: ConfiguratorTestRepository({'practice': practice}),
+            player: ConfiguratorTestPlayer(),
+            prefs: prefs,
+          ),
+        );
+        await tester.pump();
+        expect(
+          tester.widget<Slider>(find.byType(Slider)).value,
+          matchingIds ? 725 : 145,
+        );
+      },
+    );
+  }
+
+  testWidgets('guarda el fondo y abre el reproductor con el audio preparado', (
+    tester,
+  ) async {
+    final pending = Completer<RenderedTrack>();
+    final repository = ConfiguratorTestRepository({'practice': practice})
+      ..render = () => pending.future;
+    final prefs = MemoryPrefs({});
+    final player = ConfiguratorTestPlayer();
+    final observer = ConfiguratorTestObserver();
+    await tester.pumpWidget(
+      configuratorTestApp(
+        home: _screen,
+        repository: repository,
+        player: player,
+        prefs: prefs,
+        observers: [observer],
+      ),
+    );
+    await tester.pump();
+
+    expect(_backgroundPicker(tester).value, kNoneBackgroundSoundId);
+    _backgroundPicker(tester).onChanged!('rain');
+    await tester.pump();
+    expect(prefs.get(_soundKey), isNull);
+    final start = find.text('Comenzar');
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pump();
+    expect(find.bySemanticsLabel('Comenzar'), findsOneWidget);
+    expect(prefs.get(_soundKey), isNull);
+    expect(player.prepared, isEmpty);
+    final (id, revision, ids, pauses) = repository.requests.single;
+    expect(id, 'practice');
+    expect(revision, 'first-revision');
+    expect(ids, ['first', 'second', 'last']);
+    expect(pauses, [5000, 15000]);
+
+    pending.complete(renderedPractice);
+    await tester.idle();
+    final request = player.prepared.single;
+    expect(request.remoteUrl, renderedPractice.url);
+    expect(request.duration, renderedPractice.durationMs);
+    expect(request.fileId, renderedPractice.fileId);
+    expect(request.trackId, practice.id);
+    expect(request.guideName, 'Guía');
+    expect(request.artist, practice.artist);
+    expect(request.title, practice.title);
+    expect(request.description, practice.description);
+    expect(request.coverUrl, practice.coverUrl);
+    // El fondo sigue durante las pausas. El reproductor ya maneja las salidas tempranas.
+    // Comenzar abre la práctica sin cobrar.
+    expect(request.hasBackgroundSound, isTrue);
+    expect(jsonDecode(prefs.getString(_soundKey)!)['id'], 'rain');
+    final route = observer.pushed.last as MaterialPageRoute<void>;
+    expect(
+      route.builder(tester.element(find.byType(TrackView))),
+      isA<PlayerView>(),
+    );
+    expect(observer.pushed, hasLength(2));
+    expect(player.played, isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  for (final pop in [true, false]) {
+    testWidgets('ignora un render pendiente al salir o cerrar sesión: $pop', (
+      tester,
+    ) async {
+      final pending = Completer<RenderedTrack>();
+      final authEvents = StreamController<AuthStateEvent>.broadcast();
+      addTearDown(authEvents.close);
+      final repository = ConfiguratorTestRepository({'practice': practice})
+        ..render = () => pending.future;
+      final savedSound = jsonEncode(rain);
+      final prefs = MemoryPrefs({_soundKey: savedSound});
+      final player = ConfiguratorTestPlayer();
+      final observer = ConfiguratorTestObserver();
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        configuratorTestApp(
+          home: const Scaffold(),
+          repository: repository,
+          player: player,
+          prefs: prefs,
+          navigatorKey: navigator,
+          observers: [observer],
+          overrides: [
+            authStateStreamProvider.overrideWith((ref) => authEvents.stream),
+          ],
+        ),
+      );
+      unawaited(
+        navigator.currentState!.push(
+          MaterialPageRoute(builder: (_) => _screen),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_backgroundPicker(tester).value, rain.id);
+      _backgroundPicker(tester).onChanged!(kNoneBackgroundSoundId);
+      await tester.pump();
+      final start = find.text('Comenzar');
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.pump();
+      expect(repository.requests, hasLength(1));
+
+      if (pop) {
+        navigator.currentState!.pop();
+      } else {
+        authEvents.add(AuthStateEvent.forceLogout);
+      }
+      pending.complete(renderedPractice);
+      await tester.pumpAndSettle();
+      expect(observer.pushed, hasLength(2));
+      expect(player.prepared, isEmpty);
+      expect(player.played, isEmpty);
+      expect(prefs.getString(_soundKey), savedSound);
+      expect(prefs.get(_pausesKey), isNull);
+      expect(find.byType(TrackView), pop ? findsNothing : findsOneWidget);
+    });
+  }
+
+  testWidgets('muestra el aviso de cambio y vuelve a pedir la pista', (
+    tester,
+  ) async {
+    final repository = ConfiguratorTestRepository({'practice': practice})
+      ..render = () async => throw const ConflictError();
+    final player = ConfiguratorTestPlayer();
+    final prefs = MemoryPrefs({});
+    await tester.pumpWidget(
+      configuratorTestApp(
+        home: _screen,
+        repository: repository,
+        player: player,
+        prefs: prefs,
+      ),
+    );
+    await tester.pump();
+    repository.tracks['practice'] = practice.copyWith(
+      partsRevision: 'new-revision',
+    );
+    _backgroundPicker(tester).onChanged!('rain');
+    await tester.pump();
+    final start = find.text('Comenzar');
+    await tester.ensureVisible(start);
+    await tester.tap(start);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(
+      find.text('La meditación cambió. Vuelve a abrirla.'),
+      findsOneWidget,
+    );
+    expect(repository.fetched, ['practice', 'practice']);
+    expect(player.prepared, isEmpty);
+    expect(prefs.get(_soundKey), isNull);
+  });
+}
+
+DropdownButton<String> _backgroundPicker(WidgetTester tester) =>
+    tester.widget<DropdownButton<String>>(find.byType(DropdownButton<String>));

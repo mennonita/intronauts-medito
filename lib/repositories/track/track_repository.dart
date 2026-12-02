@@ -2,14 +2,24 @@ import 'dart:convert';
 
 import 'package:medito/constants/constants.dart';
 import 'package:medito/models/models.dart';
+import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/providers.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 part 'track_repository.g.dart';
 
+typedef RenderedTrack = ({String url, int durationMs, String fileId});
+
 abstract class TrackRepository {
   Future<Track> fetchTrack(String trackId);
+
+  Future<RenderedTrack> renderTrack(
+    String trackId,
+    String partsRevision,
+    List<String> partIds,
+    List<int> pausesMs,
+  );
 
   Future<List<Track>> fetchTrackFromPreference();
 
@@ -38,6 +48,29 @@ class TrackRepositoryImpl extends TrackRepository {
     } catch (e) {
       rethrow;
     }
+  }
+
+  @override
+  Future<RenderedTrack> renderTrack(
+    String trackId,
+    String partsRevision,
+    List<String> partIds,
+    List<int> pausesMs,
+  ) async {
+    final response = await client.postRequestWithTimeout(
+      '${HTTPConstants.tracks}/$trackId/render',
+      body: {
+        'partsRevision': partsRevision,
+        'partIds': partIds,
+        'pausesMs': pausesMs,
+      },
+      timeout: const Duration(seconds: 240),
+    );
+    return (
+      url: response['url'] as String,
+      durationMs: response['durationMs'] as int,
+      fileId: response['fileId'] as String,
+    );
   }
 
   @override
@@ -96,5 +129,8 @@ class TrackRepositoryImpl extends TrackRepository {
 
 @riverpod
 TrackRepository trackRepository(Ref ref) {
-  return TrackRepositoryImpl(ref: ref, client: HttpApiService());
+  return TrackRepositoryImpl(
+    ref: ref,
+    client: ref.watch(httpApiServiceProvider),
+  );
 }

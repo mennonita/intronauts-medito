@@ -12,6 +12,7 @@ import 'package:medito/constants/styles/widget_styles.dart';
 import 'package:medito/constants/types/type_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/player/playback_request.dart';
+import 'package:medito/models/track/track.dart';
 import 'package:medito/providers/meditation/track_provider.dart';
 import 'package:medito/providers/onboarding/onboarding_experienced_meditation_experiment.dart';
 import 'package:medito/providers/providers.dart';
@@ -19,6 +20,7 @@ import 'package:medito/providers/stats_provider.dart';
 import 'package:medito/utils/logger.dart';
 import 'package:medito/utils/track_variant_selector.dart';
 import 'package:medito/utils/utils.dart';
+import 'package:medito/views/track/track_view.dart';
 import 'package:medito/widgets/onboarding/onboarding_header_image.dart';
 
 /// The three possible outcome states for the onboarding result screen.
@@ -205,18 +207,28 @@ class _OnboardingResultScreenState
     final firstPack = widget.showMeditation
         ? ref.watch(onboardingPackProvider).value
         : null;
-    final firstTrack = firstPack?.items
-        .where((item) => item.type == TypeConstants.track)
-        .firstOrNull;
-    final track = firstTrack == null
-        ? null
-        : ref.watch(tracksProvider(trackId: firstTrack.id)).value;
+    Track? track;
+    String? firstPartsTrackId;
+    for (final item in firstPack?.items ?? const []) {
+      if (item.type != TypeConstants.track) continue;
+      final candidate = ref.watch(tracksProvider(trackId: item.id)).value;
+      if (candidate == null) {
+        firstPartsTrackId = null;
+        break;
+      }
+      if (!candidate.hasParts) {
+        track = candidate;
+        break;
+      }
+      firstPartsTrackId ??= candidate.id;
+    }
     final selection = track == null
         ? null
         : TrackVariantSelector.resolve(track);
     final request = selection == null
         ? null
         : PlaybackRequest.fromTrack(track!, selection.voice, selection.file);
+    final configuratorTrackId = track == null ? firstPartsTrackId : null;
 
     // Muestra el resultado al terminar la sesión.
     ref.listen(audioStateProvider.select((s) => s.isCompleted), (
@@ -290,6 +302,20 @@ class _OnboardingResultScreenState
                   if (request != null) ...[
                     const SizedBox(height: 24),
                     _buildMeditation(context, l10n, request),
+                  ] else if (configuratorTrackId != null) ...[
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      width: double.infinity,
+                      child: ElevatedButton(
+                        onPressed: () => Navigator.of(context).push<void>(
+                          MaterialPageRoute(
+                            builder: (_) =>
+                                TrackView(trackId: configuratorTrackId),
+                          ),
+                        ),
+                        child: Text(l10n.trackConfiguratorTitle),
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 24),
                   // While the session is the focus (meditation shown, not yet finished)

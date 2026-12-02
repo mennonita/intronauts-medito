@@ -9,9 +9,11 @@ import 'package:medito/providers/duration_preference_provider.dart';
 import 'package:medito/providers/guide_name_preference_provider.dart';
 import 'package:medito/providers/meditation/track_provider.dart';
 import 'package:medito/providers/providers.dart';
+import 'package:medito/repositories/downloader/downloader_repository.dart';
 import 'package:medito/routes/routes.dart';
 import 'package:medito/utils/logger.dart';
 import 'package:medito/utils/track_variant_selector.dart';
+import 'package:medito/utils/utils.dart';
 import 'package:medito/views/player/player_view.dart';
 import 'package:medito/views/track/track_view.dart';
 
@@ -35,13 +37,21 @@ Future<void> startSession(
 
   try {
     final track = await ref.read(tracksProvider(trackId: trackId).future);
+    if (!context.mounted) return;
     final selection = TrackVariantSelector.resolve(
       track,
       guideName: guideName,
       durationMs: preferredDuration,
     );
+    final localFile = track.hasParts && selection != null
+        ? await ref
+              .read(downloaderRepositoryProvider)
+              .getDownloadedFile(
+                '${track.id}-${selection.file.id}${getAudioFileExtension(selection.file.path)}',
+              )
+        : null;
     if (!context.mounted) return;
-    if (selection == null) {
+    if (selection == null || (track.hasParts && localFile == null)) {
       unawaited(
         Navigator.of(
           context,

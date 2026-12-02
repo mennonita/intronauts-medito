@@ -100,6 +100,66 @@ abstract class AppLocalizations {
     Locale('es'),
   ];
 
+  /// No description provided for @trackConfiguratorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your practice'**
+  String get trackConfiguratorTitle;
+
+  /// No description provided for @trackConfiguratorTotalDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Total duration'**
+  String get trackConfiguratorTotalDuration;
+
+  /// No description provided for @trackConfiguratorPauses.
+  ///
+  /// In en, this message translates to:
+  /// **'Pauses between guidance'**
+  String get trackConfiguratorPauses;
+
+  /// No description provided for @trackConfiguratorAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'After \"{title}\"'**
+  String trackConfiguratorAfter(String title);
+
+  /// No description provided for @trackConfiguratorReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get trackConfiguratorReset;
+
+  /// No description provided for @trackConfiguratorDecreasePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease pause'**
+  String get trackConfiguratorDecreasePause;
+
+  /// No description provided for @trackConfiguratorIncreasePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase pause'**
+  String get trackConfiguratorIncreasePause;
+
+  /// No description provided for @trackConfiguratorStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get trackConfiguratorStart;
+
+  /// No description provided for @trackConfiguratorError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t prepare the audio. Try again.'**
+  String get trackConfiguratorError;
+
+  /// No description provided for @trackConfiguratorConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The meditation changed. Open it again.'**
+  String get trackConfiguratorConflict;
+
   /// No description provided for @trackAudioUnavailable.
   ///
   /// In en, this message translates to:

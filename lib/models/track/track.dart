@@ -5,6 +5,8 @@ part 'track.g.dart';
 
 @freezed
 abstract class Track with _$Track {
+  const Track._();
+
   const factory Track({
     required String id,
     required String title,
@@ -16,9 +18,26 @@ abstract class Track with _$Track {
     required bool hasBackgroundSound,
     @Default(null) TrackArtist? artist,
     @Default(<TrackVoice>[]) @JsonKey(name: 'audio') List<TrackVoice> voices,
+    @JsonKey(includeIfNull: false) String? partsRevision,
+    @JsonKey(includeIfNull: false) List<TrackPart>? parts,
   }) = _Track;
 
   factory Track.fromJson(Map<String, Object?> json) => _$TrackFromJson(json);
+
+  bool get hasParts => (parts?.length ?? 0) >= 2;
+}
+
+@freezed
+abstract class TrackPart with _$TrackPart {
+  const factory TrackPart({
+    required String id,
+    required String title,
+    required int durationMs,
+    required int defaultPauseAfterMs,
+  }) = _TrackPart;
+
+  factory TrackPart.fromJson(Map<String, Object?> json) =>
+      _$TrackPartFromJson(json);
 }
 
 @freezed

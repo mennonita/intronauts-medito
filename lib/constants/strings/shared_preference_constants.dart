@@ -1,4 +1,5 @@
 class SharedPreferenceConstants {
+  static const String trackPartPausesPrefix = 'track_part_pauses_';
   static const String user = 'user';
   static const String bgSoundVolume = 'bgSoundVolume';
   static const String bgSound = 'bgSound';

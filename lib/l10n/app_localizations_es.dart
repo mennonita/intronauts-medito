@@ -1,5 +1,6 @@
 // ignore: unused_import
 import 'package:intl/intl.dart' as intl;
+
 import 'app_localizations.dart';
 
 // ignore_for_file: type=lint
@@ -7,6 +8,40 @@ import 'app_localizations.dart';
 /// The translations for Spanish Castilian (`es`).
 class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
+
+  @override
+  String get trackConfiguratorTitle => 'Configura tu práctica';
+
+  @override
+  String get trackConfiguratorTotalDuration => 'Duración total';
+
+  @override
+  String get trackConfiguratorPauses => 'Pausas entre la voz';
+
+  @override
+  String trackConfiguratorAfter(String title) {
+    return 'Después de \"$title\"';
+  }
+
+  @override
+  String get trackConfiguratorReset => 'Restablecer';
+
+  @override
+  String get trackConfiguratorDecreasePause => 'Reduce la pausa';
+
+  @override
+  String get trackConfiguratorIncreasePause => 'Aumenta la pausa';
+
+  @override
+  String get trackConfiguratorStart => 'Comenzar';
+
+  @override
+  String get trackConfiguratorError =>
+      'No se pudo preparar el audio. Inténtalo de nuevo.';
+
+  @override
+  String get trackConfiguratorConflict =>
+      'La meditación cambió. Vuelve a abrirla.';
 
   @override
   String get trackAudioUnavailable =>
