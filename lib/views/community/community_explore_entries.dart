@@ -9,9 +9,11 @@ import 'package:medito/views/community/news_list_view.dart';
 import 'package:medito/views/community/teachings_calendar_view.dart';
 import 'package:medito/views/community/texts_list_view.dart';
 import 'package:medito/views/community/widgets/open_external.dart';
+import 'package:medito/views/social/social_explore_tile.dart';
 
 /// Accesos de comunidad en Explorar. Cada uno aparece solo si la instalación
-/// lo activa en `GET /features`; con todo apagado no ocupa espacio.
+/// lo activa en `GET /features`; con todo apagado no ocupa espacio. La entrada
+/// «Comunidad» aparece con cualquier sección social activa.
 class CommunityExploreEntries extends ConsumerWidget {
   const CommunityExploreEntries({super.key});
 
@@ -51,6 +53,9 @@ class CommunityExploreEntries extends ConsumerWidget {
     );
 
     final entries = [
+      // Comunidad social (muro, grupos, «Meditar juntos», preguntas,
+      // intenciones): una sola entrada con punto de novedades.
+      if (features.hasSocial) const SocialExploreTile(),
       if (features.events)
         entry(
           key: const ValueKey('community_entry_calendar'),

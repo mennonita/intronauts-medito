@@ -4019,4 +4019,551 @@ class AppLocalizationsEs extends AppLocalizations {
 
   @override
   String get communityNewsExpired => 'Este comunicado ya venció.';
+
+  @override
+  String get socialEntryTitle => 'Comunidad';
+
+  @override
+  String get socialEntrySubtitle => 'Muro, grupos, preguntas y más';
+
+  @override
+  String get socialEntryNews => 'Hay novedades';
+
+  @override
+  String get socialHubTitle => 'Comunidad';
+
+  @override
+  String get socialWallTitle => 'Muro';
+
+  @override
+  String get socialWallSubtitle => 'Lo que comparte la comunidad';
+
+  @override
+  String get socialGroupsTitle => 'Grupos';
+
+  @override
+  String get socialGroupsSubtitle => 'Chats de cursos y sanghas';
+
+  @override
+  String get socialSessionsTitle => 'Meditar juntos';
+
+  @override
+  String get socialSessionsSubtitle =>
+      'Sesiones a la misma hora con la comunidad';
+
+  @override
+  String get socialQuestionsTitle => 'Preguntas';
+
+  @override
+  String get socialQuestionsSubtitle => 'Pregunta y el equipo te responde';
+
+  @override
+  String get socialIntentionsTitle => 'Intenciones y dedicaciones';
+
+  @override
+  String get socialIntentionsSubtitle =>
+      'Acompaña a otras personas en su práctica';
+
+  @override
+  String get socialProfileTitle => 'Mi perfil de comunidad';
+
+  @override
+  String get socialProfileSubtitleUnregistered =>
+      'Elige tu nombre para participar';
+
+  @override
+  String get socialComingSoon => 'Esta sección estará disponible pronto.';
+
+  @override
+  String get socialNameSetupTitle => 'Tu nombre en la comunidad';
+
+  @override
+  String get socialNameSetupIntro =>
+      'Para leer y escribir en la comunidad, regístrate una sola vez.';
+
+  @override
+  String get socialNameLabel => 'Nombre completo';
+
+  @override
+  String get socialNameNotice =>
+      'Tu nombre se mostrará a los demás miembros. Usa tu nombre real.';
+
+  @override
+  String get socialEntryCodeLabel => 'Código de entrada';
+
+  @override
+  String get socialEntryCodeHint => 'Te lo da el equipo de tu comunidad';
+
+  @override
+  String get socialRulesTitle => 'Normas de la comunidad';
+
+  @override
+  String get socialAcceptRules => 'Acepto las normas';
+
+  @override
+  String get socialRegister => 'Entrar a la comunidad';
+
+  @override
+  String get socialRenameTitle => 'Cambiar mi nombre';
+
+  @override
+  String get socialRenameSave => 'Guardar nombre';
+
+  @override
+  String get socialRenameNotice =>
+      'Solo puedes cambiar tu nombre una vez cada 30 días.';
+
+  @override
+  String get socialNameProblemLength => 'Escribe entre 2 y 60 caracteres.';
+
+  @override
+  String get socialNameProblemCharacters =>
+      'Usa solo letras, espacios, puntos, apóstrofos y guiones.';
+
+  @override
+  String get socialNameProblemWords =>
+      'Escribe tu nombre y al menos un apellido.';
+
+  @override
+  String get socialErrorMuted =>
+      'Por ahora no puedes escribir en la comunidad.';
+
+  @override
+  String get socialErrorBanned => 'Ya no puedes participar en esta comunidad.';
+
+  @override
+  String get socialErrorNotGroupMember => 'No eres parte de este grupo.';
+
+  @override
+  String get socialErrorNotAllowed => 'No tienes permiso para hacer esto.';
+
+  @override
+  String get socialErrorOwnContent =>
+      'No puedes reportar lo que tú escribiste.';
+
+  @override
+  String get socialErrorNotFound => 'Esto ya no está disponible.';
+
+  @override
+  String get socialErrorNameRequired =>
+      'Primero elige tu nombre para la comunidad.';
+
+  @override
+  String get socialErrorRulesRequired => 'Para continuar, acepta las normas.';
+
+  @override
+  String get socialErrorNameLocked =>
+      'Tu nombre fue fijado por moderación. Escribe al equipo.';
+
+  @override
+  String get socialErrorNameChangeTooSoon =>
+      'Solo puedes cambiar tu nombre una vez cada 30 días.';
+
+  @override
+  String get socialErrorClosed => 'Esto ya está cerrado.';
+
+  @override
+  String get socialErrorNameInvalid =>
+      'Ese nombre no es válido. Escribe tu nombre y apellido con letras.';
+
+  @override
+  String get socialErrorNameNotAllowed =>
+      'Ese nombre no está permitido. Usa tu nombre real.';
+
+  @override
+  String get socialErrorInvalidCode => 'El código no es correcto.';
+
+  @override
+  String get socialErrorBlockedWord =>
+      'Tu texto tiene palabras que esta comunidad no permite.';
+
+  @override
+  String get socialErrorRateLimited =>
+      'Lo intentaste muchas veces seguidas. Espera un poco.';
+
+  @override
+  String socialErrorRateLimitedMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutos',
+      one: '1 minuto',
+    );
+    return 'Lo intentaste muchas veces seguidas. Inténtalo en $_temp0.';
+  }
+
+  @override
+  String get socialErrorGeneric => 'Algo salió mal. Inténtalo de nuevo.';
+
+  @override
+  String get socialLoadError => 'No se pudo cargar.';
+
+  @override
+  String get socialTryAgain => 'Reintentar';
+
+  @override
+  String get socialLoadMore => 'Cargar más';
+
+  @override
+  String get socialLoadMoreFailed =>
+      'No se pudieron cargar más. Toca para reintentar.';
+
+  @override
+  String get socialWallEmpty =>
+      'Todavía no hay publicaciones. Comparte algo con la comunidad.';
+
+  @override
+  String get socialComposePostTitle => 'Nueva publicación';
+
+  @override
+  String get socialComposePostHint =>
+      '¿Qué quieres compartir con la comunidad?';
+
+  @override
+  String get socialPublish => 'Publicar';
+
+  @override
+  String get socialThanks => 'Gracias';
+
+  @override
+  String socialThanksCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count personas dieron las gracias',
+      one: '1 persona dio las gracias',
+      zero: 'Nadie ha dado las gracias',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialCommentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count comentarios',
+      one: '1 comentario',
+      zero: 'Sin comentarios',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get socialPostTitle => 'Publicación';
+
+  @override
+  String get socialCommentsTitle => 'Comentarios';
+
+  @override
+  String get socialCommentHint => 'Escribe un comentario';
+
+  @override
+  String get socialSend => 'Enviar';
+
+  @override
+  String get socialNoComments => 'Todavía no hay comentarios.';
+
+  @override
+  String get socialStaffBadge => 'Equipo';
+
+  @override
+  String get socialVerifiedBadge => 'Nombre verificado';
+
+  @override
+  String get socialMenuTooltip => 'Más opciones';
+
+  @override
+  String get socialReport => 'Reportar';
+
+  @override
+  String get socialBlock => 'Bloquear a esta persona';
+
+  @override
+  String get socialDelete => 'Eliminar';
+
+  @override
+  String get socialDeleteConfirmTitle => '¿Eliminar?';
+
+  @override
+  String get socialDeleteConfirmBody => 'Se borrará para siempre.';
+
+  @override
+  String get socialCancel => 'Cancelar';
+
+  @override
+  String get socialDeleted => 'Se eliminó.';
+
+  @override
+  String socialBlockConfirmTitle(String name) {
+    return '¿Bloquear a $name?';
+  }
+
+  @override
+  String get socialBlockConfirmBody =>
+      'Dejarás de ver sus publicaciones, comentarios, intenciones y preguntas con nombre. En los chats sus mensajes se verán ocultos. No le avisaremos.';
+
+  @override
+  String get socialBlockConfirm => 'Bloquear';
+
+  @override
+  String socialBlocked(String name) {
+    return 'Bloqueaste a $name.';
+  }
+
+  @override
+  String get socialUnblock => 'Desbloquear';
+
+  @override
+  String socialUnblocked(String name) {
+    return 'Desbloqueaste a $name.';
+  }
+
+  @override
+  String get socialReportTitle => 'Reportar';
+
+  @override
+  String get socialReportIntro =>
+      '¿Qué pasa con esto? El equipo de moderación lo revisará.';
+
+  @override
+  String get socialReportReasonSpam => 'Spam o publicidad';
+
+  @override
+  String get socialReportReasonAbuse => 'Ofensivo o abusivo';
+
+  @override
+  String get socialReportReasonImpersonation =>
+      'Se hace pasar por otra persona';
+
+  @override
+  String get socialReportReasonSensitive => 'Información personal o delicada';
+
+  @override
+  String get socialReportReasonOther => 'Otro motivo';
+
+  @override
+  String get socialReportNoteHint => 'Agrega un detalle (opcional)';
+
+  @override
+  String get socialReportSend => 'Enviar reporte';
+
+  @override
+  String get socialReported => 'Gracias. El equipo de moderación lo revisará.';
+
+  @override
+  String get socialPendingNotSent => 'No se pudo enviar.';
+
+  @override
+  String get socialPendingExpired =>
+      'Ya no se puede reintentar. Copia tu texto si quieres volver a escribirlo.';
+
+  @override
+  String get socialRetry => 'Reintentar';
+
+  @override
+  String get socialDiscard => 'Descartar';
+
+  @override
+  String get socialCopyText => 'Copiar texto';
+
+  @override
+  String get socialCopied => 'Texto copiado.';
+
+  @override
+  String get socialSentPending =>
+      'No se pudo enviar. Quedó guardado para reintentar.';
+
+  @override
+  String get socialReplayDeleted => 'Eso ya lo habías eliminado.';
+
+  @override
+  String get socialIntentionsTab => 'Intenciones';
+
+  @override
+  String get socialDedicationsTab => 'Dedicaciones';
+
+  @override
+  String get socialMyIntentions => 'Mis intenciones';
+
+  @override
+  String get socialIntentionsEmpty => 'Todavía no hay intenciones.';
+
+  @override
+  String get socialDedicationsEmpty => 'Todavía no hay dedicaciones.';
+
+  @override
+  String get socialMyIntentionsEmpty => 'Todavía no has compartido ninguna.';
+
+  @override
+  String get socialComposeIntentionTitle => 'Nueva intención o dedicación';
+
+  @override
+  String get socialKindIntention => 'Intención';
+
+  @override
+  String get socialKindDedication => 'Dedicación';
+
+  @override
+  String get socialIntentionHint => 'Escribe tu intención o dedicación';
+
+  @override
+  String get socialPublishAnonymously => 'Publicar sin mi nombre';
+
+  @override
+  String get socialAnonymousNote =>
+      'El equipo de moderación sí puede ver quién la escribió.';
+
+  @override
+  String get socialAnonymousAuthor => 'Sin nombre';
+
+  @override
+  String get socialAccompany => 'Acompañar';
+
+  @override
+  String get socialAccompanying => 'Acompañando';
+
+  @override
+  String socialAccompanyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count personas acompañan',
+      one: '1 persona acompaña',
+      zero: 'Nadie acompaña todavía',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get socialQuestionsAnsweredTab => 'Respondidas';
+
+  @override
+  String get socialQuestionsMineTab => 'Mis preguntas';
+
+  @override
+  String get socialQuestionsEmpty => 'Todavía no hay preguntas respondidas.';
+
+  @override
+  String get socialMyQuestionsEmpty => 'Todavía no has hecho preguntas.';
+
+  @override
+  String get socialAskQuestion => 'Hacer una pregunta';
+
+  @override
+  String get socialAskQuestionTitle => 'Nueva pregunta';
+
+  @override
+  String get socialQuestionHint => 'Escribe tu pregunta para el equipo';
+
+  @override
+  String get socialQuestionMinLength => 'Escribe al menos 10 caracteres.';
+
+  @override
+  String get socialAsk => 'Enviar pregunta';
+
+  @override
+  String get socialShareModeTitle => 'Si el equipo la responde:';
+
+  @override
+  String get socialSharePublicAnonymous => 'Publicarla sin mi nombre';
+
+  @override
+  String get socialSharePublicAnonymousHelp =>
+      'La respuesta puede ayudar a otras personas. Nadie sabrá que la hiciste tú.';
+
+  @override
+  String get socialSharePublicNamed => 'Publicarla con mi nombre';
+
+  @override
+  String get socialSharePublicNamedHelp =>
+      'La comunidad verá tu pregunta con tu nombre y la respuesta.';
+
+  @override
+  String get socialSharePrivate => 'Solo para mí';
+
+  @override
+  String get socialSharePrivateHelp =>
+      'Solo tú verás la respuesta. Nunca se publica.';
+
+  @override
+  String get socialQuestionPrivacyNote =>
+      'Hasta que el equipo la responda, solo tú puedes verla.';
+
+  @override
+  String get socialQuestionPending => 'Pendiente';
+
+  @override
+  String get socialQuestionAnswered => 'Respondida';
+
+  @override
+  String get socialQuestionDeclined => 'No se respondió';
+
+  @override
+  String get socialQuestionPublished => 'Publicada';
+
+  @override
+  String get socialAnswerLabel => 'Respuesta';
+
+  @override
+  String get socialDeclineNoteLabel => 'Nota del equipo';
+
+  @override
+  String socialMemberCode(String code) {
+    return 'Tu código de miembro: $code';
+  }
+
+  @override
+  String get socialMemberCodeHelp =>
+      'Solo lo ven tú y el equipo. Sirve para que te identifiquen.';
+
+  @override
+  String get socialVerified => 'Nombre verificado por el equipo';
+
+  @override
+  String socialCanChangeNameOn(String date) {
+    return 'Podrás cambiar tu nombre a partir del $date.';
+  }
+
+  @override
+  String get socialBlockedPeople => 'Personas bloqueadas';
+
+  @override
+  String get socialNoBlockedPeople => 'No has bloqueado a nadie.';
+
+  @override
+  String get socialLeave => 'Salir de la comunidad';
+
+  @override
+  String get socialLeaveConfirmTitle => '¿Salir de la comunidad?';
+
+  @override
+  String get socialLeaveConfirmBody =>
+      'Se borrará todo lo que escribiste: publicaciones, comentarios, intenciones y preguntas. Tus mensajes en los chats quedarán como mensajes eliminados. Esto no se puede deshacer.';
+
+  @override
+  String get socialLeaveConfirm => 'Salir y borrar';
+
+  @override
+  String get socialLeft => 'Saliste de la comunidad.';
+
+  @override
+  String socialMutedBanner(String date) {
+    return 'Por moderación, no puedes escribir hasta el $date. Sí puedes leer.';
+  }
+
+  @override
+  String get socialMutedBannerNoDate =>
+      'Por moderación, por ahora no puedes escribir. Sí puedes leer.';
+
+  @override
+  String get socialBannedTitle => 'No puedes participar en esta comunidad.';
+
+  @override
+  String get socialBannedBody =>
+      'El equipo de moderación cerró tu acceso. Si crees que es un error, escribe al equipo.';
+
+  @override
+  String get socialChatsVisibleNotice =>
+      'El equipo de moderación puede leer los chats de grupo.';
 }

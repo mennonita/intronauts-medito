@@ -1,0 +1,33 @@
+// Revisión local del nombre visible antes de mandarlo (D1). El servidor
+// vuelve a revisar todo y además rechaza nombres reservados o del equipo.
+
+/// Por qué un nombre no sirve, revisado en el teléfono.
+enum SocialNameProblem { length, characters, words }
+
+const kSocialNameMin = 2;
+const kSocialNameMax = 60;
+
+final _whitespace = RegExp(r'\s+');
+final _allowed = RegExp(r"^[\p{L}\p{M} .'\-]+$", unicode: true);
+final _letter = RegExp(r'\p{L}', unicode: true);
+
+/// Quita espacios de los extremos y junta los repetidos.
+String normalizeSocialName(String raw) =>
+    raw.trim().replaceAll(_whitespace, ' ');
+
+/// `null` si el nombre se puede mandar: 2 a 60 caracteres, solo letras,
+/// espacios, `.`, `'` y `-`, y al menos dos palabras de dos letras o más.
+SocialNameProblem? checkSocialName(String raw) {
+  final name = normalizeSocialName(raw);
+  final length = name.runes.length;
+  if (length < kSocialNameMin || length > kSocialNameMax) {
+    return SocialNameProblem.length;
+  }
+  if (!_allowed.hasMatch(name)) return SocialNameProblem.characters;
+  final words = name
+      .split(' ')
+      .where((word) => _letter.allMatches(word).length >= 2)
+      .length;
+  if (words < 2) return SocialNameProblem.words;
+  return null;
+}

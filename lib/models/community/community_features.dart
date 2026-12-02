@@ -12,6 +12,11 @@ class CommunityFeatures {
     this.texts = false,
     this.donations = false,
     this.donationUrl,
+    this.feed = false,
+    this.groups = false,
+    this.sessions = false,
+    this.questions = false,
+    this.intentions = false,
   });
 
   static const none = CommunityFeatures();
@@ -25,6 +30,17 @@ class CommunityFeatures {
   /// Página de donativos de la instalación; solo se acepta `https`.
   final String? donationUrl;
 
+  // Comunidad social: muro, grupos con chat, «Meditar juntos», preguntas e
+  // intenciones y dedicaciones.
+  final bool feed;
+  final bool groups;
+  final bool sessions;
+  final bool questions;
+  final bool intentions;
+
+  /// La entrada «Comunidad» aparece si al menos una sección social está activa.
+  bool get hasSocial => feed || groups || sessions || questions || intentions;
+
   /// «Donar» aparece solo cuando hay una página de donativos segura.
   bool get showDonate => donationUri != null;
 
@@ -36,7 +52,8 @@ class CommunityFeatures {
     return uri;
   }
 
-  bool get hasAny => events || announcements || texts || showDonate;
+  bool get hasAny =>
+      events || announcements || texts || showDonate || hasSocial;
 
   factory CommunityFeatures.fromJson(Map<String, dynamic> json) {
     return CommunityFeatures(
@@ -46,6 +63,11 @@ class CommunityFeatures {
       texts: jsonBool(json['texts']),
       donations: jsonBool(json['donations']),
       donationUrl: jsonNonEmptyString(json['donationUrl']),
+      feed: jsonBool(json['feed']),
+      groups: jsonBool(json['groups']),
+      sessions: jsonBool(json['sessions']),
+      questions: jsonBool(json['questions']),
+      intentions: jsonBool(json['intentions']),
     );
   }
 
@@ -56,6 +78,11 @@ class CommunityFeatures {
     'texts': texts,
     'donations': donations,
     'donationUrl': donationUrl,
+    'feed': feed,
+    'groups': groups,
+    'sessions': sessions,
+    'questions': questions,
+    'intentions': intentions,
   };
 
   @override
@@ -66,7 +93,12 @@ class CommunityFeatures {
       other.announcements == announcements &&
       other.texts == texts &&
       other.donations == donations &&
-      other.donationUrl == donationUrl;
+      other.donationUrl == donationUrl &&
+      other.feed == feed &&
+      other.groups == groups &&
+      other.sessions == sessions &&
+      other.questions == questions &&
+      other.intentions == intentions;
 
   @override
   int get hashCode => Object.hash(
@@ -76,5 +108,10 @@ class CommunityFeatures {
     texts,
     donations,
     donationUrl,
+    feed,
+    groups,
+    sessions,
+    questions,
+    intentions,
   );
 }

@@ -4042,4 +4042,545 @@ class AppLocalizationsDe extends AppLocalizations {
 
   @override
   String get communityNewsExpired => 'This announcement has expired.';
+
+  @override
+  String get socialEntryTitle => 'Community';
+
+  @override
+  String get socialEntrySubtitle => 'Wall, groups, questions and more';
+
+  @override
+  String get socialEntryNews => 'There is something new';
+
+  @override
+  String get socialHubTitle => 'Community';
+
+  @override
+  String get socialWallTitle => 'Wall';
+
+  @override
+  String get socialWallSubtitle => 'What the community shares';
+
+  @override
+  String get socialGroupsTitle => 'Groups';
+
+  @override
+  String get socialGroupsSubtitle => 'Course and sangha chats';
+
+  @override
+  String get socialSessionsTitle => 'Meditate together';
+
+  @override
+  String get socialSessionsSubtitle =>
+      'Sessions at the same time as the community';
+
+  @override
+  String get socialQuestionsTitle => 'Questions';
+
+  @override
+  String get socialQuestionsSubtitle => 'Ask and the team answers';
+
+  @override
+  String get socialIntentionsTitle => 'Intentions and dedications';
+
+  @override
+  String get socialIntentionsSubtitle => 'Accompany others in their practice';
+
+  @override
+  String get socialProfileTitle => 'My community profile';
+
+  @override
+  String get socialProfileSubtitleUnregistered =>
+      'Choose your name to take part';
+
+  @override
+  String get socialComingSoon => 'This section will be available soon.';
+
+  @override
+  String get socialNameSetupTitle => 'Your name in the community';
+
+  @override
+  String get socialNameSetupIntro =>
+      'To read and write in the community, sign up once.';
+
+  @override
+  String get socialNameLabel => 'Full name';
+
+  @override
+  String get socialNameNotice =>
+      'Your name will be shown to other members. Use your real name.';
+
+  @override
+  String get socialEntryCodeLabel => 'Entry code';
+
+  @override
+  String get socialEntryCodeHint => 'Your community team gives it to you';
+
+  @override
+  String get socialRulesTitle => 'Community rules';
+
+  @override
+  String get socialAcceptRules => 'I accept the rules';
+
+  @override
+  String get socialRegister => 'Join the community';
+
+  @override
+  String get socialRenameTitle => 'Change my name';
+
+  @override
+  String get socialRenameSave => 'Save name';
+
+  @override
+  String get socialRenameNotice =>
+      'You can change your name once every 30 days.';
+
+  @override
+  String get socialNameProblemLength => 'Use between 2 and 60 characters.';
+
+  @override
+  String get socialNameProblemCharacters =>
+      'Use only letters, spaces, periods, apostrophes and hyphens.';
+
+  @override
+  String get socialNameProblemWords =>
+      'Write your first name and at least one last name.';
+
+  @override
+  String get socialErrorMuted => 'You can\'t write in the community for now.';
+
+  @override
+  String get socialErrorBanned =>
+      'You can no longer take part in this community.';
+
+  @override
+  String get socialErrorNotGroupMember => 'You are not part of this group.';
+
+  @override
+  String get socialErrorNotAllowed => 'You don\'t have permission to do this.';
+
+  @override
+  String get socialErrorOwnContent => 'You can\'t report what you wrote.';
+
+  @override
+  String get socialErrorNotFound => 'This is no longer available.';
+
+  @override
+  String get socialErrorNameRequired => 'First choose your community name.';
+
+  @override
+  String get socialErrorRulesRequired => 'To continue, accept the rules.';
+
+  @override
+  String get socialErrorNameLocked =>
+      'Your name was locked by moderation. Write to the team.';
+
+  @override
+  String get socialErrorNameChangeTooSoon =>
+      'You can change your name once every 30 days.';
+
+  @override
+  String get socialErrorClosed => 'This is already closed.';
+
+  @override
+  String get socialErrorNameInvalid =>
+      'That name is not valid. Write your first and last name with letters.';
+
+  @override
+  String get socialErrorNameNotAllowed =>
+      'That name is not allowed. Use your real name.';
+
+  @override
+  String get socialErrorInvalidCode => 'The code is not correct.';
+
+  @override
+  String get socialErrorBlockedWord =>
+      'Your text has words this community does not allow.';
+
+  @override
+  String get socialErrorRateLimited =>
+      'You tried many times in a row. Wait a little.';
+
+  @override
+  String socialErrorRateLimitedMinutes(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count minutes',
+      one: '1 minute',
+    );
+    return 'You tried many times in a row. Try again in $_temp0.';
+  }
+
+  @override
+  String get socialErrorGeneric => 'Something went wrong. Try again.';
+
+  @override
+  String get socialLoadError => 'Couldn\'t load.';
+
+  @override
+  String get socialTryAgain => 'Try again';
+
+  @override
+  String get socialLoadMore => 'Load more';
+
+  @override
+  String get socialLoadMoreFailed => 'Couldn\'t load more. Tap to retry.';
+
+  @override
+  String get socialWallEmpty =>
+      'No posts yet. Share something with the community.';
+
+  @override
+  String get socialComposePostTitle => 'New post';
+
+  @override
+  String get socialComposePostHint =>
+      'What would you like to share with the community?';
+
+  @override
+  String get socialPublish => 'Post';
+
+  @override
+  String get socialThanks => 'Thanks';
+
+  @override
+  String socialThanksCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count people said thanks',
+      one: '1 person said thanks',
+      zero: 'No thanks yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String socialCommentsCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count comments',
+      one: '1 comment',
+      zero: 'No comments',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get socialPostTitle => 'Post';
+
+  @override
+  String get socialCommentsTitle => 'Comments';
+
+  @override
+  String get socialCommentHint => 'Write a comment';
+
+  @override
+  String get socialSend => 'Send';
+
+  @override
+  String get socialNoComments => 'No comments yet.';
+
+  @override
+  String get socialStaffBadge => 'Team';
+
+  @override
+  String get socialVerifiedBadge => 'Verified name';
+
+  @override
+  String get socialMenuTooltip => 'More options';
+
+  @override
+  String get socialReport => 'Report';
+
+  @override
+  String get socialBlock => 'Block this person';
+
+  @override
+  String get socialDelete => 'Delete';
+
+  @override
+  String get socialDeleteConfirmTitle => 'Delete?';
+
+  @override
+  String get socialDeleteConfirmBody => 'It will be deleted forever.';
+
+  @override
+  String get socialCancel => 'Cancel';
+
+  @override
+  String get socialDeleted => 'Deleted.';
+
+  @override
+  String socialBlockConfirmTitle(String name) {
+    return 'Block $name?';
+  }
+
+  @override
+  String get socialBlockConfirmBody =>
+      'You will stop seeing their posts, comments, intentions and named questions. Their chat messages will be hidden. We won\'t tell them.';
+
+  @override
+  String get socialBlockConfirm => 'Block';
+
+  @override
+  String socialBlocked(String name) {
+    return 'You blocked $name.';
+  }
+
+  @override
+  String get socialUnblock => 'Unblock';
+
+  @override
+  String socialUnblocked(String name) {
+    return 'You unblocked $name.';
+  }
+
+  @override
+  String get socialReportTitle => 'Report';
+
+  @override
+  String get socialReportIntro =>
+      'What is wrong with this? The moderation team will review it.';
+
+  @override
+  String get socialReportReasonSpam => 'Spam or advertising';
+
+  @override
+  String get socialReportReasonAbuse => 'Offensive or abusive';
+
+  @override
+  String get socialReportReasonImpersonation => 'Pretends to be someone else';
+
+  @override
+  String get socialReportReasonSensitive => 'Personal or sensitive information';
+
+  @override
+  String get socialReportReasonOther => 'Something else';
+
+  @override
+  String get socialReportNoteHint => 'Add a detail (optional)';
+
+  @override
+  String get socialReportSend => 'Send report';
+
+  @override
+  String get socialReported => 'Thank you. The moderation team will review it.';
+
+  @override
+  String get socialPendingNotSent => 'Couldn\'t send.';
+
+  @override
+  String get socialPendingExpired =>
+      'It can no longer be retried. Copy your text if you want to write it again.';
+
+  @override
+  String get socialRetry => 'Retry';
+
+  @override
+  String get socialDiscard => 'Discard';
+
+  @override
+  String get socialCopyText => 'Copy text';
+
+  @override
+  String get socialCopied => 'Text copied.';
+
+  @override
+  String get socialSentPending =>
+      'Couldn\'t send. It was saved so you can retry.';
+
+  @override
+  String get socialReplayDeleted => 'You had already deleted that.';
+
+  @override
+  String get socialIntentionsTab => 'Intentions';
+
+  @override
+  String get socialDedicationsTab => 'Dedications';
+
+  @override
+  String get socialMyIntentions => 'My intentions';
+
+  @override
+  String get socialIntentionsEmpty => 'No intentions yet.';
+
+  @override
+  String get socialDedicationsEmpty => 'No dedications yet.';
+
+  @override
+  String get socialMyIntentionsEmpty => 'You haven\'t shared any yet.';
+
+  @override
+  String get socialComposeIntentionTitle => 'New intention or dedication';
+
+  @override
+  String get socialKindIntention => 'Intention';
+
+  @override
+  String get socialKindDedication => 'Dedication';
+
+  @override
+  String get socialIntentionHint => 'Write your intention or dedication';
+
+  @override
+  String get socialPublishAnonymously => 'Post without my name';
+
+  @override
+  String get socialAnonymousNote => 'The moderation team can see who wrote it.';
+
+  @override
+  String get socialAnonymousAuthor => 'No name';
+
+  @override
+  String get socialAccompany => 'Accompany';
+
+  @override
+  String get socialAccompanying => 'Accompanying';
+
+  @override
+  String socialAccompanyCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count people accompany',
+      one: '1 person accompanies',
+      zero: 'Nobody accompanies yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get socialQuestionsAnsweredTab => 'Answered';
+
+  @override
+  String get socialQuestionsMineTab => 'My questions';
+
+  @override
+  String get socialQuestionsEmpty => 'No answered questions yet.';
+
+  @override
+  String get socialMyQuestionsEmpty => 'You haven\'t asked anything yet.';
+
+  @override
+  String get socialAskQuestion => 'Ask a question';
+
+  @override
+  String get socialAskQuestionTitle => 'New question';
+
+  @override
+  String get socialQuestionHint => 'Write your question for the team';
+
+  @override
+  String get socialQuestionMinLength => 'Write at least 10 characters.';
+
+  @override
+  String get socialAsk => 'Send question';
+
+  @override
+  String get socialShareModeTitle => 'If the team answers it:';
+
+  @override
+  String get socialSharePublicAnonymous => 'Publish it without my name';
+
+  @override
+  String get socialSharePublicAnonymousHelp =>
+      'The answer may help others. Nobody will know you asked.';
+
+  @override
+  String get socialSharePublicNamed => 'Publish it with my name';
+
+  @override
+  String get socialSharePublicNamedHelp =>
+      'The community will see your question with your name and the answer.';
+
+  @override
+  String get socialSharePrivate => 'Only for me';
+
+  @override
+  String get socialSharePrivateHelp =>
+      'Only you will see the answer. It is never published.';
+
+  @override
+  String get socialQuestionPrivacyNote =>
+      'Until the team answers it, only you can see it.';
+
+  @override
+  String get socialQuestionPending => 'Pending';
+
+  @override
+  String get socialQuestionAnswered => 'Answered';
+
+  @override
+  String get socialQuestionDeclined => 'Not answered';
+
+  @override
+  String get socialQuestionPublished => 'Published';
+
+  @override
+  String get socialAnswerLabel => 'Answer';
+
+  @override
+  String get socialDeclineNoteLabel => 'Note from the team';
+
+  @override
+  String socialMemberCode(String code) {
+    return 'Your member code: $code';
+  }
+
+  @override
+  String get socialMemberCodeHelp =>
+      'Only you and the team see it. It helps them identify you.';
+
+  @override
+  String get socialVerified => 'Name verified by the team';
+
+  @override
+  String socialCanChangeNameOn(String date) {
+    return 'You can change your name from $date.';
+  }
+
+  @override
+  String get socialBlockedPeople => 'Blocked people';
+
+  @override
+  String get socialNoBlockedPeople => 'You haven\'t blocked anyone.';
+
+  @override
+  String get socialLeave => 'Leave the community';
+
+  @override
+  String get socialLeaveConfirmTitle => 'Leave the community?';
+
+  @override
+  String get socialLeaveConfirmBody =>
+      'Everything you wrote will be deleted: posts, comments, intentions and questions. Your chat messages will show as deleted. This cannot be undone.';
+
+  @override
+  String get socialLeaveConfirm => 'Leave and delete';
+
+  @override
+  String get socialLeft => 'You left the community.';
+
+  @override
+  String socialMutedBanner(String date) {
+    return 'Because of moderation, you can\'t write until $date. You can still read.';
+  }
+
+  @override
+  String get socialMutedBannerNoDate =>
+      'Because of moderation, you can\'t write for now. You can still read.';
+
+  @override
+  String get socialBannedTitle => 'You can\'t take part in this community.';
+
+  @override
+  String get socialBannedBody =>
+      'The moderation team closed your access. If you think this is a mistake, write to the team.';
+
+  @override
+  String get socialChatsVisibleNotice =>
+      'The moderation team can read group chats.';
 }

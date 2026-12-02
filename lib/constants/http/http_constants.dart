@@ -177,6 +177,17 @@ class HTTPConstants {
   static const String communityTexts = 'texts';
   static const String communityPrintLink = 'print-link';
 
+  // COMUNIDAD SOCIAL (`/medito/v1/community/*`; cada sección con su bandera)
+  static const String socialMe = 'community/me';
+  static const String socialBlocks = 'community/blocks';
+  static const String socialReports = 'community/reports';
+  static const String socialPosts = 'community/posts';
+  static const String socialComments = 'community/comments';
+  static const String socialIntentions = 'community/intentions';
+  static const String socialQuestions = 'community/questions';
+  static const String socialGroups = 'community/groups';
+  static const String socialSessions = 'community/sessions';
+
   // AUTH END POINTS
   static const String authSignIn = 'signin';
   static const String authOtpRequest = 'otp/request';

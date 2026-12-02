@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
+import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/utils/logger.dart';
@@ -34,6 +35,8 @@ final authStateListenerProvider = Provider<void>((ref) {
   // and a single forceLogout fired all of them). See audit P0-3.
   void onAuthEvent(AuthEvent event) {
     authRepository.resetAuthState();
+    // Lo social de la sesión anterior se descarta (CM-48).
+    ref.read(socialGenerationProvider.notifier).bump();
     if (event == AuthEvent.recoverSession) {
       // La cuenta se recupera con el mismo identificador del dispositivo.
       ref.read(favoritesNotifierProvider.notifier).pauseForSessionRecovery();

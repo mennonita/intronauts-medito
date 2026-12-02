@@ -6861,6 +6861,936 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'This announcement has expired.'**
   String get communityNewsExpired;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Community'**
+  String get socialEntryTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Wall, groups, questions and more'**
+  String get socialEntrySubtitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'There is something new'**
+  String get socialEntryNews;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Community'**
+  String get socialHubTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Wall'**
+  String get socialWallTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'What the community shares'**
+  String get socialWallSubtitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Groups'**
+  String get socialGroupsTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Course and sangha chats'**
+  String get socialGroupsSubtitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Meditate together'**
+  String get socialSessionsTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Sessions at the same time as the community'**
+  String get socialSessionsSubtitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Questions'**
+  String get socialQuestionsTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Ask and the team answers'**
+  String get socialQuestionsSubtitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Intentions and dedications'**
+  String get socialIntentionsTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Accompany others in their practice'**
+  String get socialIntentionsSubtitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'My community profile'**
+  String get socialProfileTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Choose your name to take part'**
+  String get socialProfileSubtitleUnregistered;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'This section will be available soon.'**
+  String get socialComingSoon;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Your name in the community'**
+  String get socialNameSetupTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'To read and write in the community, sign up once.'**
+  String get socialNameSetupIntro;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Full name'**
+  String get socialNameLabel;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Your name will be shown to other members. Use your real name.'**
+  String get socialNameNotice;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Entry code'**
+  String get socialEntryCodeLabel;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Your community team gives it to you'**
+  String get socialEntryCodeHint;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Community rules'**
+  String get socialRulesTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'I accept the rules'**
+  String get socialAcceptRules;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Join the community'**
+  String get socialRegister;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Change my name'**
+  String get socialRenameTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Save name'**
+  String get socialRenameSave;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You can change your name once every 30 days.'**
+  String get socialRenameNotice;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Use between 2 and 60 characters.'**
+  String get socialNameProblemLength;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Use only letters, spaces, periods, apostrophes and hyphens.'**
+  String get socialNameProblemCharacters;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Write your first name and at least one last name.'**
+  String get socialNameProblemWords;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t write in the community for now.'**
+  String get socialErrorMuted;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You can no longer take part in this community.'**
+  String get socialErrorBanned;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You are not part of this group.'**
+  String get socialErrorNotGroupMember;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You don\'t have permission to do this.'**
+  String get socialErrorNotAllowed;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t report what you wrote.'**
+  String get socialErrorOwnContent;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'This is no longer available.'**
+  String get socialErrorNotFound;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'First choose your community name.'**
+  String get socialErrorNameRequired;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'To continue, accept the rules.'**
+  String get socialErrorRulesRequired;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Your name was locked by moderation. Write to the team.'**
+  String get socialErrorNameLocked;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You can change your name once every 30 days.'**
+  String get socialErrorNameChangeTooSoon;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'This is already closed.'**
+  String get socialErrorClosed;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'That name is not valid. Write your first and last name with letters.'**
+  String get socialErrorNameInvalid;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'That name is not allowed. Use your real name.'**
+  String get socialErrorNameNotAllowed;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'The code is not correct.'**
+  String get socialErrorInvalidCode;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Your text has words this community does not allow.'**
+  String get socialErrorBlockedWord;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You tried many times in a row. Wait a little.'**
+  String get socialErrorRateLimited;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You tried many times in a row. Try again in {count, plural, =1{1 minute} other{{count} minutes}}.'**
+  String socialErrorRateLimitedMinutes(int count);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Something went wrong. Try again.'**
+  String get socialErrorGeneric;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load.'**
+  String get socialLoadError;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Try again'**
+  String get socialTryAgain;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get socialLoadMore;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t load more. Tap to retry.'**
+  String get socialLoadMoreFailed;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'No posts yet. Share something with the community.'**
+  String get socialWallEmpty;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'New post'**
+  String get socialComposePostTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'What would you like to share with the community?'**
+  String get socialComposePostHint;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get socialPublish;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Thanks'**
+  String get socialThanks;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No thanks yet} =1{1 person said thanks} other{{count} people said thanks}}'**
+  String socialThanksCount(int count);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No comments} =1{1 comment} other{{count} comments}}'**
+  String socialCommentsCount(int count);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Post'**
+  String get socialPostTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Comments'**
+  String get socialCommentsTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Write a comment'**
+  String get socialCommentHint;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Send'**
+  String get socialSend;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'No comments yet.'**
+  String get socialNoComments;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Team'**
+  String get socialStaffBadge;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Verified name'**
+  String get socialVerifiedBadge;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'More options'**
+  String get socialMenuTooltip;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get socialReport;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Block this person'**
+  String get socialBlock;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get socialDelete;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Delete?'**
+  String get socialDeleteConfirmTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'It will be deleted forever.'**
+  String get socialDeleteConfirmBody;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Cancel'**
+  String get socialCancel;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Deleted.'**
+  String get socialDeleted;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Block {name}?'**
+  String socialBlockConfirmTitle(String name);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You will stop seeing their posts, comments, intentions and named questions. Their chat messages will be hidden. We won\'t tell them.'**
+  String get socialBlockConfirmBody;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Block'**
+  String get socialBlockConfirm;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You blocked {name}.'**
+  String socialBlocked(String name);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Unblock'**
+  String get socialUnblock;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You unblocked {name}.'**
+  String socialUnblocked(String name);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Report'**
+  String get socialReportTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'What is wrong with this? The moderation team will review it.'**
+  String get socialReportIntro;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Spam or advertising'**
+  String get socialReportReasonSpam;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Offensive or abusive'**
+  String get socialReportReasonAbuse;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Pretends to be someone else'**
+  String get socialReportReasonImpersonation;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Personal or sensitive information'**
+  String get socialReportReasonSensitive;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Something else'**
+  String get socialReportReasonOther;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Add a detail (optional)'**
+  String get socialReportNoteHint;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Send report'**
+  String get socialReportSend;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you. The moderation team will review it.'**
+  String get socialReported;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send.'**
+  String get socialPendingNotSent;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'It can no longer be retried. Copy your text if you want to write it again.'**
+  String get socialPendingExpired;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get socialRetry;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Discard'**
+  String get socialDiscard;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Copy text'**
+  String get socialCopyText;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Text copied.'**
+  String get socialCopied;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t send. It was saved so you can retry.'**
+  String get socialSentPending;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You had already deleted that.'**
+  String get socialReplayDeleted;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Intentions'**
+  String get socialIntentionsTab;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Dedications'**
+  String get socialDedicationsTab;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'My intentions'**
+  String get socialMyIntentions;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'No intentions yet.'**
+  String get socialIntentionsEmpty;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'No dedications yet.'**
+  String get socialDedicationsEmpty;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You haven\'t shared any yet.'**
+  String get socialMyIntentionsEmpty;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'New intention or dedication'**
+  String get socialComposeIntentionTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Intention'**
+  String get socialKindIntention;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Dedication'**
+  String get socialKindDedication;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Write your intention or dedication'**
+  String get socialIntentionHint;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Post without my name'**
+  String get socialPublishAnonymously;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'The moderation team can see who wrote it.'**
+  String get socialAnonymousNote;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'No name'**
+  String get socialAnonymousAuthor;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Accompany'**
+  String get socialAccompany;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Accompanying'**
+  String get socialAccompanying;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{Nobody accompanies yet} =1{1 person accompanies} other{{count} people accompany}}'**
+  String socialAccompanyCount(int count);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get socialQuestionsAnsweredTab;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'My questions'**
+  String get socialQuestionsMineTab;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'No answered questions yet.'**
+  String get socialQuestionsEmpty;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You haven\'t asked anything yet.'**
+  String get socialMyQuestionsEmpty;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Ask a question'**
+  String get socialAskQuestion;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'New question'**
+  String get socialAskQuestionTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Write your question for the team'**
+  String get socialQuestionHint;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Write at least 10 characters.'**
+  String get socialQuestionMinLength;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Send question'**
+  String get socialAsk;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'If the team answers it:'**
+  String get socialShareModeTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Publish it without my name'**
+  String get socialSharePublicAnonymous;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'The answer may help others. Nobody will know you asked.'**
+  String get socialSharePublicAnonymousHelp;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Publish it with my name'**
+  String get socialSharePublicNamed;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'The community will see your question with your name and the answer.'**
+  String get socialSharePublicNamedHelp;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Only for me'**
+  String get socialSharePrivate;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Only you will see the answer. It is never published.'**
+  String get socialSharePrivateHelp;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Until the team answers it, only you can see it.'**
+  String get socialQuestionPrivacyNote;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get socialQuestionPending;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Answered'**
+  String get socialQuestionAnswered;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Not answered'**
+  String get socialQuestionDeclined;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Published'**
+  String get socialQuestionPublished;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Answer'**
+  String get socialAnswerLabel;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Note from the team'**
+  String get socialDeclineNoteLabel;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Your member code: {code}'**
+  String socialMemberCode(String code);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Only you and the team see it. It helps them identify you.'**
+  String get socialMemberCodeHelp;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Name verified by the team'**
+  String get socialVerified;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You can change your name from {date}.'**
+  String socialCanChangeNameOn(String date);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Blocked people'**
+  String get socialBlockedPeople;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You haven\'t blocked anyone.'**
+  String get socialNoBlockedPeople;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the community'**
+  String get socialLeave;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Leave the community?'**
+  String get socialLeaveConfirmTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you wrote will be deleted: posts, comments, intentions and questions. Your chat messages will show as deleted. This cannot be undone.'**
+  String get socialLeaveConfirmBody;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Leave and delete'**
+  String get socialLeaveConfirm;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You left the community.'**
+  String get socialLeft;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Because of moderation, you can\'t write until {date}. You can still read.'**
+  String socialMutedBanner(String date);
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'Because of moderation, you can\'t write for now. You can still read.'**
+  String get socialMutedBannerNoDate;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'You can\'t take part in this community.'**
+  String get socialBannedTitle;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'The moderation team closed your access. If you think this is a mistake, write to the team.'**
+  String get socialBannedBody;
+
+  /// Comunidad social
+  ///
+  /// In en, this message translates to:
+  /// **'The moderation team can read group chats.'**
+  String get socialChatsVisibleNotice;
 }
 
 class _AppLocalizationsDelegate

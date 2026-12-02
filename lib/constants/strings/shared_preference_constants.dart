@@ -237,4 +237,9 @@ class SharedPreferenceConstants {
       'community_reader_show_phonetics';
   static const String communityReaderShowTranslation =
       'community_reader_show_translation';
+
+  // Comunidad social: envíos que no se pudieron confirmar (JSON), con su
+  // llave y la hora del primer intento. Son de la cuenta: se borran al salir
+  // de la comunidad, al eliminar la cuenta y al cambiar de cuenta.
+  static const String socialPendingItems = 'social_pending_items';
 }

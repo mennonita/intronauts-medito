@@ -138,6 +138,26 @@ final class RateLimitError extends AppError {
   });
 }
 
+/// El servidor rechazó la petición a propósito y dijo por qué: respuestas
+/// 403, 409, 422 o 429 con un cuerpo JSON que trae `code` (p. ej. `muted`,
+/// `name_invalid`, `rate_limited`). [message] es el texto en español que
+/// mandó el servidor, si lo hubo.
+final class ApiRejectedError extends AppError {
+  final int statusCode;
+  final String code;
+  final int? retryAfterSeconds;
+
+  const ApiRejectedError({
+    required this.statusCode,
+    required this.code,
+    this.retryAfterSeconds,
+    super.message = 'Something went wrong, please try again',
+  });
+
+  @override
+  String toString() => 'ApiRejectedError($statusCode, $code)';
+}
+
 final class AccountDeletedError extends AppError {
   const AccountDeletedError();
 }
@@ -184,6 +204,7 @@ String analyticsErrorKind(Object err) => switch (err) {
   UnauthorizedError() || RefreshTokenError() => 'unauthorized',
   RateLimitError() => 'rate_limit',
   NotFoundError() => 'not_found',
+  ApiRejectedError() => 'rejected',
   AppError() => 'app_error',
   _ => 'unknown',
 };

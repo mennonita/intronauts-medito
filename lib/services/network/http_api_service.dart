@@ -48,6 +48,9 @@ class HttpApiService {
   var _retryCount = 0;
 
   final AuthApiService _authService;
+
+  /// Solo pruebas: servidor local en lugar de `contentBaseUrl`.
+  final String? _baseUrlForTesting;
   static var _instanceCount = 0;
   final _instanceId = ++_instanceCount;
 
@@ -104,11 +107,19 @@ class HttpApiService {
   /// consistent initialization logic. The optional [authService] parameter
   /// lets tests inject a fake [AuthApiService] without going through the
   /// singleton factory.
-  HttpApiService.internal({AuthApiService? authService})
-    : this._internal(authService: authService);
+  HttpApiService.internal({
+    AuthApiService? authService,
+    @visibleForTesting String? baseUrlForTesting,
+  }) : this._internal(
+         authService: authService,
+         baseUrlForTesting: baseUrlForTesting,
+       );
 
-  HttpApiService._internal({AuthApiService? authService})
-    : _authService = authService ?? AuthApiService() {
+  HttpApiService._internal({
+    AuthApiService? authService,
+    String? baseUrlForTesting,
+  }) : _authService = authService ?? AuthApiService(),
+       _baseUrlForTesting = baseUrlForTesting {
     AppLogger.d('HTTP', 'Creating new HttpApiService instance #$_instanceId');
     _client.connectionTimeout = kTimeoutDuration;
     _initializeHeaders();
@@ -254,7 +265,7 @@ class HttpApiService {
 
   Uri _buildUri(String path, [Map<String, dynamic>? queryParams]) {
     return Uri.parse(
-      '$contentBaseUrl$path',
+      '${_baseUrlForTesting ?? contentBaseUrl}$path',
     ).replace(queryParameters: queryParams);
   }
 
@@ -347,11 +358,15 @@ class HttpApiService {
       }
 
       if (response.statusCode >= HttpStatus.multipleChoices) {
-        throw _handleErrorResponse(response.statusCode);
+        throw _errorFor(response.statusCode, content);
       }
 
       _retryCount = 0;
       return content.isEmpty ? {} : _parseResponseContent(content);
+    } on ApiRejectedError {
+      // Rechazo con motivo (403/409/422/429 con `code`): llega tal cual a
+      // quien llamó, para que la pantalla diga qué pasó.
+      rethrow;
     } on SocketException catch (e, stackTrace) {
       AppLogger.e('HTTP', 'Network Error (SocketException)', e, stackTrace);
       final error = NetworkConnectionError.fromSocketException(e);
@@ -380,6 +395,45 @@ class HttpApiService {
       AppLogger.e('HTTP', 'Unexpected error in _handleRequest', e, stackTrace);
       throw const UnknownError();
     }
+  }
+
+  /// El único lector de respuestas con error, para la primera petición y
+  /// para el reintento después de renovar el token (CM-20). Un 403, 409,
+  /// 422 o 429 cuyo cuerpo es JSON con un `code` de texto es un
+  /// [ApiRejectedError]; todo lo demás se comporta como siempre.
+  AppError _errorFor(int statusCode, String content) {
+    const rejected = {
+      HttpStatus.forbidden,
+      HttpStatus.conflict,
+      HttpStatus.unprocessableEntity,
+      HttpStatus.tooManyRequests,
+    };
+    if (rejected.contains(statusCode) && content.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(content);
+        if (decoded is Map<String, dynamic>) {
+          final code = decoded['code'];
+          if (code is String && code.isNotEmpty) {
+            final retry = decoded['retryAfterSeconds'];
+            final message = decoded['error'];
+            AppLogger.w('HTTP', 'Request rejected: $statusCode $code');
+            return ApiRejectedError(
+              statusCode: statusCode,
+              code: code,
+              retryAfterSeconds: retry is num && retry >= 0
+                  ? retry.ceil()
+                  : null,
+              message: message is String && message.trim().isNotEmpty
+                  ? message
+                  : const UnknownError().message,
+            );
+          }
+        }
+      } on FormatException {
+        // Cuerpo que no es JSON: se trata como cualquier otro error.
+      }
+    }
+    return _handleErrorResponse(statusCode);
   }
 
   AppError _handleErrorResponse(int statusCode) {
@@ -475,7 +529,7 @@ class HttpApiService {
             'Request still failing after token refresh: ${response.statusCode}';
         AppLogger.w('HTTP', errorMsg);
         await _addHttpDebugLog(errorMsg);
-        throw _handleErrorResponse(response.statusCode);
+        throw _errorFor(response.statusCode, content);
       }
 
       // Successfully completed the request after token refresh, reset retry counter

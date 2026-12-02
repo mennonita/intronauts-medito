@@ -7,6 +7,7 @@ import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/services/account/playback_account.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
+import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/stats_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
 import 'package:medito/services/network/http_api_service.dart';
@@ -92,6 +93,9 @@ class AccountService {
   final StatsManager _statsManager;
   final Future<void> Function() _clearPlayback;
   final Future<void> Function()? _clearFavorites;
+  // Comunidad social: sube la generación, detiene sondeos y latidos y borra
+  // sus preferencias (CM-36).
+  final Future<void> Function()? _clearSocial;
   final Future<void> Function() _clearMantraCounter;
   final HealthSyncRelease Function() _holdHealthSync;
   final Future<void> Function() _clearHealthQueue;
@@ -108,6 +112,7 @@ class AccountService {
     required StatsManager statsManager,
     Future<void> Function() clearPlayback = PlaybackAccount.clear,
     Future<void> Function()? clearFavorites,
+    Future<void> Function()? clearSocial,
     Future<void> Function() clearMantraCounter =
         MantraCounterStore.clearForAccountChange,
     HealthSyncRelease Function() holdHealthSync =
@@ -122,6 +127,7 @@ class AccountService {
        _statsManager = statsManager,
        _clearPlayback = clearPlayback,
        _clearFavorites = clearFavorites,
+       _clearSocial = clearSocial,
        _clearMantraCounter = clearMantraCounter,
        _holdHealthSync = holdHealthSync,
        _clearHealthQueue = clearHealthQueue,
@@ -256,6 +262,7 @@ class AccountService {
       );
       await _setAccountFlag(_replacementPendingKey, true);
       _httpApiService.clearAuthHeader();
+      await _clearSocial?.call();
       await _authRepository.signOutLocally();
       await PracticeHistory.clear(_preferences, owner);
       await _clearPlayback();
@@ -285,5 +292,6 @@ final accountServiceProvider = Provider<AccountService>((ref) {
     statsManager: ref.watch(statsManagerProvider),
     clearFavorites: () =>
         ref.read(favoritesNotifierProvider.notifier).clearLocal(),
+    clearSocial: () => ref.read(socialGenerationProvider.notifier).clearAll(),
   );
 });
