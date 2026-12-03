@@ -65,6 +65,9 @@ class NetworkImageWidget extends StatelessWidget {
       height: height,
       width: width,
       placeholderBuilder: (context) => _shimmerLoading(),
+      // Sin esto, un 404 se quedaba cargando para siempre.
+      errorBuilder: (context, error, stackTrace) =>
+          errorWidget ?? _coverPlaceholder(),
     );
   }
 
@@ -130,43 +133,8 @@ class NetworkImageWidget extends StatelessWidget {
     );
   }
 
-  /// Portada de reemplazo con los colores del tema (antes era una foto
-  /// negra): degradado suave y un ícono centrado.
-  Widget _coverPlaceholder() {
-    return Builder(
-      builder: (context) {
-        final theme = Theme.of(context);
-        final isDark = theme.brightness == Brightness.dark;
-        final onSurface = theme.colorScheme.onSurface;
-        final sides = [height, width].whereType<double>();
-        final iconSize = sides.isEmpty
-            ? 32.0
-            : (sides.reduce((a, b) => a < b ? a : b) * 0.35).clamp(16.0, 48.0);
-        return Container(
-          key: const ValueKey('network_image_placeholder'),
-          height: height,
-          width: width,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: isDark
-                  ? const [ColorConstants.softGrey, ColorConstants.onyx]
-                  : const [ColorConstants.lightCard, ColorConstants.lightGrey],
-            ),
-          ),
-          foregroundDecoration: BoxDecoration(gradient: gradient),
-          child: Center(
-            child: Icon(
-              Icons.self_improvement,
-              size: iconSize,
-              color: onSurface.withValues(alpha: 0.35),
-            ),
-          ),
-        );
-      },
-    );
-  }
+  Widget _coverPlaceholder() =>
+      CoverPlaceholder(height: height, width: width, gradient: gradient);
 
   Widget _shimmerLoading() {
     return Builder(
@@ -190,6 +158,58 @@ class NetworkImageWidget extends StatelessWidget {
           ),
         );
       },
+    );
+  }
+}
+
+/// Portada de reemplazo cuando el contenido no trae imagen o no carga
+/// (antes era una foto negra): degradado suave y un ícono centrado.
+class CoverPlaceholder extends StatelessWidget {
+  const CoverPlaceholder({
+    super.key,
+    this.height,
+    this.width,
+    this.gradient,
+    this.dark,
+  });
+
+  final double? height, width;
+  final Gradient? gradient;
+
+  /// Fuerza los tonos oscuros (p. ej. bajo un título blanco); `null` = tema.
+  final bool? dark;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = dark ?? Theme.of(context).brightness == Brightness.dark;
+    final iconColor = isDark
+        ? ColorConstants.white
+        : ColorConstants.lightOnSurface;
+    final sides = [height, width].whereType<double>();
+    final iconSize = sides.isEmpty
+        ? 32.0
+        : (sides.reduce((a, b) => a < b ? a : b) * 0.35).clamp(16.0, 48.0);
+    return Container(
+      key: const ValueKey('network_image_placeholder'),
+      height: height,
+      width: width,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: isDark
+              ? const [ColorConstants.softGrey, ColorConstants.onyx]
+              : const [ColorConstants.lightCard, ColorConstants.lightGrey],
+        ),
+      ),
+      foregroundDecoration: BoxDecoration(gradient: gradient),
+      child: Center(
+        child: Icon(
+          Icons.self_improvement,
+          size: iconSize,
+          color: iconColor.withValues(alpha: 0.35),
+        ),
+      ),
     );
   }
 }

@@ -1890,5 +1890,7 @@
   "socialLiveChatReconnecting": "Sin conexión. Reintentando…",
   "socialLiveChatLoadFailed": "No se pudo cargar el chat. Reintentando…",
   "socialLiveChatMessageActions": "Opciones del mensaje",
-  "homeLayoutReorderHint": "Mantén presionado un elemento y arrástralo para ordenarlo a tu gusto"
+  "homeLayoutReorderHint": "Mantén presionado un elemento y arrástralo para ordenarlo a tu gusto",
+  "announcementUnavailable": "Este comunicado ya no está disponible.",
+  "announcementOpenFailed": "No se pudo abrir el comunicado. Revisa tu conexión e inténtalo de nuevo."
 }

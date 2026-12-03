@@ -41,7 +41,12 @@ class ManageDefaultsScreen extends ConsumerWidget {
           pinned: true,
           floating: true,
           elevation: 0.0,
-          title: HomeHeaderWidget(greeting: l10n.defaults),
+          // Con letra grande el título se achica en vez de cortarse.
+          title: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: HomeHeaderWidget(greeting: l10n.defaults),
+          ),
         ),
         _buildContent(context, ref, guideName, duration, l10n),
       ],

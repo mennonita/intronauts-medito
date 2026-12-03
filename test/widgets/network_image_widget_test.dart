@@ -24,4 +24,15 @@ void main() {
     expect(find.byType(Image), findsNothing);
     expect(find.byIcon(Icons.self_improvement), findsOneWidget);
   });
+
+  testWidgets('el reemplazo oscuro ignora el tema claro', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData.light(),
+        home: const CoverPlaceholder(dark: true, width: 100, height: 100),
+      ),
+    );
+    final icon = tester.widget<Icon>(find.byIcon(Icons.self_improvement));
+    expect(icon.color, Colors.white.withValues(alpha: 0.35));
+  });
 }

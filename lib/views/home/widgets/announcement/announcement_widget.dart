@@ -1,6 +1,8 @@
 import 'package:medito/constants/constants.dart';
 import 'package:medito/models/community/news_item.dart';
 import 'package:medito/models/home/announcement/announcement_model.dart';
+import 'package:medito/providers/home/announcement_provider.dart';
+import 'package:medito/repositories/community/community_repository.dart';
 import 'package:medito/views/community/news_detail_view.dart';
 import 'package:medito/views/home/home_styles.dart';
 import 'package:medito/l10n/app_localizations.dart';
@@ -25,6 +27,32 @@ NewsItem? announcementNewsItem(AnnouncementModel announcement) {
     'sangha': announcement.sangha,
   });
 }
+
+/// Busca [id] entre los comunicados que el servidor sirve hoy. `null` si ya
+/// no está (archivado o retirado): el aviso de Inicio puede ser viejo.
+Future<NewsItem?> findServedNews(
+  CommunityRepository repository,
+  String id, {
+  int maxPages = 5,
+}) async {
+  String? cursor;
+  for (var page = 0; page < maxPages; page++) {
+    final result = await repository.fetchNews(cursor: cursor, limit: 50);
+    for (final item in result.results) {
+      if (item.id == id) return item;
+    }
+    cursor = result.nextCursor;
+    if (cursor == null) break;
+  }
+  return null;
+}
+
+/// Texto sin enlaces Markdown (`[texto](url)` → `texto`): en un comunicado,
+/// tocar el aviso abre su detalle, no un enlace del título.
+String announcementPlainTitle(String text) => text.replaceAllMapped(
+  RegExp(r'\[([^\]]*)\]\([^)]*\)'),
+  (match) => match.group(1) ?? '',
+);
 
 class AnnouncementWidget extends ConsumerStatefulWidget {
   const AnnouncementWidget({
@@ -75,6 +103,39 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
     super.dispose();
   }
 
+  bool _openingNews = false;
+
+  /// Abre el comunicado solo si el servidor todavía lo sirve.
+  Future<void> _openNews(NewsItem item) async {
+    if (_openingNews) return;
+    _openingNews = true;
+    final l10n = AppLocalizations.of(context)!;
+    final navigator = Navigator.of(context);
+    NewsItem? current;
+    try {
+      current = await findServedNews(
+        ref.read(communityRepositoryProvider),
+        item.id,
+      );
+    } catch (_) {
+      if (mounted) showSnackBar(context, l10n.announcementOpenFailed);
+      return;
+    } finally {
+      _openingNews = false;
+    }
+    if (!mounted) return;
+    if (current == null) {
+      showSnackBar(context, l10n.announcementUnavailable);
+      // El aviso era viejo: se recarga para quitarlo de Inicio.
+      ref.invalidate(fetchLatestAnnouncementProvider);
+      return;
+    }
+    final served = current;
+    await navigator.push(
+      MaterialPageRoute(builder: (_) => NewsDetailView(item: served)),
+    );
+  }
+
   void _handleDismiss() {
     _animationController.reverse().then((_) {
       widget.onPressedDismiss?.call();
@@ -92,7 +153,7 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
       children: [
         _iconBadge(context),
         width16,
-        _text(context, selectable: newsItem == null),
+        _text(context, news: newsItem),
       ],
     );
 
@@ -130,11 +191,7 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
                       child: InkWell(
                         key: const ValueKey('announcement_open_detail'),
                         borderRadius: BorderRadius.circular(8),
-                        onTap: () => Navigator.of(context).push(
-                          MaterialPageRoute(
-                            builder: (_) => NewsDetailView(item: newsItem),
-                          ),
-                        ),
+                        onTap: () => _openNews(newsItem),
                         child: content,
                       ),
                     ),
@@ -201,15 +258,26 @@ class _AnnouncementWidgetState extends ConsumerState<AnnouncementWidget>
     );
   }
 
-  Flexible _text(BuildContext context, {required bool selectable}) {
+  Flexible _text(BuildContext context, {NewsItem? news}) {
     var markDownTheme = Theme.of(context).textTheme.bodyMedium?.copyWith(
       color: Theme.of(context).colorScheme.onSurface,
     );
 
+    // Comunicado: el título va como texto simple, sin enlaces que ganen el
+    // toque al detalle.
+    if (news != null) {
+      return Flexible(
+        child: Text(
+          announcementPlainTitle(news.title),
+          style: markDownTheme?.copyWith(fontWeight: FontWeight.w500),
+        ),
+      );
+    }
+
     return Flexible(
       child: MarkdownWidget(
         body: widget.announcement.text ?? '',
-        selectable: selectable,
+        selectable: true,
         textAlign: WrapAlignment.start,
         a: markDownTheme?.copyWith(
           decoration: TextDecoration.underline,

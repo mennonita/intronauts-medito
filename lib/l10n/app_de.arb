@@ -1840,5 +1840,7 @@
   "exportShareSubject": "Meine Praxis",
   "timerNoteConflict": "Du hast für diese Sitzung schon eine andere Notiz gespeichert. Dein Text bleibt hier, damit du ihn kopieren kannst.",
   "timerNoteUnconfirmed": "Wir konnten deine Notiz nicht bestätigen. Versuch es noch einmal.",
-  "homeLayoutReorderHint": "Tippe und halte, um die Elemente in deine bevorzugte Reihenfolge zu ziehen"
+  "homeLayoutReorderHint": "Tippe und halte, um die Elemente in deine bevorzugte Reihenfolge zu ziehen",
+  "announcementUnavailable": "Diese Mitteilung ist nicht mehr verfügbar.",
+  "announcementOpenFailed": "Die Mitteilung konnte nicht geöffnet werden. Prüfe deine Verbindung und versuch es noch einmal."
 }

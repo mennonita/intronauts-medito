@@ -90,7 +90,8 @@ class _MeditoAppBarLargeState extends State<MeditoAppBarLarge> {
           ),
           url: coverUrl,
           shouldCache: true,
-          errorWidget: const SizedBox(),
+          // El título es blanco: el reemplazo va siempre en tonos oscuros.
+          errorWidget: const CoverPlaceholder(dark: true),
         ),
       );
     }

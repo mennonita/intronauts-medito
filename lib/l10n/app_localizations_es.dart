@@ -4781,4 +4781,12 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get homeLayoutReorderHint =>
       'Mantén presionado un elemento y arrástralo para ordenarlo a tu gusto';
+
+  @override
+  String get announcementUnavailable =>
+      'Este comunicado ya no está disponible.';
+
+  @override
+  String get announcementOpenFailed =>
+      'No se pudo abrir el comunicado. Revisa tu conexión e inténtalo de nuevo.';
 }

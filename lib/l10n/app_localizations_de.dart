@@ -4796,4 +4796,12 @@ class AppLocalizationsDe extends AppLocalizations {
   @override
   String get homeLayoutReorderHint =>
       'Tippe und halte, um die Elemente in deine bevorzugte Reihenfolge zu ziehen';
+
+  @override
+  String get announcementUnavailable =>
+      'Diese Mitteilung ist nicht mehr verfügbar.';
+
+  @override
+  String get announcementOpenFailed =>
+      'Die Mitteilung konnte nicht geöffnet werden. Prüfe deine Verbindung und versuch es noch einmal.';
 }

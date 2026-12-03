@@ -8109,6 +8109,18 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Tap and hold to drag items into your preferred order'**
   String get homeLayoutReorderHint;
+
+  /// No description provided for @announcementUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This announcement is no longer available.'**
+  String get announcementUnavailable;
+
+  /// No description provided for @announcementOpenFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t open the announcement. Check your connection and try again.'**
+  String get announcementOpenFailed;
 }
 
 class _AppLocalizationsDelegate

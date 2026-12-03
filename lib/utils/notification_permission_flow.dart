@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/widgets/dialogs/medito_dialog.dart';
@@ -91,7 +92,7 @@ Future<bool> showNotificationsBlockedDialog(BuildContext context) async {
     context: context,
     builder: (dialogContext) => MeditoDialog(
       title: l10n.notificationsBlockedTitle,
-      content: MeditoDialogBody(l10n.notificationsBlockedBody),
+      content: MeditoDialogBody(brandCopy(l10n.notificationsBlockedBody)),
       actions: [
         MeditoDialogSecondaryButton(
           label: l10n.notNow,
