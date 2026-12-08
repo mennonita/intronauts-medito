@@ -5123,4 +5123,141 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get webDeletionCodeFailed =>
       'No se pudo generar el código en este momento. Revisa tu conexión e inténtalo de nuevo.';
+
+  @override
+  String get modularCustomizeParts => 'Personalizar partes';
+
+  @override
+  String get modularSheetTitle => 'Personalizar partes';
+
+  @override
+  String get modularPresetFull => 'Completa';
+
+  @override
+  String get modularPresetPracticeOnly => 'Solo práctica';
+
+  @override
+  String get modularSavePreset => 'Guardar configuración';
+
+  @override
+  String get modularPresetNameHint => 'Nombre de esta configuración';
+
+  @override
+  String get modularPresetSaved => 'Configuración guardada';
+
+  @override
+  String get modularVariantFull => 'Completa';
+
+  @override
+  String get modularVariantShort => 'Corta';
+
+  @override
+  String get modularVariantSilence => 'Silencio';
+
+  @override
+  String get modularVariantSkip => 'Saltar';
+
+  @override
+  String get modularGroupPreliminaries => 'Preliminares';
+
+  @override
+  String get modularGroupPractice => 'Práctica principal';
+
+  @override
+  String get modularGroupDedication => 'Dedicatoria';
+
+  @override
+  String get modularGroupOther => 'Bloques de la práctica';
+
+  @override
+  String get modularEntitlementNotice =>
+      'Personalizar partes y pausas requiere membresía activa. Puedes empezar la meditación completa recomendada sin costo.';
+
+  @override
+  String get modularRememberLastChoice => 'Recordar mi última elección';
+
+  @override
+  String get bardoTitle => 'Plegarias del Bardo';
+
+  @override
+  String get bardoSubtitle =>
+      'Dedicación de mérito para seres queridos y mascotas en transición';
+
+  @override
+  String get bardoEmpty =>
+      'No hay plegarias del Bardo activas en este momento.';
+
+  @override
+  String get bardoAddButton => 'Agregar plegaria';
+
+  @override
+  String get bardoCreateTitle => 'Nueva plegaria del Bardo';
+
+  @override
+  String get bardoSubjectPerson => 'Persona';
+
+  @override
+  String get bardoSubjectPet => 'Mascota';
+
+  @override
+  String get bardoNameLabel => 'Nombre';
+
+  @override
+  String get bardoRelationLabel => 'Relación o nota (opcional)';
+
+  @override
+  String get bardoDeathDateLabel => 'Fecha de fallecimiento';
+
+  @override
+  String get bardoDeathTimeLabel => 'Hora de fallecimiento (opcional)';
+
+  @override
+  String get bardoSaveButton => 'Publicar plegaria';
+
+  @override
+  String get bardoErrorFutureDate =>
+      'La fecha y hora no pueden estar en el futuro.';
+
+  @override
+  String get bardoErrorInvalidTime =>
+      'Esa hora local no existe en la fecha elegida.';
+
+  @override
+  String get bardoStageImmediate => 'Primeros 45 minutos';
+
+  @override
+  String get bardoStageUnconscious => 'Días 1 a 3 — Transición inicial';
+
+  @override
+  String bardoStageCycle(int cycle, int day) {
+    return 'Ciclo $cycle de 7 · Día $day de 52';
+  }
+
+  @override
+  String get bardoTransitionDayBadge => 'Día de cambio de ciclo';
+
+  @override
+  String bardoMeritCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count meditaciones dedicadas',
+      one: '1 meditación dedicada',
+      zero: 'Aún sin dedicaciones',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bardoDedicateButton => 'Dedicar mérito';
+
+  @override
+  String get bardoDedicatedDone => 'Mérito dedicado';
+
+  @override
+  String get bardoEndScreenTitle => 'Dedicar el mérito de esta práctica';
+
+  @override
+  String get bardoEndScreenSubtitle =>
+      'Toca una vez para dedicar tu sesión a alguien en el Bardo.';
 }

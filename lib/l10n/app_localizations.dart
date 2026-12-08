@@ -8707,6 +8707,246 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'We couldn\'t generate a code right now. Check your connection and try again.'**
   String get webDeletionCodeFailed;
+
+  /// No description provided for @modularCustomizeParts.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize parts'**
+  String get modularCustomizeParts;
+
+  /// No description provided for @modularSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize parts'**
+  String get modularSheetTitle;
+
+  /// No description provided for @modularPresetFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get modularPresetFull;
+
+  /// No description provided for @modularPresetPracticeOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice only'**
+  String get modularPresetPracticeOnly;
+
+  /// No description provided for @modularSavePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Save setup'**
+  String get modularSavePreset;
+
+  /// No description provided for @modularPresetNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name for this setup'**
+  String get modularPresetNameHint;
+
+  /// No description provided for @modularPresetSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup saved'**
+  String get modularPresetSaved;
+
+  /// No description provided for @modularVariantFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get modularVariantFull;
+
+  /// No description provided for @modularVariantShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Short'**
+  String get modularVariantShort;
+
+  /// No description provided for @modularVariantSilence.
+  ///
+  /// In en, this message translates to:
+  /// **'Silence'**
+  String get modularVariantSilence;
+
+  /// No description provided for @modularVariantSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get modularVariantSkip;
+
+  /// No description provided for @modularGroupPreliminaries.
+  ///
+  /// In en, this message translates to:
+  /// **'Preliminaries'**
+  String get modularGroupPreliminaries;
+
+  /// No description provided for @modularGroupPractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Main practice'**
+  String get modularGroupPractice;
+
+  /// No description provided for @modularGroupDedication.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedication'**
+  String get modularGroupDedication;
+
+  /// No description provided for @modularGroupOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice blocks'**
+  String get modularGroupOther;
+
+  /// No description provided for @modularEntitlementNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Customizing parts and pauses requires an active membership. You can still start the full meditation as recommended.'**
+  String get modularEntitlementNotice;
+
+  /// No description provided for @modularRememberLastChoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember my last choice'**
+  String get modularRememberLastChoice;
+
+  /// No description provided for @bardoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bardo prayers'**
+  String get bardoTitle;
+
+  /// No description provided for @bardoSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicated merit for loved ones and animals in transition'**
+  String get bardoSubtitle;
+
+  /// No description provided for @bardoEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no active Bardo prayers right now.'**
+  String get bardoEmpty;
+
+  /// No description provided for @bardoAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add prayer'**
+  String get bardoAddButton;
+
+  /// No description provided for @bardoCreateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New Bardo prayer'**
+  String get bardoCreateTitle;
+
+  /// No description provided for @bardoSubjectPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get bardoSubjectPerson;
+
+  /// No description provided for @bardoSubjectPet.
+  ///
+  /// In en, this message translates to:
+  /// **'Animal / Pet'**
+  String get bardoSubjectPet;
+
+  /// No description provided for @bardoNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get bardoNameLabel;
+
+  /// No description provided for @bardoRelationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Relation or note (optional)'**
+  String get bardoRelationLabel;
+
+  /// No description provided for @bardoDeathDateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of passing'**
+  String get bardoDeathDateLabel;
+
+  /// No description provided for @bardoDeathTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time of passing (optional)'**
+  String get bardoDeathTimeLabel;
+
+  /// No description provided for @bardoSaveButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish prayer'**
+  String get bardoSaveButton;
+
+  /// No description provided for @bardoErrorFutureDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date and time cannot be in the future.'**
+  String get bardoErrorFutureDate;
+
+  /// No description provided for @bardoErrorInvalidTime.
+  ///
+  /// In en, this message translates to:
+  /// **'That local time does not exist on the selected date.'**
+  String get bardoErrorInvalidTime;
+
+  /// No description provided for @bardoStageImmediate.
+  ///
+  /// In en, this message translates to:
+  /// **'First 45 minutes'**
+  String get bardoStageImmediate;
+
+  /// No description provided for @bardoStageUnconscious.
+  ///
+  /// In en, this message translates to:
+  /// **'Days 1 to 3 — Initial transition'**
+  String get bardoStageUnconscious;
+
+  /// No description provided for @bardoStageCycle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycle {cycle} of 7 · Day {day} of 52'**
+  String bardoStageCycle(int cycle, int day);
+
+  /// No description provided for @bardoTransitionDayBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycle transition day'**
+  String get bardoTransitionDayBadge;
+
+  /// No description provided for @bardoMeritCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No dedications yet} =1{1 meditation dedicated} other{{count} meditations dedicated}}'**
+  String bardoMeritCount(int count);
+
+  /// No description provided for @bardoDedicateButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicate merit'**
+  String get bardoDedicateButton;
+
+  /// No description provided for @bardoDedicatedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Merit dedicated'**
+  String get bardoDedicatedDone;
+
+  /// No description provided for @bardoEndScreenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicate the merit of this practice'**
+  String get bardoEndScreenTitle;
+
+  /// No description provided for @bardoEndScreenSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap once to dedicate your session to someone in the Bardo.'**
+  String get bardoEndScreenSubtitle;
 }
 
 class _AppLocalizationsDelegate

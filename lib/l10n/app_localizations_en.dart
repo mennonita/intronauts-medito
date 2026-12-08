@@ -5071,4 +5071,139 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get webDeletionCodeFailed =>
       'We couldn\'t generate a code right now. Check your connection and try again.';
+
+  @override
+  String get modularCustomizeParts => 'Customize parts';
+
+  @override
+  String get modularSheetTitle => 'Customize parts';
+
+  @override
+  String get modularPresetFull => 'Full';
+
+  @override
+  String get modularPresetPracticeOnly => 'Practice only';
+
+  @override
+  String get modularSavePreset => 'Save setup';
+
+  @override
+  String get modularPresetNameHint => 'Name for this setup';
+
+  @override
+  String get modularPresetSaved => 'Setup saved';
+
+  @override
+  String get modularVariantFull => 'Full';
+
+  @override
+  String get modularVariantShort => 'Short';
+
+  @override
+  String get modularVariantSilence => 'Silence';
+
+  @override
+  String get modularVariantSkip => 'Skip';
+
+  @override
+  String get modularGroupPreliminaries => 'Preliminaries';
+
+  @override
+  String get modularGroupPractice => 'Main practice';
+
+  @override
+  String get modularGroupDedication => 'Dedication';
+
+  @override
+  String get modularGroupOther => 'Practice blocks';
+
+  @override
+  String get modularEntitlementNotice =>
+      'Customizing parts and pauses requires an active membership. You can still start the full meditation as recommended.';
+
+  @override
+  String get modularRememberLastChoice => 'Remember my last choice';
+
+  @override
+  String get bardoTitle => 'Bardo prayers';
+
+  @override
+  String get bardoSubtitle =>
+      'Dedicated merit for loved ones and animals in transition';
+
+  @override
+  String get bardoEmpty => 'There are no active Bardo prayers right now.';
+
+  @override
+  String get bardoAddButton => 'Add prayer';
+
+  @override
+  String get bardoCreateTitle => 'New Bardo prayer';
+
+  @override
+  String get bardoSubjectPerson => 'Person';
+
+  @override
+  String get bardoSubjectPet => 'Animal / Pet';
+
+  @override
+  String get bardoNameLabel => 'Name';
+
+  @override
+  String get bardoRelationLabel => 'Relation or note (optional)';
+
+  @override
+  String get bardoDeathDateLabel => 'Date of passing';
+
+  @override
+  String get bardoDeathTimeLabel => 'Time of passing (optional)';
+
+  @override
+  String get bardoSaveButton => 'Publish prayer';
+
+  @override
+  String get bardoErrorFutureDate => 'Date and time cannot be in the future.';
+
+  @override
+  String get bardoErrorInvalidTime =>
+      'That local time does not exist on the selected date.';
+
+  @override
+  String get bardoStageImmediate => 'First 45 minutes';
+
+  @override
+  String get bardoStageUnconscious => 'Days 1 to 3 — Initial transition';
+
+  @override
+  String bardoStageCycle(int cycle, int day) {
+    return 'Cycle $cycle of 7 · Day $day of 52';
+  }
+
+  @override
+  String get bardoTransitionDayBadge => 'Cycle transition day';
+
+  @override
+  String bardoMeritCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count meditations dedicated',
+      one: '1 meditation dedicated',
+      zero: 'No dedications yet',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bardoDedicateButton => 'Dedicate merit';
+
+  @override
+  String get bardoDedicatedDone => 'Merit dedicated';
+
+  @override
+  String get bardoEndScreenTitle => 'Dedicate the merit of this practice';
+
+  @override
+  String get bardoEndScreenSubtitle =>
+      'Tap once to dedicate your session to someone in the Bardo.';
 }
