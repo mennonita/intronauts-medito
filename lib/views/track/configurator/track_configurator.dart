@@ -11,10 +11,11 @@ import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/background_sounds/background_sounds_model.dart';
 import 'package:medito/models/player/playback_request.dart';
 import 'package:medito/models/track/track.dart';
+import 'package:medito/models/track/track_preset.dart';
 import 'package:medito/providers/auth/auth_state_provider.dart';
 import 'package:medito/providers/background_sounds/background_sounds_notifier.dart';
-import 'package:medito/providers/meditation/track_provider.dart';
 import 'package:medito/providers/me/me_provider.dart';
+import 'package:medito/providers/meditation/track_provider.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/player/player_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
@@ -22,6 +23,7 @@ import 'package:medito/repositories/background_sounds/background_sounds_reposito
 import 'package:medito/repositories/track/track_repository.dart';
 import 'package:medito/views/player/player_view.dart';
 
+import 'modular_parts_sheet.dart';
 import 'pause_math.dart';
 
 class TrackConfigurator extends ConsumerStatefulWidget {
@@ -34,28 +36,43 @@ class TrackConfigurator extends ConsumerStatefulWidget {
 }
 
 class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
+  late List<SelectedPartChoice> _choices;
+  late List<({TrackPart part, SelectedPartChoice choice})> _activeEntries;
   late List<String> _partIds;
   late List<int> _weights;
+  late List<PauseGapSpec> _specs;
   late List<int> _pauses;
   late int _voiceTotalMs;
+  late int _minPauseTotal;
   late int _budget;
+  late bool _isWeightedMode;
+
+  List<TrackPreset> _presets = const <TrackPreset>[];
+  bool _rememberLastChoice = true;
+  bool _userModified = false;
+  bool _serverRejectedEntitlement = false;
+  int _presetLoadEpoch = 0;
+
   BackgroundSoundsModel? _backgroundSound;
   Object? _startToken;
 
   bool get _starting => _startToken != null;
+  bool get _canCustomize =>
+      widget.track.modularEntitled && !_serverRejectedEntitlement;
   String get _preferenceKey =>
       '${SharedPreferenceConstants.trackPartPausesPrefix}${widget.track.id}';
 
   @override
   void initState() {
     super.initState();
-    _loadPauses();
+    _loadConfiguration();
     final savedSound = ref
         .read(backgroundSoundsRepositoryProvider)
         .getSelectedBgSoundFromSharedPreferences();
     _backgroundSound = savedSound?.id == kNoneBackgroundSoundId
         ? null
         : savedSound;
+    _loadPresetsIfModular();
   }
 
   @override
@@ -64,9 +81,14 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     final track = widget.track;
     if (track.id != oldWidget.track.id ||
         track.partsRevision != oldWidget.track.partsRevision ||
+        track.modularEntitled != oldWidget.track.modularEntitled ||
         !listEquals(track.parts, oldWidget.track.parts)) {
       _startToken = null;
-      _loadPauses();
+      _userModified = false;
+      _serverRejectedEntitlement = false;
+      _presets = const <TrackPreset>[];
+      _loadConfiguration();
+      _loadPresetsIfModular();
     }
   }
 
@@ -76,16 +98,166 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     super.dispose();
   }
 
-  void _loadPauses() {
-    final parts = widget.track.parts!;
-    _partIds = [for (final part in parts) part.id];
-    _weights = [
-      for (final part in parts.take(parts.length - 1))
-        part.defaultPauseAfterMs ~/ 1000,
+  List<SelectedPartChoice> _defaultChoicesFor(List<TrackPart> parts) {
+    final choices = <SelectedPartChoice>[
+      for (final part in parts)
+        SelectedPartChoice(
+          partId: part.id,
+          enabled: !part.optional || part.defaultEnabled,
+        ),
     ];
-    _voiceTotalMs = parts.fold(0, (sum, part) => sum + part.durationMs);
-    _budget = pauseBudget(_weights.length, _voiceTotalMs);
-    _pauses = clampPauses(_restorePauses() ?? _weights, _budget);
+    if (!choices.any((choice) => choice.enabled) && choices.isNotEmpty) {
+      choices[0] = choices[0].copyWith(enabled: true);
+    }
+    return choices;
+  }
+
+  void _loadConfiguration() {
+    final parts = widget.track.parts!;
+    _choices = _defaultChoicesFor(parts);
+    _recomputeDerivedState(
+      restoreLegacyPauses: _canCustomize && !widget.track.hasModularOptions,
+    );
+  }
+
+  void _recomputeDerivedState({
+    bool restoreLegacyPauses = false,
+    List<int>? preferredPausesSeconds,
+  }) {
+    final parts = widget.track.parts!;
+    final byId = {for (final choice in _choices) choice.partId: choice};
+    final activeEntries = <({TrackPart part, SelectedPartChoice choice})>[
+      for (final part in parts)
+        if ((byId[part.id]?.enabled ?? (!part.optional || part.defaultEnabled)))
+          (
+            part: part,
+            choice: byId[part.id] ?? SelectedPartChoice(partId: part.id),
+          ),
+    ];
+    if (activeEntries.isEmpty && parts.isNotEmpty) {
+      activeEntries.add((
+        part: parts.first,
+        choice: SelectedPartChoice(partId: parts.first.id),
+      ));
+    }
+
+    _activeEntries = activeEntries;
+    _partIds = [for (final entry in activeEntries) entry.part.id];
+    final gapEntries = activeEntries.length <= 1
+        ? const <({TrackPart part, SelectedPartChoice choice})>[]
+        : activeEntries.sublist(0, activeEntries.length - 1);
+
+    _specs = [
+      for (final entry in gapEntries)
+        PauseGapSpec(
+          minPauseSeconds: (entry.part.minPauseAfterMs + 999) ~/ 1000,
+          allowExtraSilence: entry.part.allowExtraSilence,
+          silenceWeight: entry.part.silenceWeight,
+          defaultPauseSeconds:
+              entry.part.effectiveDefaultPauseAfterMs(entry.choice.variantId) ~/
+              1000,
+        ),
+    ];
+    _weights = [for (final spec in _specs) spec.defaultPauseSeconds];
+    _isWeightedMode = _specs.any((spec) => !spec.isLegacyDefault);
+    _voiceTotalMs = activeEntries.fold(
+      0,
+      (sum, entry) =>
+          sum + entry.part.effectiveDurationMs(entry.choice.variantId),
+    );
+    _minPauseTotal = minPauseTotal(_specs);
+    _budget = _isWeightedMode
+        ? maxPauseBudgetForSpecs(_specs, _voiceTotalMs)
+        : pauseBudget(_weights.length, _voiceTotalMs);
+
+    final defaultPauses = _defaultPausesForSpecs(_specs);
+    final candidatePauses =
+        preferredPausesSeconds ??
+        (restoreLegacyPauses ? _restorePauses() : null) ??
+        defaultPauses;
+    _pauses = _clampPausesForCurrentMode(candidatePauses);
+  }
+
+  List<int> _defaultPausesForSpecs(List<PauseGapSpec> specs) => [
+    for (final spec in specs)
+      spec.allowExtraSilence
+          ? math.max(spec.clampedMinSeconds, spec.defaultPauseSeconds)
+          : spec.clampedMinSeconds,
+  ];
+
+  List<int> _clampPausesForCurrentMode(List<int> pauses) => _isWeightedMode
+      ? clampWeightedPauses(pauses, _specs, _budget)
+      : clampPauses(pauses, _budget);
+
+  Future<void> _loadPresetsIfModular() async {
+    if (!widget.track.hasModularOptions || !_canCustomize) return;
+    final epoch = ++_presetLoadEpoch;
+    final trackId = widget.track.id;
+    try {
+      final loaded = await ref
+          .read(trackRepositoryProvider)
+          .listTrackPresets(trackId);
+      if (!mounted || epoch != _presetLoadEpoch || widget.track.id != trackId) {
+        return;
+      }
+      TrackPreset? lastUsed;
+      for (final preset in loaded) {
+        if (preset.isLastUsed) {
+          lastUsed = preset;
+          break;
+        }
+      }
+      setState(() {
+        _presets = loaded;
+        if (lastUsed != null && !_userModified && _canCustomize) {
+          _applyPresetSelection(lastUsed);
+        }
+      });
+    } catch (_) {
+      // Si falla la carga de configuraciones guardadas, conserva el estado base.
+    }
+  }
+
+  void _applyPresetSelection(TrackPreset preset) {
+    final parts = widget.track.parts!;
+    final byId = {
+      for (final choice in preset.selectedParts) choice.partId: choice,
+    };
+    final nextChoices = <SelectedPartChoice>[
+      for (final part in parts) _sanitizeChoice(part, byId[part.id]),
+    ];
+    if (!nextChoices.any((choice) => choice.enabled) &&
+        nextChoices.isNotEmpty) {
+      nextChoices[0] = nextChoices[0].copyWith(enabled: true);
+    }
+    _choices = nextChoices;
+    final activeCount = nextChoices.where((choice) => choice.enabled).length;
+    final expectedGaps = math.max(0, activeCount - 1);
+    final preferredPauses = preset.pausesMs.length == expectedGaps
+        ? [for (final ms in preset.pausesMs) ms ~/ 1000]
+        : null;
+    _recomputeDerivedState(preferredPausesSeconds: preferredPauses);
+  }
+
+  SelectedPartChoice _sanitizeChoice(TrackPart part, SelectedPartChoice? raw) {
+    if (raw == null) {
+      return SelectedPartChoice(
+        partId: part.id,
+        enabled: !part.optional || part.defaultEnabled,
+      );
+    }
+    final enabled = !part.optional ? true : raw.enabled;
+    final matchedVariant = part.variantById(raw.variantId);
+    final variantId =
+        matchedVariant == null ||
+            (matchedVariant.kind == 'full' && matchedVariant.id == 'full')
+        ? null
+        : matchedVariant.id;
+    return SelectedPartChoice(
+      partId: part.id,
+      enabled: enabled,
+      variantId: variantId,
+    );
   }
 
   List<int>? _restorePauses() {
@@ -112,6 +284,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
   }
 
   void _setPauses(List<int> pauses) {
+    _userModified = true;
     setState(() => _pauses = pauses);
     unawaited(
       ref
@@ -128,19 +301,270 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
 
   void _setTotal(double value, double minimum, double maximum) {
     final atMax = value >= maximum;
+    final extraBudget = math.max(0, _budget - _minPauseTotal);
     final steps = ((value - minimum) / pauseEditStepSeconds).round().clamp(
       0,
-      _budget ~/ pauseEditStepSeconds,
+      extraBudget ~/ pauseEditStepSeconds,
     );
-    final target = atMax ? _budget : steps * pauseEditStepSeconds;
-    _setPauses(distributePauses(_weights, target, includeRemainder: atMax));
+    final target = atMax
+        ? _budget
+        : _minPauseTotal + steps * pauseEditStepSeconds;
+    final distributed = _isWeightedMode
+        ? distributeWeightedPauses(_specs, target, includeRemainder: atMax)
+        : distributePauses(_weights, target, includeRemainder: atMax);
+    _setPauses(distributed);
   }
 
   void _adjustPause(int index, int delta) {
+    final spec = _specs[index];
+    if (!spec.allowExtraSilence) return;
     final current = _pauses[index];
     final remaining = _budget - pauseTotal(_pauses);
-    final limit = math.min(maxGapSeconds, current + remaining);
-    _setPauses([..._pauses]..[index] = (current + delta).clamp(0, limit));
+    final limit = math.min(spec.maxSeconds, current + remaining);
+    _setPauses(
+      [..._pauses]
+        ..[index] = (current + delta).clamp(spec.clampedMinSeconds, limit),
+    );
+  }
+
+  int _estimateSecondsForChoices(List<SelectedPartChoice> choices) {
+    final parts = widget.track.parts!;
+    final byId = {for (final choice in choices) choice.partId: choice};
+    final active = <({TrackPart part, SelectedPartChoice choice})>[
+      for (final part in parts)
+        if (byId[part.id]?.enabled ?? (!part.optional || part.defaultEnabled))
+          (
+            part: part,
+            choice: byId[part.id] ?? SelectedPartChoice(partId: part.id),
+          ),
+    ];
+    if (active.isEmpty) return 0;
+    final voiceMs = active.fold(
+      0,
+      (sum, entry) =>
+          sum + entry.part.effectiveDurationMs(entry.choice.variantId),
+    );
+    final sameSelection = listEquals(choices, _choices);
+    if (sameSelection) {
+      return (voiceMs / 1000).floor() + pauseTotal(_pauses);
+    }
+    final gapEntries = active.length <= 1
+        ? const <({TrackPart part, SelectedPartChoice choice})>[]
+        : active.sublist(0, active.length - 1);
+    final specs = [
+      for (final entry in gapEntries)
+        PauseGapSpec(
+          minPauseSeconds: (entry.part.minPauseAfterMs + 999) ~/ 1000,
+          allowExtraSilence: entry.part.allowExtraSilence,
+          silenceWeight: entry.part.silenceWeight,
+          defaultPauseSeconds:
+              entry.part.effectiveDefaultPauseAfterMs(entry.choice.variantId) ~/
+              1000,
+        ),
+    ];
+    final weighted = specs.any((spec) => !spec.isLegacyDefault);
+    final budget = weighted
+        ? maxPauseBudgetForSpecs(specs, voiceMs)
+        : pauseBudget(specs.length, voiceMs);
+    final defaults = _defaultPausesForSpecs(specs);
+    final pauses = weighted
+        ? clampWeightedPauses(defaults, specs, budget)
+        : clampPauses(defaults, budget);
+    return (voiceMs / 1000).floor() + pauseTotal(pauses);
+  }
+
+  List<int> _pausesMsForChoices(List<SelectedPartChoice> choices) {
+    if (listEquals(choices, _choices)) {
+      return [for (final pause in _pauses) pause * 1000];
+    }
+    final parts = widget.track.parts!;
+    final byId = {for (final choice in choices) choice.partId: choice};
+    final active = <({TrackPart part, SelectedPartChoice choice})>[
+      for (final part in parts)
+        if (byId[part.id]?.enabled ?? (!part.optional || part.defaultEnabled))
+          (
+            part: part,
+            choice: byId[part.id] ?? SelectedPartChoice(partId: part.id),
+          ),
+    ];
+    if (active.length <= 1) return const <int>[];
+    final voiceMs = active.fold(
+      0,
+      (sum, entry) =>
+          sum + entry.part.effectiveDurationMs(entry.choice.variantId),
+    );
+    final specs = [
+      for (final entry in active.sublist(0, active.length - 1))
+        PauseGapSpec(
+          minPauseSeconds: (entry.part.minPauseAfterMs + 999) ~/ 1000,
+          allowExtraSilence: entry.part.allowExtraSilence,
+          silenceWeight: entry.part.silenceWeight,
+          defaultPauseSeconds:
+              entry.part.effectiveDefaultPauseAfterMs(entry.choice.variantId) ~/
+              1000,
+        ),
+    ];
+    final weighted = specs.any((spec) => !spec.isLegacyDefault);
+    final budget = weighted
+        ? maxPauseBudgetForSpecs(specs, voiceMs)
+        : pauseBudget(specs.length, voiceMs);
+    final defaults = _defaultPausesForSpecs(specs);
+    final pauses = weighted
+        ? clampWeightedPauses(defaults, specs, budget)
+        : clampPauses(defaults, budget);
+    return [for (final pause in pauses) pause * 1000];
+  }
+
+  Future<TrackPreset?> _saveNamedPreset(
+    String name,
+    List<SelectedPartChoice> choices,
+  ) async {
+    final preset = TrackPreset(
+      id: '',
+      name: name,
+      isLastUsed: false,
+      selectedParts: choices,
+      pausesMs: _pausesMsForChoices(choices),
+    );
+    try {
+      final saved = await ref
+          .read(trackRepositoryProvider)
+          .saveTrackPreset(widget.track.id, preset);
+      if (mounted) {
+        setState(() {
+          _presets = [
+            for (final item in _presets)
+              if (item.id != saved.id) item,
+            saved,
+          ];
+        });
+      }
+      return saved;
+    } on ApiRejectedError catch (error) {
+      if (error.code == 'modular_entitlement_required') {
+        _handleEntitlementRejection();
+      }
+      return null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> _deleteNamedPreset(String presetId) async {
+    try {
+      await ref
+          .read(trackRepositoryProvider)
+          .deleteTrackPreset(widget.track.id, presetId);
+      if (mounted) {
+        setState(() {
+          _presets = [
+            for (final item in _presets)
+              if (item.id != presetId) item,
+          ];
+        });
+      }
+    } catch (_) {
+      // Ignora fallos silenciosos al borrar si el usuario ya cerró la vista.
+    }
+  }
+
+  Future<void> _persistLastUsedPreset() async {
+    if (!widget.track.hasModularOptions ||
+        !_canCustomize ||
+        !_rememberLastChoice) {
+      return;
+    }
+    String existingId = '';
+    for (final preset in _presets) {
+      if (preset.isLastUsed) {
+        existingId = preset.id;
+        break;
+      }
+    }
+    final preset = TrackPreset(
+      id: existingId,
+      name: 'Última elección',
+      isLastUsed: true,
+      selectedParts: _choices,
+      pausesMs: [for (final pause in _pauses) pause * 1000],
+    );
+    try {
+      final saved = await ref
+          .read(trackRepositoryProvider)
+          .saveTrackPreset(widget.track.id, preset);
+      if (!mounted) return;
+      setState(() {
+        _presets = [
+          for (final item in _presets)
+            if (item.id != saved.id)
+              item.isLastUsed ? item.copyWith(isLastUsed: false) : item,
+          saved,
+        ];
+      });
+    } catch (_) {
+      // No bloquea la sesión si falla guardar la última elección.
+    }
+  }
+
+  void _handleEntitlementRejection() {
+    if (!mounted) return;
+    final l10n = AppLocalizations.of(context)!;
+    setState(() {
+      _serverRejectedEntitlement = true;
+      _loadConfiguration();
+    });
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(l10n.modularEntitlementNotice)));
+  }
+
+  Future<void> _openModularPartsSheet() async {
+    if (_starting) return;
+    if (!_canCustomize) {
+      final l10n = AppLocalizations.of(context)!;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(l10n.modularEntitlementNotice)));
+      return;
+    }
+
+    final result = await showModalBottomSheet<ModularPartsSheetResult>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => FractionallySizedBox(
+        heightFactor: 0.88,
+        child: ModularPartsSheet(
+          parts: widget.track.parts!,
+          initialChoices: _choices,
+          initialRememberLastChoice: _rememberLastChoice,
+          presets: _presets,
+          computeTotalSeconds: _estimateSecondsForChoices,
+          onSavePreset: _saveNamedPreset,
+          onDeletePreset: _deleteNamedPreset,
+        ),
+      ),
+    );
+    if (!mounted || result == null) return;
+
+    setState(() {
+      _userModified = true;
+      _rememberLastChoice = result.rememberLastChoice;
+      _choices = result.choices;
+      final activeCount = _choices.where((choice) => choice.enabled).length;
+      final expectedGaps = math.max(0, activeCount - 1);
+      List<int>? preferredPauses;
+      if (result.appliedPreset != null &&
+          result.appliedPreset!.pausesMs.length == expectedGaps) {
+        preferredPauses = [
+          for (final ms in result.appliedPreset!.pausesMs) ms ~/ 1000,
+        ];
+      }
+      _recomputeDerivedState(preferredPausesSeconds: preferredPauses);
+    });
+    if (_rememberLastChoice) {
+      unawaited(_persistLastUsedPreset());
+    }
   }
 
   Future<void> _start() async {
@@ -158,13 +582,23 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
         http.authEpoch == authEpoch &&
         (ModalRoute.of(context)?.isCurrent ?? true);
 
+    if (track.hasModularOptions && _canCustomize && _rememberLastChoice) {
+      unawaited(_persistLastUsedPreset());
+    }
+
     try {
-      final rendered = await ref.read(trackRepositoryProvider).renderTrack(
-        track.id,
-        revision,
-        _partIds,
-        [for (final pause in _pauses) pause * 1000],
-      );
+      final selectedParts = track.hasModularOptions
+          ? [for (final entry in _activeEntries) entry.choice.toRenderMap()]
+          : null;
+      final rendered = await ref
+          .read(trackRepositoryProvider)
+          .renderTrack(
+            track.id,
+            revision,
+            _partIds,
+            [for (final pause in _pauses) pause * 1000],
+            selectedParts: selectedParts,
+          );
       if (!mounted || !canFinish()) return;
 
       final request = PlaybackRequest.fromTrack(
@@ -188,6 +622,11 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
       ).push<void>(MaterialPageRoute(builder: (_) => const PlayerView()));
     } catch (error) {
       if (!mounted || !canFinish()) return;
+      if (error is ApiRejectedError &&
+          error.code == 'modular_entitlement_required') {
+        _handleEntitlementRejection();
+        return;
+      }
       final l10n = AppLocalizations.of(context)!;
       final conflict = error is ConflictError;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -222,11 +661,11 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
 
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
-    final parts = widget.track.parts!;
     final totalPause = pauseTotal(_pauses);
     final voiceSeconds = _voiceTotalMs / 1000;
+    final minSeconds = voiceSeconds + _minPauseTotal;
     final totalSeconds = voiceSeconds + totalPause;
-    final maxSeconds = voiceSeconds + _budget;
+    final maxSeconds = math.max(minSeconds, voiceSeconds + _budget);
     final totalLabel = _formatSeconds(totalSeconds.floor());
     final remaining = _budget - totalPause;
     final catalog = ref.watch(backgroundSoundCatalogProvider);
@@ -234,6 +673,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     final sounds = {
       for (final sound in [?selectedSound, ...catalog.sounds]) sound.id: sound,
     };
+    final isModular = widget.track.hasModularOptions;
 
     return PopScope<void>(
       onPopInvokedWithResult: (didPop, _) {
@@ -243,6 +683,33 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(l10n.trackConfiguratorTitle, style: theme.textTheme.titleLarge),
+          if (!_canCustomize) ...[
+            const SizedBox(height: 12),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.info_outline_rounded,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      l10n.modularEntitlementNotice,
+                      style: theme.textTheme.bodyMedium?.copyWith(fontSize: 16),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 16),
           Row(
             children: [
@@ -251,52 +718,93 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
             ],
           ),
           Slider(
-            min: voiceSeconds,
+            min: minSeconds,
             max: maxSeconds,
-            value: totalSeconds.clamp(voiceSeconds, maxSeconds),
+            value: totalSeconds.clamp(minSeconds, maxSeconds),
             label: totalLabel,
             semanticFormatterCallback: (value) => _formatSeconds(value.floor()),
-            onChanged: _starting || _budget == 0
+            onChanged: _starting || !_canCustomize || _budget <= _minPauseTotal
                 ? null
-                : (value) => _setTotal(value, voiceSeconds, maxSeconds),
+                : (value) => _setTotal(value, minSeconds, maxSeconds),
           ),
-          Row(
-            children: [
-              Expanded(child: Text(l10n.trackConfiguratorPauses)),
-              TextButton(
-                onPressed: _starting
-                    ? null
-                    : () => _setPauses(clampPauses(_weights, _budget)),
-                child: Text(l10n.trackConfiguratorReset),
+          if (isModular) ...[
+            const SizedBox(height: 8),
+            SizedBox(
+              width: double.infinity,
+              child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(double.infinity, 52),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 12,
+                  ),
+                ),
+                onPressed: _starting ? null : _openModularPartsSheet,
+                icon: Icon(
+                  _canCustomize ? Icons.tune_rounded : Icons.lock_outline,
+                ),
+                label: Text(
+                  l10n.modularCustomizeParts,
+                  style: const TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
               ),
-            ],
-          ),
-          for (var index = 0; index < _pauses.length; index++)
+            ),
+          ] else ...[
             Row(
               children: [
-                Expanded(
-                  child: Text(l10n.trackConfiguratorAfter(parts[index].title)),
-                ),
-                IconButton(
-                  tooltip: l10n.trackConfiguratorDecreasePause,
-                  onPressed: _starting || _pauses[index] == 0
+                Expanded(child: Text(l10n.trackConfiguratorPauses)),
+                TextButton(
+                  onPressed: _starting || !_canCustomize
                       ? null
-                      : () => _adjustPause(index, -pauseEditStepSeconds),
-                  icon: const Icon(Icons.remove),
-                ),
-                Text(_formatSeconds(_pauses[index])),
-                IconButton(
-                  tooltip: l10n.trackConfiguratorIncreasePause,
-                  onPressed:
-                      _starting ||
-                          remaining == 0 ||
-                          _pauses[index] == maxGapSeconds
-                      ? null
-                      : () => _adjustPause(index, pauseEditStepSeconds),
-                  icon: const Icon(Icons.add),
+                      : () => _setPauses(
+                          _clampPausesForCurrentMode(
+                            _defaultPausesForSpecs(_specs),
+                          ),
+                        ),
+                  child: Text(l10n.trackConfiguratorReset),
                 ),
               ],
             ),
+            for (var index = 0; index < _pauses.length; index++)
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.trackConfiguratorAfter(
+                        _activeEntries[index].part.title,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.trackConfiguratorDecreasePause,
+                    onPressed:
+                        _starting ||
+                            !_canCustomize ||
+                            !_specs[index].allowExtraSilence ||
+                            _pauses[index] <= _specs[index].clampedMinSeconds
+                        ? null
+                        : () => _adjustPause(index, -pauseEditStepSeconds),
+                    icon: const Icon(Icons.remove),
+                  ),
+                  Text(_formatSeconds(_pauses[index])),
+                  IconButton(
+                    tooltip: l10n.trackConfiguratorIncreasePause,
+                    onPressed:
+                        _starting ||
+                            !_canCustomize ||
+                            !_specs[index].allowExtraSilence ||
+                            remaining <= 0 ||
+                            _pauses[index] >= _specs[index].maxSeconds
+                        ? null
+                        : () => _adjustPause(index, pauseEditStepSeconds),
+                    icon: const Icon(Icons.add),
+                  ),
+                ],
+              ),
+          ],
           const SizedBox(height: 16),
           Text(l10n.backgroundSounds),
           DropdownButton<String>(

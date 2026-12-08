@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/auth/auth_tokens.dart';
+import 'package:medito/models/track/track_preset.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/repositories/track/track_repository.dart';
 import 'package:medito/services/network/auth_api_service.dart';
@@ -65,7 +66,7 @@ class _RenderFixture {
   _RenderFixture(List<Future<HttpClientResponse> Function()> responses) {
     final client = _Client();
     var index = 0;
-    when(() => client.postUrl(any())).thenAnswer((invocation) async {
+    Future<HttpClientRequest> handleUrl(Invocation invocation) async {
       final uri = invocation.positionalArguments.single as Uri;
       paths.add(uri);
       final respond = responses[index++];
@@ -81,7 +82,11 @@ class _RenderFixture {
       });
       when(request.close).thenAnswer((_) => respond());
       return request;
-    });
+    }
+
+    when(() => client.getUrl(any())).thenAnswer(handleUrl);
+    when(() => client.postUrl(any())).thenAnswer(handleUrl);
+    when(() => client.deleteUrl(any())).thenAnswer(handleUrl);
     when(auth.getStoredRefreshToken).thenAnswer((_) async => 'refresh');
     when(() => auth.refreshToken('refresh')).thenAnswer(
       (_) async => AuthTokens(
@@ -203,5 +208,156 @@ void main() {
     pending.complete(_ok());
     await result;
     expect(fixture.tokens, ['Bearer old', 'Bearer new']);
+  });
+
+  test('envía selectedParts al renderizar una meditación armable', () async {
+    final fixture = _RenderFixture([() async => _ok()]);
+    final rendered = await fixture.repository.renderTrack(
+      'practice',
+      'revision-mod',
+      ['refugio', 'shamatha'],
+      [45000],
+      selectedParts: const [
+        {'partId': 'refugio', 'variantId': 'short'},
+        {'partId': 'shamatha', 'variantId': null},
+      ],
+    );
+    expect(rendered, _result);
+    expect(fixture.paths.single.path, 'tracks/practice/render');
+    expect(fixture.bodies.single, {
+      'partsRevision': 'revision-mod',
+      'partIds': ['refugio', 'shamatha'],
+      'pausesMs': [45000],
+      'selectedParts': [
+        {'partId': 'refugio', 'variantId': 'short'},
+        {'partId': 'shamatha'},
+      ],
+    });
+  });
+
+  test('propaga ApiRejectedError modular_entitlement_required en 403', () async {
+    final fixture = _RenderFixture([
+      () async => _Response(
+        HttpStatus.forbidden,
+        jsonEncode({
+          'code': 'modular_entitlement_required',
+          'error': 'Requiere membresía activa.',
+        }),
+      ),
+    ]);
+    await expectLater(
+      fixture.render(),
+      throwsA(
+        isA<ApiRejectedError>()
+            .having((e) => e.statusCode, 'statusCode', 403)
+            .having((e) => e.code, 'code', 'modular_entitlement_required'),
+      ),
+    );
+  });
+
+  test('lista, guarda y elimina configuraciones de partes en servidor', () async {
+    final fixture = _RenderFixture([
+      () async => _Response(
+        HttpStatus.ok,
+        jsonEncode({
+          'results': [
+            {
+              'id': 'preset-1',
+              'name': 'Mañana',
+              'isLastUsed': false,
+              'config': {
+                'selectedParts': [
+                  {
+                    'id': 'refugio',
+                    'enabled': true,
+                    'variant': 'short',
+                    'pauseAfterSeconds': 30,
+                  },
+                  {
+                    'id': 'shamatha',
+                    'enabled': true,
+                    'variant': 'full',
+                    'pauseAfterSeconds': 0,
+                  },
+                ],
+              },
+            },
+          ],
+        }),
+      ),
+      () async => _Response(
+        HttpStatus.created,
+        jsonEncode({
+          'id': 'preset-2',
+          'name': 'Breve',
+          'isLastUsed': true,
+          'selectedParts': [
+            {'partId': 'refugio', 'variantId': 'silence', 'enabled': true},
+            {'partId': 'shamatha', 'enabled': true},
+          ],
+          'pausesMs': [15000],
+        }),
+      ),
+      () async => _Response(HttpStatus.noContent, ''),
+    ]);
+
+    final listed = await fixture.repository.listTrackPresets('practice');
+    expect(listed, hasLength(1));
+    expect(listed.single.id, 'preset-1');
+    expect(listed.single.pausesMs, [30000]);
+
+    const toSave = TrackPreset(
+      id: '',
+      name: 'Breve',
+      isLastUsed: true,
+      selectedParts: [
+        SelectedPartChoice(partId: 'refugio', variantId: 'silence'),
+        SelectedPartChoice(partId: 'shamatha'),
+      ],
+      pausesMs: [15000],
+    );
+    final saved = await fixture.repository.saveTrackPreset('practice', toSave);
+    expect(saved.id, 'preset-2');
+    expect(saved.isLastUsed, isTrue);
+
+    await fixture.repository.deleteTrackPreset('practice', 'preset-1');
+    expect(fixture.paths.map((uri) => uri.path), [
+      'tracks/practice/presets',
+      'tracks/practice/presets',
+      'tracks/practice/presets/preset-1',
+    ]);
+  });
+
+  test('usa respaldo local en SharedPreferences cuando no hay conexión', () async {
+    final fixture = _RenderFixture([
+      () async => throw const SocketException('Network unreachable'),
+      () async => throw const SocketException('Network unreachable'),
+      () async => throw const SocketException('Network unreachable'),
+      () async => throw const SocketException('Network unreachable'),
+    ]);
+
+    const offlinePreset = TrackPreset(
+      id: '',
+      name: 'Sin red',
+      isLastUsed: true,
+      selectedParts: [
+        SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+        SelectedPartChoice(partId: 'shamatha'),
+      ],
+      pausesMs: [20000],
+    );
+
+    final saved = await fixture.repository.saveTrackPreset(
+      'practice',
+      offlinePreset,
+    );
+    expect(saved.id, startsWith('local-'));
+
+    final listed = await fixture.repository.listTrackPresets('practice');
+    expect(listed, [saved]);
+
+    await fixture.repository.deleteTrackPreset('practice', saved.id);
+    final afterDelete = await fixture.repository.listTrackPresets('practice');
+    expect(afterDelete, isEmpty);
   });
 }

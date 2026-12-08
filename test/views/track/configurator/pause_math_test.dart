@@ -53,4 +53,95 @@ void main() {
     expect(clampPauses([-5, 700, 4], 800), [0, 600, 4]);
     expect(clampPauses([400, 200], 0), [0, 0]);
   });
+
+  group('pausas ponderadas para meditaciones armables', () {
+    test('respeta el piso minPauseSeconds y nunca recorta por debajo', () {
+      const specs = [
+        PauseGapSpec(
+          minPauseSeconds: 15,
+          allowExtraSilence: true,
+          silenceWeight: 100,
+        ),
+        PauseGapSpec(
+          minPauseSeconds: 30,
+          allowExtraSilence: true,
+          silenceWeight: 200,
+        ),
+      ];
+      expect(minPauseTotal(specs), 45);
+      expect(distributeWeightedPauses(specs, 20), [15, 30]);
+      expect(distributeWeightedPauses(specs, 45), [15, 30]);
+      expect(clampWeightedPauses([5, 10], specs, 20), [15, 30]);
+    });
+
+    test('fija las partes con allowExtraSilence en falso en su mínimo', () {
+      const specs = [
+        PauseGapSpec(
+          minPauseSeconds: 10,
+          allowExtraSilence: false,
+          silenceWeight: 0,
+        ),
+        PauseGapSpec(
+          minPauseSeconds: 30,
+          allowExtraSilence: true,
+          silenceWeight: 100,
+        ),
+        PauseGapSpec(
+          minPauseSeconds: 30,
+          allowExtraSilence: true,
+          silenceWeight: 200,
+        ),
+      ];
+      expect(distributeWeightedPauses(specs, 160), [10, 60, 90]);
+      expect(distributeWeightedPauses(specs, 1000), [10, 390, 600]);
+      expect(maxPauseBudgetForSpecs(specs, 120000), 1210);
+    });
+
+    test('reparte silencio extra proporcionalmente según silenceWeight', () {
+      const specs = [
+        PauseGapSpec(minPauseSeconds: 20, silenceWeight: 1.0),
+        PauseGapSpec(minPauseSeconds: 20, silenceWeight: 3.0),
+      ];
+      // 120s extra repartidos 1:3 -> +30s y +90s sobre los 20s mínimos.
+      expect(distributeWeightedPauses(specs, 160), [50, 110]);
+    });
+
+    test('respeta el tope máximo por pausa y por sesión con restos exactos', () {
+      const specs = [
+        PauseGapSpec(
+          minPauseSeconds: 10,
+          allowExtraSilence: false,
+          silenceWeight: 0,
+        ),
+        PauseGapSpec(
+          minPauseSeconds: 20,
+          allowExtraSilence: true,
+          silenceWeight: 100,
+        ),
+        PauseGapSpec(
+          minPauseSeconds: 20,
+          allowExtraSilence: true,
+          silenceWeight: 100,
+        ),
+      ];
+      // Voz de 6600s -> quedan 600s de presupuesto total para las 3 pausas.
+      final budget = maxPauseBudgetForSpecs(specs, 6600000);
+      expect(budget, 600);
+      final distributed = distributeWeightedPauses(
+        specs,
+        budget,
+        includeRemainder: true,
+      );
+      expect(distributed[0], 10);
+      expect(pauseTotal(distributed), 600);
+      expect(distributed[1], 295);
+      expect(distributed[2], 295);
+    });
+
+    test('maneja lista vacía cuando solo queda una parte activa', () {
+      expect(distributeWeightedPauses(const [], 300), isEmpty);
+      expect(clampWeightedPauses(const [30], const [], 300), isEmpty);
+      expect(maxPauseBudgetForSpecs(const [], 60000), 0);
+    });
+  });
 }

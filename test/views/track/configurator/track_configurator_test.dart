@@ -7,6 +7,7 @@ import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/background_sounds/background_sounds_model.dart';
 import 'package:medito/models/track/track.dart';
+import 'package:medito/models/track/track_preset.dart';
 import 'package:medito/providers/auth/auth_state_provider.dart';
 import 'package:medito/repositories/track/track_repository.dart';
 import 'package:medito/views/player/player_view.dart';
@@ -315,6 +316,325 @@ void main() {
     expect(repository.fetched, ['practice', 'practice']);
     expect(player.prepared, isEmpty);
     expect(prefs.get(_soundKey), isNull);
+  });
+
+  group('meditaciones armables', () {
+    const modularPractice = Track(
+      id: 'practice',
+      title: 'Práctica armable',
+      description: 'Descripción',
+      coverUrl: 'https://images.medito.space/cover.jpg',
+      isPublished: true,
+      hasBackgroundSound: false,
+      artist: TrackArtist(name: 'Guía', path: ''),
+      partsRevision: 'mod-rev-1',
+      modularEntitled: true,
+      parts: [
+        TrackPart(
+          id: 'refugio',
+          title: 'Refugio',
+          durationMs: 60000,
+          defaultPauseAfterMs: 10000,
+          sectionGroup: 'preliminares',
+          optional: true,
+          defaultEnabled: true,
+          minPauseAfterMs: 10000,
+          allowExtraSilence: false,
+          silenceWeight: 0,
+          variants: [
+            TrackPartVariant(
+              id: 'full',
+              label: 'Completa',
+              kind: 'full',
+              durationMs: 60000,
+            ),
+            TrackPartVariant(
+              id: 'short',
+              label: 'Corta',
+              kind: 'short',
+              durationMs: 30000,
+            ),
+            TrackPartVariant(
+              id: 'silence',
+              label: 'Silencio',
+              kind: 'silence',
+              durationMs: 20000,
+            ),
+          ],
+        ),
+        TrackPart(
+          id: 'shamatha',
+          title: 'Atención plena',
+          durationMs: 120000,
+          defaultPauseAfterMs: 30000,
+          sectionGroup: 'practica',
+          optional: false,
+          defaultEnabled: true,
+          minPauseAfterMs: 30000,
+          allowExtraSilence: true,
+          silenceWeight: 100,
+        ),
+        TrackPart(
+          id: 'dedicatoria',
+          title: 'Dedicatoria de mérito',
+          durationMs: 40000,
+          defaultPauseAfterMs: 0,
+          sectionGroup: 'dedicatoria',
+          optional: true,
+          defaultEnabled: true,
+        ),
+      ],
+    );
+
+    testWidgets(
+      'permite comenzar con un toque usando los valores recomendados',
+      (tester) async {
+        final repository = ConfiguratorTestRepository({
+          'practice': modularPractice,
+        });
+        final player = ConfiguratorTestPlayer();
+        await tester.pumpWidget(
+          configuratorTestApp(
+            home: _screen,
+            repository: repository,
+            player: player,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.text('Personalizar partes'), findsOneWidget);
+        // Vista por defecto limpia sin lista expandida de pausas individuales.
+        expect(find.text('Pausas entre la voz'), findsNothing);
+        // Mínimo recomendado: 60+120+40 = 220s voz + 10+30 = 40s pausas mínimas = 260s (4:20).
+        expect(find.text('4:20'), findsOneWidget);
+        expect(tester.widget<Slider>(find.byType(Slider)).min, 260);
+
+        final start = find.text('Comenzar');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.idle();
+
+        final (id, revision, partIds, pausesMs) = repository.requests.single;
+        expect(id, 'practice');
+        expect(revision, 'mod-rev-1');
+        expect(partIds, ['refugio', 'shamatha', 'dedicatoria']);
+        expect(pausesMs, [10000, 30000]);
+        expect(repository.selectedPartsRequests.single, [
+          {'partId': 'refugio'},
+          {'partId': 'shamatha'},
+          {'partId': 'dedicatoria'},
+        ]);
+        expect(player.prepared, hasLength(1));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'abre Personalizar partes, cambia corta/silencio/saltar y guarda preset',
+      (tester) async {
+        final repository = ConfiguratorTestRepository({
+          'practice': modularPractice,
+        });
+        final player = ConfiguratorTestPlayer();
+        await tester.pumpWidget(
+          configuratorTestApp(
+            home: _screen,
+            repository: repository,
+            player: player,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        final customizeButton = find.text('Personalizar partes');
+        await tester.ensureVisible(customizeButton);
+        await tester.tap(customizeButton);
+        await tester.pumpAndSettle();
+
+        expect(find.text('Preliminares'), findsOneWidget);
+        expect(find.text('Práctica principal'), findsOneWidget);
+        expect(find.text('Dedicatoria'), findsOneWidget);
+
+        // Cambia Refugio a Corta y luego a Silencio.
+        await tester.tap(find.text('Corta'));
+        await tester.pump();
+        expect(find.text('3:50'), findsOneWidget);
+
+        await tester.tap(find.text('Silencio'));
+        await tester.pump();
+        expect(find.text('3:40'), findsOneWidget);
+
+        // Salta Dedicatoria (el segundo botón Saltar corresponde a Dedicatoria).
+        final skipChips = find.text('Saltar');
+        await tester.ensureVisible(skipChips.last);
+        await tester.tap(skipChips.last);
+        await tester.pump();
+
+        // Guarda la configuración con nombre.
+        final saveButton = find.text('Guardar configuración');
+        await tester.ensureVisible(saveButton);
+        await tester.tap(saveButton);
+        await tester.pump();
+        await tester.enterText(
+          find.byType(TextField),
+          'Mi práctica matutina',
+        );
+        await tester.tap(
+          find.widgetWithText(ElevatedButton, 'Guardar configuración'),
+        );
+        await tester.pumpAndSettle();
+
+        expect(find.text('Configuración guardada'), findsOneWidget);
+        expect(
+          repository.savedPresets.any((p) => p.name == 'Mi práctica matutina'),
+          isTrue,
+        );
+
+        // Aplica y vuelve al configurador.
+        await tester.tap(find.text('Continuar'));
+        await tester.pumpAndSettle();
+
+        final start = find.text('Comenzar');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.idle();
+
+        final (_, _, partIds, pausesMs) = repository.requests.single;
+        expect(partIds, ['refugio', 'shamatha']);
+        expect(pausesMs, [10000]);
+        expect(repository.selectedPartsRequests.single, [
+          {'partId': 'refugio', 'variantId': 'silence'},
+          {'partId': 'shamatha'},
+        ]);
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets('restaura automáticamente la última elección guardada', (
+      tester,
+    ) async {
+      final repository = ConfiguratorTestRepository(
+        {'practice': modularPractice},
+        initialPresets: {
+          'practice': const [
+            TrackPreset(
+              id: 'last-1',
+              name: 'Última elección',
+              isLastUsed: true,
+              selectedParts: [
+                SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+                SelectedPartChoice(partId: 'shamatha'),
+                SelectedPartChoice(partId: 'dedicatoria', enabled: false),
+              ],
+              pausesMs: [10000],
+            ),
+          ],
+        },
+      );
+      await tester.pumpWidget(
+        configuratorTestApp(
+          home: _screen,
+          repository: repository,
+          player: ConfiguratorTestPlayer(),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+
+      // 30s (refugio corta) + 120s (shamatha) + 10s pausa = 160s = 2:40.
+      expect(find.text('2:40'), findsOneWidget);
+
+      final start = find.text('Comenzar');
+      await tester.ensureVisible(start);
+      await tester.tap(start);
+      await tester.idle();
+
+      expect(repository.selectedPartsRequests.single, [
+        {'partId': 'refugio', 'variantId': 'short'},
+        {'partId': 'shamatha'},
+      ]);
+      await tester.pumpWidget(const SizedBox());
+    });
+
+    testWidgets(
+      'honra modularEntitled=false: permite inicio con un toque y avisa al personalizar',
+      (tester) async {
+        final unentitled = modularPractice.copyWith(modularEntitled: false);
+        final repository = ConfiguratorTestRepository({'practice': unentitled});
+        final player = ConfiguratorTestPlayer();
+        await tester.pumpWidget(
+          configuratorTestApp(
+            home: _screen,
+            repository: repository,
+            player: player,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // Muestra aviso sereno y bloquea el control deslizante de duración.
+        expect(
+          find.textContaining('Personalizar partes y pausas requiere membresía'),
+          findsOneWidget,
+        );
+        expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+
+        // Tocar Personalizar partes NO abre la hoja modal; muestra aviso sereno.
+        final customize = find.text('Personalizar partes');
+        await tester.ensureVisible(customize);
+        await tester.tap(customize);
+        await tester.pump();
+        expect(find.text('Preliminares'), findsNothing);
+
+        // Iniciar con un toque sigue funcionando sin problemas con los defaults.
+        final start = find.text('Comenzar');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.idle();
+
+        expect(repository.requests, hasLength(1));
+        expect(player.prepared, hasLength(1));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'maneja ApiRejectedError(modular_entitlement_required) sin fallar',
+      (tester) async {
+        final repository = ConfiguratorTestRepository({
+          'practice': modularPractice,
+        })
+          ..render = () async => throw const ApiRejectedError(
+            statusCode: 403,
+            code: 'modular_entitlement_required',
+            message: 'Requiere membresía activa.',
+          );
+        final player = ConfiguratorTestPlayer();
+        await tester.pumpWidget(
+          configuratorTestApp(
+            home: _screen,
+            repository: repository,
+            player: player,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        final start = find.text('Comenzar');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
+
+        expect(
+          find.textContaining('Personalizar partes y pausas requiere membresía'),
+          findsWidgets,
+        );
+        expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
+        expect(player.prepared, isEmpty);
+      },
+    );
   });
 }
 

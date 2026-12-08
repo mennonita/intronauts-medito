@@ -19,6 +19,7 @@ import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/local_all_stats.dart';
 import 'package:medito/models/models.dart';
 import 'package:medito/models/timer/timer_session.dart';
+import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/providers/notification/reminder_provider.dart';
 import 'package:medito/providers/providers.dart';
 import 'package:medito/providers/review_service_provider.dart';
@@ -44,7 +45,9 @@ import 'package:medito/views/player/widgets/bottom_actions/bottom_action_bar.dar
 import 'package:medito/views/root/root_page_view.dart';
 import 'package:medito/widgets/medito_icon.dart';
 import 'package:medito/widgets/snackbar_widget.dart';
+import 'package:uuid/uuid.dart';
 
+import 'bardo_dedication_card.dart';
 import 'timer_completion_summary.dart';
 import 'widgets/account_prompt_card.dart';
 import 'widgets/animated_end_screen_section.dart';
@@ -88,6 +91,9 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
     with TickerProviderStateMixin {
   final _analytics = FirebaseAnalyticsService();
   late final _shareAccount = widget.shareAccount ?? ShareAccount();
+  late final String _bardoSessionId = widget.request.timerRunId.isNotEmpty
+      ? widget.request.timerRunId
+      : const Uuid().v4();
   bool _checkedMilestone = false;
 
   void _checkMilestone() {
@@ -367,6 +373,8 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
                     icon: const Icon(Icons.share_outlined),
                     label: Text(AppLocalizations.of(context)!.share),
                   ),
+                if (ref.watch(featuresProvider).bardo)
+                  BardoDedicationCard(sessionId: _bardoSessionId),
                 SlideTransition(
                   position: _reminderSlideAnimation,
                   child: FadeTransition(

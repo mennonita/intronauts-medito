@@ -9,6 +9,7 @@ import 'package:medito/models/me/me_model.dart';
 import 'package:medito/models/player/playback_request.dart';
 import 'package:medito/models/tags/tag_model.dart';
 import 'package:medito/models/track/track.dart';
+import 'package:medito/models/track/track_preset.dart';
 import 'package:medito/providers/background_sounds/background_sounds_notifier.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/me/me_provider.dart';
@@ -99,12 +100,24 @@ const renderedPractice = (
 );
 
 class ConfiguratorTestRepository extends Fake implements TrackRepository {
-  ConfiguratorTestRepository(this.tracks);
+  ConfiguratorTestRepository(
+    this.tracks, {
+    Map<String, List<TrackPreset>>? initialPresets,
+  }) : presetsByTrack = {
+         if (initialPresets != null)
+           for (final entry in initialPresets.entries)
+             entry.key: List<TrackPreset>.of(entry.value),
+       };
 
   final Map<String, Track> tracks;
+  final Map<String, List<TrackPreset>> presetsByTrack;
   Future<RenderedTrack> Function()? render;
   final fetched = <String>[];
   final requests = <(String, String, List<String>, List<int>)>[];
+  final selectedPartsRequests = <List<Map<String, String?>>?>[];
+  final savedPresets = <TrackPreset>[];
+  final deletedPresetIds = <String>[];
+  int _presetSeq = 0;
 
   @override
   Future<Track> fetchTrack(String trackId) async {
@@ -117,10 +130,53 @@ class ConfiguratorTestRepository extends Fake implements TrackRepository {
     String trackId,
     String partsRevision,
     List<String> partIds,
-    List<int> pausesMs,
-  ) async {
+    List<int> pausesMs, {
+    List<Map<String, String?>>? selectedParts,
+  }) async {
     requests.add((trackId, partsRevision, partIds, pausesMs));
+    selectedPartsRequests.add(selectedParts);
     return render == null ? renderedPractice : render!();
+  }
+
+  @override
+  Future<List<TrackPreset>> listTrackPresets(String trackId) async {
+    return List<TrackPreset>.of(
+      presetsByTrack[trackId] ?? const <TrackPreset>[],
+    );
+  }
+
+  @override
+  Future<TrackPreset> saveTrackPreset(
+    String trackId,
+    TrackPreset preset,
+  ) async {
+    final saved = preset.id.isNotEmpty
+        ? preset
+        : preset.copyWith(id: 'preset-${++_presetSeq}');
+    final existing = presetsByTrack.putIfAbsent(trackId, () => <TrackPreset>[]);
+    final next = <TrackPreset>[
+      for (final item in existing)
+        if (item.id != saved.id)
+          saved.isLastUsed && item.isLastUsed
+              ? item.copyWith(isLastUsed: false)
+              : item,
+      saved,
+    ];
+    presetsByTrack[trackId] = next;
+    savedPresets.add(saved);
+    return saved;
+  }
+
+  @override
+  Future<void> deleteTrackPreset(String trackId, String presetId) async {
+    deletedPresetIds.add(presetId);
+    final existing = presetsByTrack[trackId];
+    if (existing != null) {
+      presetsByTrack[trackId] = [
+        for (final item in existing)
+          if (item.id != presetId) item,
+      ];
+    }
   }
 }
 
