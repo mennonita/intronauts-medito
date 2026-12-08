@@ -5,11 +5,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:medito/firebase_options.dart';
+import 'package:medito/config/brand.dart';
+import 'package:medito/config/brand_firebase_options.dart';
 import 'package:medito/providers/notification/reminder_provider.dart';
 import 'package:medito/services/reminders/reminder_launch_action.dart';
 import 'package:medito/utils/utils.dart';
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -99,10 +99,11 @@ class FirebaseMessagingHandler {
       return;
     }
 
-    _channel = const AndroidNotificationChannel(
+    final appName = brandAppName();
+    _channel = AndroidNotificationChannel(
       'high_importance_channel', // id
-      'Medito Notifications', // title
-      description: 'Stay up-to-date with the latest from Medito', // description
+      'Notificaciones de $appName', // title
+      description: 'Recibe las novedades de $appName', // description
       importance: Importance.high,
     );
 
@@ -379,11 +380,10 @@ class FirebaseMessagingHandler {
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   if (isMockMode || !firebaseEnabled) return;
-  // Initialize Firebase if needed (for background isolates)
+  // Inicializa Firebase con las opciones de la marca (para aislados en segundo plano).
   try {
-    await Firebase.initializeApp(
-      options: DefaultFirebaseOptions.currentPlatform,
-    );
+    final initialized = await BrandFirebaseOptions.initializeIfConfigured();
+    if (!initialized) return;
   } catch (e) {
     // Firebase might already be initialized
     if (kDebugMode) {

@@ -91,7 +91,8 @@ class TimerStartWidget : GlanceAppWidget() {
         maxWidth: Dp,
         modifier: GlanceModifier,
     ) {
-        val uri = Uri.parse("org.meditofoundation://medito/timer/start?$query&source=home_widget&widget=timer")
+        val scheme = context.getString(R.string.app_url_scheme)
+        val uri = Uri.parse("$scheme://medito/timer/start?$query&source=home_widget&widget=timer")
         val intent = Intent(Intent.ACTION_VIEW, uri)
             .setPackage(context.packageName)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)

@@ -1,0 +1,9 @@
+// Identidad nativa de Intronauts en iOS (centralizada en un solo archivo).
+APP_BUNDLE_ID = app.intronauts.mobile
+APP_WIDGET_BUNDLE_ID = app.intronauts.mobile.widget
+APP_GROUP_ID = group.app.intronauts.mobile.widget
+APP_DISPLAY_NAME = Intronauts
+APP_URL_SCHEME = app.intronauts.mobile
+APP_ASSOCIATED_DOMAIN = intronauts.app
+APP_MERCHANT_ID = merchant.app.intronauts.mobile
+FIREBASE_PLIST_NAME = GoogleService-Info-Intronauts

@@ -1,0 +1,4 @@
+// Marca activa por defecto para compilaciones de Xcode.
+// Para compilar Casa Tíbet, cambia esta línea a BrandCasaTibet.xcconfig o pasa
+// -xcconfig ios/Flutter/BrandCasaTibet.xcconfig en xcodebuild.
+#include "BrandIntronauts.xcconfig"

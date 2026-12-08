@@ -69,11 +69,10 @@ Finder _dropdownFor(String label) => find.descendant(
 );
 
 void main() {
-  test('el intervalo distingue un minuto de varios en los tres idiomas', () {
+  test('el intervalo distingue un minuto de varios en los idiomas soportados', () {
     for (final (locale, singular, plural) in [
       ('es', 'Cada 1 minuto', 'Cada 5 minutos'),
       ('en', 'Every 1 minute', 'Every 5 minutes'),
-      ('de', 'Jede Minute', 'Alle 5 Minuten'),
     ]) {
       final l10n = lookupAppLocalizations(Locale(locale));
       expect(l10n.timerBellEvery(1), singular);

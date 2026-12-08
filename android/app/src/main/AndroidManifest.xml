@@ -125,7 +125,7 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <data android:scheme="org.meditofoundation" />
+                <data android:scheme="${appUrlScheme}" />
                 <data android:host="medito" />
             </intent-filter>
 
@@ -137,7 +137,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="https" />
-                <data android:host="medito.app" />
+                <data android:host="${hostName}" />
                 <data android:pathPrefix="/tracks/" />
                 <data android:pathPrefix="/packs/" />
                 <data android:pathPrefix="/otp/" />
@@ -152,7 +152,7 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="https" />
-                <data android:host="medito.app" />
+                <data android:host="${hostName}" />
             </intent-filter>
 
             <!-- Health Connect: shown when the user taps "About this permission" -->

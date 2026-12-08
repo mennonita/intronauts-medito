@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/l10n/app_localizations_es.dart';
 
-const _locales = ['es', 'en', 'de'];
+const _locales = ['es', 'en'];
 
 const _variantDays = [1, 2, 3];
 const _variantCount = 5;
@@ -37,12 +37,6 @@ const _bannedByLocale = <String, List<String>>{
     'streak', 'momentum', 'habit', 'check-in', 'restart', 'reset', 'progress',
     'goal', 'you can', 'back on track',
     'help you', 'better', 'stress', 'anxiety',
-  ],
-  'de': [
-    'tag', 'woche', 'monat', 'seit',
-    'serie', 'gewohnheit', 'schwung', 'fortschritt', 'ziel', 'neustart',
-    'du schaffst',
-    'hilft', 'besser', 'stress', 'angst',
   ],
 };
 

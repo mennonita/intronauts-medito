@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:home_widget/home_widget.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/models/local_all_stats.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
@@ -13,7 +14,7 @@ import '../constants/strings/shared_preference_constants.dart';
 import '../utils/logger.dart';
 
 class HomeWidgetService {
-  static const String _appGroupId = 'group.org.medito.widget';
+  static String get _appGroupId => brandWidgetGroupId();
 
   // Coalesces rapid back-to-back broadcast requests into a single platform
   // round trip. Multiple sources (stats refresh, up-next change, theme change)

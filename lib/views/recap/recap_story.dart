@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/styles/widget_styles.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/stats_provider.dart';
@@ -320,7 +321,11 @@ class _RecapSlide extends StatelessWidget {
       recap.otherPercent,
     );
     final (heading, title, details) = switch (slide) {
-      _Slide.cover => (null, l10n.recapTitle(recap.year), const <String>[]),
+      _Slide.cover => (
+        null,
+        brandCopy(l10n.recapTitle(recap.year)),
+        const <String>[],
+      ),
       _Slide.minutes => switch (recap.minutesQuality) {
         RecapMinutesQuality.exact => (
           null,

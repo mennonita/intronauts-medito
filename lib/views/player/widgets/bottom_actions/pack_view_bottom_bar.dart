@@ -1,3 +1,4 @@
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/colors/color_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -136,7 +137,7 @@ class _PackViewBottomBarState extends ConsumerState<PackViewBottomBar> {
               onTap: () => addToSiri(
                 title: '${l10n.open} ${widget.packName}',
                 id: widget.packId,
-                url: 'org.meditofoundation://packs/${widget.packId}',
+                url: '${brandUrlScheme()}://packs/${widget.packId}',
               ),
               semanticLabel: l10n.addToSiri,
             )

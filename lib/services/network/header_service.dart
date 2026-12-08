@@ -1,5 +1,6 @@
 import '../../utils/logger.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:medito/config/brand_firebase_options.dart';
 import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/models/models.dart';
 import 'package:medito/services/network/http_api_service.dart';
@@ -14,7 +15,9 @@ class HeaderService {
   }
 
   void _initFcmTokenListener() {
-    if (isMockMode || !firebaseEnabled) return;
+    if (isMockMode || !firebaseEnabled || !BrandFirebaseOptions.isInitialized) {
+      return;
+    }
     FirebaseMessaging.instance.onTokenRefresh.listen((fcmToken) {
       _fcmToken = fcmToken;
       _updateHeaders();
@@ -22,7 +25,7 @@ class HeaderService {
   }
 
   Future<void> initialise() async {
-    if (isMockMode || !firebaseEnabled) {
+    if (isMockMode || !firebaseEnabled || !BrandFirebaseOptions.isInitialized) {
       _updateHeaders();
       return;
     }

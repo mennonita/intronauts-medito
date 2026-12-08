@@ -4,6 +4,7 @@ import 'dart:io' show Platform;
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/constants/types/type_constants.dart';
@@ -164,14 +165,16 @@ class DeepLinkService {
     final timerLaunch = TimerLaunch.fromUri(uri);
     if (timerLaunch != null) return () => routes.openTimerLaunch(timerLaunch);
 
-    final segments = switch ((uri.scheme, uri.host)) {
-      ('org.meditofoundation', 'medito') ||
-      ('https', 'medito.app') => uri.pathSegments,
-      ('org.meditofoundation', _) => [uri.host, ...uri.pathSegments],
-      ('https', FourthwallService.shopDomain) => [
-        TypeConstants.url,
-        uri.toString(),
-      ],
+    final isBrandScheme =
+        uri.scheme == brandUrlScheme() || uri.scheme == 'org.meditofoundation';
+    final isBrandHttps =
+        uri.scheme == 'https' &&
+        (uri.host == brandHostName() || uri.host == 'medito.app');
+    final segments = switch ((isBrandScheme, isBrandHttps, uri.host)) {
+      (true, _, 'medito') || (_, true, _) => uri.pathSegments,
+      (true, _, _) => [uri.host, ...uri.pathSegments],
+      _ when uri.scheme == 'https' && uri.host == FourthwallService.shopDomain =>
+        [TypeConstants.url, uri.toString()],
       _ => null,
     };
     if (segments == null) {
@@ -235,8 +238,8 @@ class DeepLinkService {
       // Include the track id when present so we can correlate widget taps
       // with content (Up Next widget only). Normalise across the two URI
       // forms used by the widgets:
-      //   Android: org.meditofoundation://medito/tracks/{id}?…
-      //   iOS:     org.meditofoundation://tracks/{id}?…
+      //   Android: <brandUrlScheme>://medito/tracks/{id}?…
+      //   iOS:     <brandUrlScheme>://tracks/{id}?…
       final normalised = uri.host == 'medito'
           ? uri.pathSegments
           : <String>[uri.host, ...uri.pathSegments];

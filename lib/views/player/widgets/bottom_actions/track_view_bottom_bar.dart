@@ -1,3 +1,4 @@
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/colors/color_constants.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -153,7 +154,7 @@ class _TrackViewBottomBarState extends ConsumerState<TrackViewBottomBar> {
               onTap: () => addToSiri(
                 title: '${l10n.open} ${widget.trackTitle}',
                 id: widget.trackId,
-                url: 'org.meditofoundation://tracks/${widget.trackId}',
+                url: '${brandUrlScheme()}://tracks/${widget.trackId}',
               ),
               semanticLabel: l10n.addToSiri,
             )

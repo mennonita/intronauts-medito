@@ -16,8 +16,14 @@ class AppDelegate: FlutterAppDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        // Initialize Firebase
-        FirebaseApp.configure()
+        // Configura Firebase solo si existe el plist específico de esta marca en el bundle.
+        if let plistName = Bundle.main.object(forInfoDictionaryKey: "FIREBASE_PLIST_NAME") as? String,
+           !plistName.isEmpty,
+           !plistName.contains("$("),
+           let plistPath = Bundle.main.path(forResource: plistName, ofType: "plist"),
+           let options = FirebaseOptions(contentsOfFile: plistPath) {
+            FirebaseApp.configure(options: options)
+        }
         
         // Initialize Facebook SDK
         ApplicationDelegate.shared.application(
@@ -145,7 +151,8 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     private func presentAddVoiceShortcutUI(title: String, id: String, url: String) {
-        let activity = NSUserActivity(activityType: "org.meditofoundation")
+        let activityType = Bundle.main.bundleIdentifier ?? "app.intronauts.mobile"
+        let activity = NSUserActivity(activityType: activityType)
         activity.title = title
         activity.userInfo = ["url": url]
         activity.isEligibleForSearch = true

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'animated_end_screen_section.dart';
 import 'dart:io';
 
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
@@ -378,7 +379,10 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
                   child: Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      donationPageModel.title ?? 'Support Medito',
+                      brandCopy(
+                        donationPageModel.title ??
+                            'Support ${brandAppName()}',
+                      ),
                       textAlign: TextAlign.left,
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(
@@ -407,10 +411,12 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
             ),
             const SizedBox(height: 10),
             Text(
-              donationPageModel.text ??
-                  AppLocalizations.of(
-                    context,
-                  )!.meditoReliesOnYourDonationsToSurvive,
+              brandCopy(
+                donationPageModel.text ??
+                    AppLocalizations.of(
+                      context,
+                    )!.meditoReliesOnYourDonationsToSurvive,
+              ),
               textAlign: TextAlign.left,
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                 fontSize: 16,
@@ -430,7 +436,7 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
               Padding(
                 padding: const EdgeInsets.only(top: 14.0, right: 8),
                 child: Text(
-                  donationPageModel.footerText!,
+                  brandCopy(donationPageModel.footerText!),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontSize: 14,

@@ -2,7 +2,32 @@ import CoreText
 import Foundation
 import SwiftUI
 
-private let appGroupId = "group.org.medito.widget"
+private func infoPlistString(_ key: String) -> String? {
+    guard let raw = Bundle.main.object(forInfoDictionaryKey: key) as? String else { return nil }
+    let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty, !trimmed.contains("$(") else { return nil }
+    return trimmed
+}
+
+let widgetAppGroupId: String = {
+    if let configured = infoPlistString("APP_GROUP_ID") {
+        return configured
+    }
+    if let bundleId = Bundle.main.bundleIdentifier, bundleId.hasPrefix("mx.casatibet.") {
+        return "group.mx.casatibet.app.widget"
+    }
+    return "group.app.intronauts.mobile.widget"
+}()
+
+let widgetUrlScheme: String = {
+    if let configured = infoPlistString("APP_URL_SCHEME") {
+        return configured
+    }
+    if let bundleId = Bundle.main.bundleIdentifier, bundleId.hasPrefix("mx.casatibet.") {
+        return "mx.casatibet.app"
+    }
+    return "app.intronauts.mobile"
+}()
 
 /// Devuelve el inicio del día de práctica según la hora elegida en la app.
 func logicalDayStart(_ date: Date, offsetHours: Int, calendar: Calendar = .current) -> Date {
@@ -68,7 +93,7 @@ struct WidgetData {
     }
 
     static func load() -> WidgetData {
-        let defaults = UserDefaults(suiteName: appGroupId)
+        let defaults = UserDefaults(suiteName: widgetAppGroupId)
         let offsetHours = defaults?.integer(forKey: "day_boundary_offset_hours") ?? 0
         let returnsJSON = defaults?.string(forKey: "returns_data")?.data(using: .utf8)
         let returnsData = returnsJSON.flatMap {

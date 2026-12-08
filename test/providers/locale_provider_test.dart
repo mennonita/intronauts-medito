@@ -29,12 +29,14 @@ void main() {
     expect(c.read(localeProvider), const Locale('es'));
   });
 
-  test('un idioma elegido a mano se respeta', () async {
+  test('un idioma elegido a mano se respeta y los no soportados caen a español', () async {
     final c = await _container({
       SharedPreferenceConstants.localePreference: 'en',
     });
     expect(c.read(localeProvider), const Locale('en'));
+    await c.read(localeProvider.notifier).setLocale('es');
+    expect(c.read(localeProvider), const Locale('es'));
     await c.read(localeProvider.notifier).setLocale('de');
-    expect(c.read(localeProvider), const Locale('de'));
+    expect(c.read(localeProvider), const Locale('es'));
   });
 }

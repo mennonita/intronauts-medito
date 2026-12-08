@@ -1,3 +1,5 @@
+import 'package:medito/config/brand.dart';
+
 /// Ajustes para iniciar el temporizador desde un enlace, widget o atajo.
 class TimerLaunch {
   const TimerLaunch({
@@ -30,13 +32,20 @@ class TimerLaunch {
       minPrepSeconds == null &&
       sync == null;
 
+  static bool _isSupportedScheme(String scheme) =>
+      scheme == brandUrlScheme() || scheme == 'org.meditofoundation';
+
+  static bool _isSupportedHost(String host) =>
+      host == brandHostName() || host == 'medito.app';
+
   static TimerLaunch? fromUri(Uri uri) {
-    final isTimerStart = switch ((uri.scheme, uri.host, uri.path)) {
-      ('org.meditofoundation', 'medito', '/timer/start') ||
-      ('https', 'medito.app', '/timer/start') ||
-      ('org.meditofoundation', 'timer', '/start') => true,
-      _ => false,
-    };
+    final isTimerStart =
+        (_isSupportedScheme(uri.scheme) &&
+            ((uri.host == 'medito' && uri.path == '/timer/start') ||
+                (uri.host == 'timer' && uri.path == '/start'))) ||
+        (uri.scheme == 'https' &&
+            _isSupportedHost(uri.host) &&
+            uri.path == '/timer/start');
     if (!isTimerStart) return null;
 
     final query = uri.queryParameters;
@@ -55,12 +64,12 @@ class TimerLaunch {
   }
 
   static TimerLaunch? fromRoutePath(String path) {
-    final uri = Uri.tryParse('org.meditofoundation://medito/$path');
+    final uri = Uri.tryParse('${brandUrlScheme()}://medito/$path');
     return uri == null ? null : fromUri(uri);
   }
 
   Uri toUri() => Uri(
-    scheme: 'org.meditofoundation',
+    scheme: brandUrlScheme(),
     host: 'medito',
     path: '/timer/start',
     queryParameters: isEmpty

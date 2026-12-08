@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
@@ -152,7 +153,7 @@ class _ShopScreenState extends ConsumerState<ShopScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
                   sliver: SliverToBoxAdapter(
                     child: Text(
-                      l10n.shopSubtitle,
+                      brandCopy(l10n.shopSubtitle),
                       style: theme.textTheme.titleMedium,
                     ),
                   ),

@@ -24,11 +24,14 @@ bool get firebaseEnabled =>
     const String.fromEnvironment('FIREBASE_ENABLED', defaultValue: 'false') ==
     'true';
 
-/// True for builds made with `--flavor dev` (simulator/emulator and internal
-/// dev builds). These share the prod Firebase app ID and bundle ID, so any
-/// analytics they send lands in the prod GA4/Meta data; gate on this to keep
-/// them out.
-bool get isDevFlavor => appFlavor == 'dev';
+/// Verifica si un nombre de flavor corresponde a compilación de desarrollo
+/// (`dev`, `casaTibetDev`, `intronautsDev`, etc.).
+bool isDevFlavorName(String? flavor) =>
+    (flavor ?? '').trim().toLowerCase().endsWith('dev');
+
+/// True for builds made with a dev flavor (`dev`, `casaTibetDev`,
+/// `intronautsDev`). Gate prod-only analytics on this to keep dev traffic out.
+bool get isDevFlavor => isDevFlavorName(appFlavor);
 
 /// Enables small test-only shortcuts for end-to-end smoke runs without switching
 /// the app to full mock data.

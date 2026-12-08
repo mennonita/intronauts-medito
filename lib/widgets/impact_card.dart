@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 
@@ -26,7 +27,7 @@ class ImpactCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            AppLocalizations.of(context)!.impactCardTestimonial,
+            brandCopy(AppLocalizations.of(context)!.impactCardTestimonial),
             style: const TextStyle(
               color: Colors.white70,
               fontSize: 14,

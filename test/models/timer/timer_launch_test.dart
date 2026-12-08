@@ -1,9 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/models/timer/timer_launch.dart';
 import 'package:medito/models/timer/timer_session.dart';
 
 void main() {
-  const root = 'org.meditofoundation://medito/timer/start';
+  final root = '${brandUrlScheme()}://medito/timer/start';
 
   test('acepta el enlace principal, el enlace web y el enlace anterior', () {
     for (final link in [
@@ -66,7 +67,7 @@ void main() {
       minPrepSeconds: 10,
     );
     final uri = launch.toUri();
-    expect(uri.scheme, 'org.meditofoundation');
+    expect(uri.scheme, 'app.intronauts.mobile');
     expect(uri.host, 'medito');
     expect(uri.path, '/timer/start');
     final restored = TimerLaunch.fromUri(uri)!;

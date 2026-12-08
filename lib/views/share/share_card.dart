@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/strings/asset_constants.dart';
 import 'package:medito/constants/styles/widget_styles.dart';
 import 'package:medito/l10n/app_localizations.dart';
@@ -166,7 +167,7 @@ class ShareCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 8),
                       Text(
-                        l10n.shareBrand,
+                        brandCopy(l10n.shareBrand),
                         textScaler: TextScaler.noScaling,
                         style: secondary,
                       ),

@@ -1,4 +1,5 @@
 import 'package:flutter_stripe/flutter_stripe.dart';
+import 'package:medito/config/brand.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import '../../constants/http/http_constants.dart';
@@ -123,8 +124,8 @@ class MockPaymentServiceImpl implements PaymentService {
     final resolvedCountry = country ?? 'US';
     return PaymentConfigModel(
       publishableKey: 'pk_test_mock',
-      merchantIdentifier: 'merchant.com.medito.mock',
-      merchantName: 'Medito',
+      merchantIdentifier: 'merchant.${brandBundleId()}.mock',
+      merchantName: brandAppName(),
       countryCode: resolvedCountry,
       currencyCode: resolvedCurrency,
       supportedNetworks: const ['visa', 'mastercard', 'amex'],
@@ -156,8 +157,8 @@ class MockPaymentServiceImpl implements PaymentService {
     final resolvedCountry = country ?? 'US';
     return PaywallConfigModel(
       publishableKey: 'pk_test_mock',
-      merchantIdentifier: 'merchant.com.medito.mock',
-      merchantName: 'Medito',
+      merchantIdentifier: 'merchant.${brandBundleId()}.mock',
+      merchantName: brandAppName(),
       countryCode: resolvedCountry,
       currencyCode: resolvedCurrency,
       supportedNetworks: const ['visa', 'mastercard', 'amex'],

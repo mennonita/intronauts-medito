@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
@@ -208,7 +209,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        l10n.deleteAccountReasonSubtitle,
+                        brandCopy(l10n.deleteAccountReasonSubtitle),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: onSurface.withOpacityValue(0.7),
                         ),
@@ -334,7 +335,7 @@ class AccountDeletedScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    l10n.accountDeletedBody,
+                    brandCopy(l10n.accountDeletedBody),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: onSurface.withOpacityValue(0.75),

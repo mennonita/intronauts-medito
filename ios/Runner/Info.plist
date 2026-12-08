@@ -171,7 +171,7 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleName</key>
-	<string>$(BUNDLE_NAME)</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
@@ -251,8 +251,14 @@
 		<string>medito_stats_thread_identifier</string>
 		<string>medito-widget-update</string>
 	</array>
+	<key>APP_GROUP_ID</key>
+	<string>$(APP_GROUP_ID)</string>
+	<key>APP_URL_SCHEME</key>
+	<string>$(APP_URL_SCHEME)</string>
+	<key>FIREBASE_PLIST_NAME</key>
+	<string>$(FIREBASE_PLIST_NAME)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Intronauts</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>UIRequiresFullScreen</key>
 	<string>YES</string>
 	<key>FlutterDeepLinkingEnabled</key>
@@ -264,7 +270,7 @@
 			<string>Editor</string>
 			<key>CFBundleURLSchemes</key>
 			<array>
-				<string>org.meditofoundation</string>
+				<string>$(APP_URL_SCHEME)</string>
 			</array>
 		</dict>
 		<dict>
@@ -279,7 +285,7 @@
 	<key>FacebookClientToken</key>
 	<string>c1673e8cbf48dae1ffed9e0fb4f5d72b</string>
 	<key>FacebookDisplayName</key>
-	<string>Intronauts</string>
+	<string>$(APP_DISPLAY_NAME)</string>
 	<key>SKAdNetworkItems</key>
 	<array>
 		<dict>
@@ -421,7 +427,7 @@
 	</array>
 	<key>com.apple.developer.associated-domains</key>
 	<array>
-		<string>applinks:medito.app</string>
+		<string>applinks:$(APP_ASSOCIATED_DOMAIN)</string>
 	</array>
 	<key>NSSiriUsageDescription</key>
 	<string>Usa Siri para empezar una meditación o un temporizador.</string>
