@@ -1,6 +1,7 @@
 class SharedPreferenceConstants {
   static const sessionDurations = 'session_durations_v1';
   static const celebratedMilestones = 'milestones_celebrated';
+  static const String trackPartPausesPrefix = 'track_part_pauses_';
 
   static const String user = 'user';
   static const String bgSoundVolume = 'bgSoundVolume';

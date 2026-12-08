@@ -45,6 +45,13 @@ class MockHttpApiService extends HttpApiService {
   }
 
   @override
+  Future<Map<String, dynamic>> postRequestWithTimeout(
+    String path, {
+    dynamic body,
+    required Duration timeout,
+  }) => postRequest(path, body: body).timeout(timeout);
+
+  @override
   Future<Map<String, dynamic>> deleteRequest(
     String path, {
     dynamic body,

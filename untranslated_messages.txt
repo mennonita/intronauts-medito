@@ -1,5 +1,15 @@
 {
   "de": [
+    "trackConfiguratorTitle",
+    "trackConfiguratorTotalDuration",
+    "trackConfiguratorPauses",
+    "trackConfiguratorAfter",
+    "trackConfiguratorReset",
+    "trackConfiguratorDecreasePause",
+    "trackConfiguratorIncreasePause",
+    "trackConfiguratorStart",
+    "trackConfiguratorError",
+    "trackConfiguratorConflict",
     "trackAudioUnavailable",
     "dailyPracticeMessage",
     "backupSummary",

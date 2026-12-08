@@ -39,6 +39,13 @@ class _Client extends Fake implements HttpApiService {
     if (failure != null) throw failure;
     return response;
   }
+
+  @override
+  Future<Map<String, dynamic>> postRequestWithTimeout(
+    String path, {
+    dynamic body,
+    required Duration timeout,
+  }) => postRequest(path, body: body).timeout(timeout);
 }
 
 void main() {

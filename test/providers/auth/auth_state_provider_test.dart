@@ -26,6 +26,13 @@ class _FakeHttpApiService extends Mock implements HttpApiService {
   final List<AuthStateCallback> _callbacks = [];
 
   @override
+  Future<Map<String, dynamic>> postRequestWithTimeout(
+    String path, {
+    dynamic body,
+    required Duration timeout,
+  }) async => throw UnsupportedError(path);
+
+  @override
   void addAuthCallback(AuthStateCallback callback) {
     _callbacks.add(callback);
   }

@@ -17,6 +17,7 @@ import 'package:medito/views/player/widgets/bottom_actions/single_back_action_ba
 import 'package:medito/views/home/widgets/home_gradient_border.dart';
 import 'package:medito/views/player/widgets/bottom_actions/track_view_bottom_bar.dart';
 import 'package:medito/views/tags/widgets/tag_chips.dart';
+import 'package:medito/views/track/configurator/track_configurator.dart';
 import 'package:medito/widgets/widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -88,11 +89,13 @@ class _TrackViewState extends ConsumerState<TrackView>
               padding: const EdgeInsets.all(20.0),
               child: trackAsyncValue.when(
                 data: (track) {
-                  final selection = TrackVariantSelector.resolve(
-                    track,
-                    guideName: guideName,
-                    durationMs: lastSelectedDuration,
-                  );
+                  final selection = track.hasParts
+                      ? null
+                      : TrackVariantSelector.resolve(
+                          track,
+                          guideName: guideName,
+                          durationMs: lastSelectedDuration,
+                        );
 
                   return _buildPortraitLayout(
                     track,
@@ -172,7 +175,9 @@ class _TrackViewState extends ConsumerState<TrackView>
         _getSubTitle(context, track.description),
         _tags(track),
         const SizedBox(height: 24),
-        if (activeVoice == null || activeFile == null)
+        if (track.hasParts)
+          TrackConfigurator(track: track)
+        else if (activeVoice == null || activeFile == null)
           Text(AppLocalizations.of(context)!.trackAudioUnavailable)
         else ...[
           if (useCompactLayout && showGuideNameDropdown)

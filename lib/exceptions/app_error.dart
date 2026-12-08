@@ -116,6 +116,10 @@ final class NotFoundError extends AppError {
   const NotFoundError({super.message = 'Content not found'});
 }
 
+final class ConflictError extends AppError {
+  const ConflictError();
+}
+
 // Auth Errors
 final class UnauthorizedError extends AppError {
   const UnauthorizedError({

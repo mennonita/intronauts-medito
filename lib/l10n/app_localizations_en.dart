@@ -9,6 +9,40 @@ class AppLocalizationsEn extends AppLocalizations {
   AppLocalizationsEn([String locale = 'en']) : super(locale);
 
   @override
+  String get trackConfiguratorTitle => 'Set up your practice';
+
+  @override
+  String get trackConfiguratorTotalDuration => 'Total duration';
+
+  @override
+  String get trackConfiguratorPauses => 'Pauses between guidance';
+
+  @override
+  String trackConfiguratorAfter(String title) {
+    return 'After \"$title\"';
+  }
+
+  @override
+  String get trackConfiguratorReset => 'Reset';
+
+  @override
+  String get trackConfiguratorDecreasePause => 'Decrease pause';
+
+  @override
+  String get trackConfiguratorIncreasePause => 'Increase pause';
+
+  @override
+  String get trackConfiguratorStart => 'Start';
+
+  @override
+  String get trackConfiguratorError =>
+      'Couldn\'t prepare the audio. Try again.';
+
+  @override
+  String get trackConfiguratorConflict =>
+      'The meditation changed. Open it again.';
+
+  @override
   String get trackAudioUnavailable => 'This meditation is not available yet.';
 
   @override

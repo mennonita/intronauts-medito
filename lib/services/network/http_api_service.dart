@@ -255,6 +255,16 @@ class HttpApiService {
   Future<Map<String, dynamic>> postRequest(String path, {dynamic body}) async =>
       _handleRequest(() async => _client.postUrl(_buildUri(path)), body: body);
 
+  Future<Map<String, dynamic>> postRequestWithTimeout(
+    String path, {
+    dynamic body,
+    required Duration timeout,
+  }) => _handleRequest(
+    () => _client.postUrl(_buildUri(path)),
+    body: body,
+    timeout: timeout,
+  );
+
   Future<Map<String, dynamic>> deleteRequest(
     String path, {
     dynamic body,
@@ -315,6 +325,7 @@ class HttpApiService {
   Future<Map<String, dynamic>> _handleRequest(
     Future<HttpClientRequest> Function() requestBuilder, {
     dynamic body,
+    Duration? timeout,
   }) async {
     final epoch = _authEpoch;
     try {
@@ -339,8 +350,7 @@ class HttpApiService {
         request.add(utf8.encode(encodedBody));
       }
 
-      final response = await request.close().timeout(kTimeoutDuration);
-      final content = await utf8.decodeStream(response);
+      final (response, content) = await _readResponse(request, timeout);
 
       AppLogger.d(
         'HTTP',
@@ -349,12 +359,17 @@ class HttpApiService {
 
       if (epoch != _authEpoch) throw const UnauthorizedError();
       if (response.statusCode == HttpStatus.unauthorized) {
-        return await _handleUnauthorizedResponse(
+        final result = await _handleUnauthorizedResponse(
           response.statusCode,
           requestBuilder,
           body,
           epoch,
+          timeout,
         );
+        if (timeout != null && epoch != _authEpoch) {
+          throw const UnauthorizedError();
+        }
+        return result;
       }
 
       if (response.statusCode >= HttpStatus.multipleChoices) {
@@ -392,6 +407,9 @@ class HttpApiService {
       AppLogger.e('HTTP', 'HTTP exception', e, stackTrace);
       throw Exception('HTTP exception');
     } catch (e, stackTrace) {
+      if (e is ConflictError || (timeout != null && e is UnauthorizedError)) {
+        rethrow;
+      }
       AppLogger.e('HTTP', 'Unexpected error in _handleRequest', e, stackTrace);
       throw const UnknownError();
     }
@@ -452,12 +470,36 @@ class HttpApiService {
     return index >= 0 && index < segments.length - 1;
   }
 
+  Future<(HttpClientResponse, String)> _readResponse(
+    HttpClientRequest request,
+    Duration? timeout,
+  ) async {
+    if (timeout == null) {
+      final response = await request.close().timeout(kTimeoutDuration);
+      return (response, await utf8.decodeStream(response));
+    }
+
+    Future<(HttpClientResponse, String)> read() async {
+      final response = await request.close();
+      return (response, await utf8.decodeStream(response));
+    }
+
+    return read().timeout(
+      timeout,
+      onTimeout: () {
+        request.abort();
+        throw TimeoutException('Se agotó el tiempo de la solicitud', timeout);
+      },
+    );
+  }
+
   AppError _handleErrorResponse(int statusCode) {
     AppLogger.w('HTTP', 'HTTP Error $statusCode');
 
     return switch (statusCode) {
       HttpStatus.notFound => const NotFoundError(),
       HttpStatus.unauthorized => const UnauthorizedError(),
+      HttpStatus.conflict => const ConflictError(),
       >= 500 => const ServerError(),
       _ => const UnknownError(),
     };
@@ -473,6 +515,7 @@ class HttpApiService {
     Future<HttpClientRequest> Function() requestBuilder,
     dynamic body,
     int epoch,
+    Duration? timeout,
   ) async {
     AppLogger.w(
       'HTTP',
@@ -537,10 +580,13 @@ class HttpApiService {
         request.add(utf8.encode(encodedBody));
       }
 
-      final response = await request.close().timeout(kTimeoutDuration);
-      final content = await utf8.decodeStream(response);
+      final (response, content) = await _readResponse(request, timeout);
+      if (timeout != null && epoch != _authEpoch) {
+        throw const UnauthorizedError();
+      }
 
       if (response.statusCode >= HttpStatus.multipleChoices) {
+        if (response.statusCode == HttpStatus.conflict) _retryCount = 0;
         var errorMsg =
             'Request still failing after token refresh: ${response.statusCode}';
         AppLogger.w('HTTP', errorMsg);
