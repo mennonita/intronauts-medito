@@ -8179,6 +8179,534 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open the announcement. Check your connection and try again.'**
   String get announcementOpenFailed;
+
+  /// 5th navigation tab label
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get moreTab;
+
+  /// No description provided for @moreTabTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get moreTabTitle;
+
+  /// No description provided for @moreSectionPractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice & Community'**
+  String get moreSectionPractice;
+
+  /// No description provided for @moreSectionAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get moreSectionAccount;
+
+  /// No description provided for @moreSectionSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Support & Legal'**
+  String get moreSectionSupport;
+
+  /// No description provided for @moreSadhanasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sadhanas & texts'**
+  String get moreSadhanasTitle;
+
+  /// No description provided for @moreSadhanasSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Study texts and prayers'**
+  String get moreSadhanasSubtitle;
+
+  /// No description provided for @moreSanghasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sanghas & community'**
+  String get moreSanghasTitle;
+
+  /// No description provided for @moreSanghasSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups, sessions and spaces'**
+  String get moreSanghasSubtitle;
+
+  /// No description provided for @moreEmailLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link email / Recover account'**
+  String get moreEmailLinkTitle;
+
+  /// No description provided for @moreEmailLinkSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your practice synced across devices'**
+  String get moreEmailLinkSubtitle;
+
+  /// No description provided for @moreEmailLinkedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked: {email}'**
+  String moreEmailLinkedSubtitle(String email);
+
+  /// No description provided for @moreVoluntarySupportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voluntary donations'**
+  String get moreVoluntarySupportTitle;
+
+  /// No description provided for @moreVoluntarySupportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voluntary support for the organization'**
+  String get moreVoluntarySupportSubtitle;
+
+  /// No description provided for @moreHelpContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & contact'**
+  String get moreHelpContactTitle;
+
+  /// No description provided for @moreHelpContactSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'General support and contact channels'**
+  String get moreHelpContactSubtitle;
+
+  /// No description provided for @morePrivacyTermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & terms'**
+  String get morePrivacyTermsTitle;
+
+  /// No description provided for @morePrivacyTermsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy notice and terms of use'**
+  String get morePrivacyTermsSubtitle;
+
+  /// No description provided for @moreSettingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences, reminders and device options'**
+  String get moreSettingsSubtitle;
+
+  /// No description provided for @pausedMembershipTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Student access paused'**
+  String get pausedMembershipTitle;
+
+  /// No description provided for @pausedMembershipBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your student access is paused. Contact your sangha coordination team to review your status.'**
+  String get pausedMembershipBody;
+
+  /// No description provided for @pausedMembershipContactsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sangha coordination'**
+  String get pausedMembershipContactsTitle;
+
+  /// No description provided for @pausedMembershipPublicToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open tools still available'**
+  String get pausedMembershipPublicToolsTitle;
+
+  /// No description provided for @pausedMembershipOpenTimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Meditation timer'**
+  String get pausedMembershipOpenTimer;
+
+  /// No description provided for @pausedMembershipOpenCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Public teachings calendar'**
+  String get pausedMembershipOpenCalendar;
+
+  /// No description provided for @pausedMembershipOpenSadhanas.
+  ///
+  /// In en, this message translates to:
+  /// **'Sadhanas & texts'**
+  String get pausedMembershipOpenSadhanas;
+
+  /// No description provided for @pausedMembershipContactCoordinator.
+  ///
+  /// In en, this message translates to:
+  /// **'Coordinator'**
+  String get pausedMembershipContactCoordinator;
+
+  /// No description provided for @emailLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link email or recover account'**
+  String get emailLinkTitle;
+
+  /// No description provided for @emailLinkIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your email address. We will send you a one-time code to link this device or recover your existing account.'**
+  String get emailLinkIntro;
+
+  /// No description provided for @emailLinkEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get emailLinkEmailLabel;
+
+  /// No description provided for @emailLinkEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'name@example.com'**
+  String get emailLinkEmailHint;
+
+  /// No description provided for @emailLinkSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get emailLinkSendCode;
+
+  /// No description provided for @emailLinkCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a verification code to {email}.'**
+  String emailLinkCodeSent(String email);
+
+  /// No description provided for @emailLinkCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get emailLinkCodeLabel;
+
+  /// No description provided for @emailLinkCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get emailLinkCodeHint;
+
+  /// No description provided for @emailLinkConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm code'**
+  String get emailLinkConfirm;
+
+  /// No description provided for @emailLinkChangeEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Use another email'**
+  String get emailLinkChangeEmail;
+
+  /// No description provided for @emailLinkSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email is now linked.'**
+  String get emailLinkSuccess;
+
+  /// No description provided for @emailLinkSuccessRecovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Account recovered. Syncing your latest state…'**
+  String get emailLinkSuccessRecovered;
+
+  /// No description provided for @emailLinkErrorInvalidEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
+  String get emailLinkErrorInvalidEmail;
+
+  /// No description provided for @emailLinkErrorInvalidCode.
+  ///
+  /// In en, this message translates to:
+  /// **'The code is not valid or has expired.'**
+  String get emailLinkErrorInvalidCode;
+
+  /// No description provided for @emailLinkErrorMergeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This device already has active content or history that cannot be merged automatically. Contact support for help.'**
+  String get emailLinkErrorMergeBlocked;
+
+  /// No description provided for @emailLinkErrorRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Please wait a few minutes and try again.'**
+  String get emailLinkErrorRateLimited;
+
+  /// No description provided for @emailLinkErrorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t complete this step. Check your connection and try again.'**
+  String get emailLinkErrorGeneric;
+
+  /// No description provided for @casaTibetOnboardingWelcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to Casa Tíbet'**
+  String get casaTibetOnboardingWelcomeTitle;
+
+  /// No description provided for @casaTibetOnboardingWelcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A calm space to accompany your daily meditation practice, studies, and sangha community.'**
+  String get casaTibetOnboardingWelcomeBody;
+
+  /// No description provided for @casaTibetOnboardingToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open tools for your practice'**
+  String get casaTibetOnboardingToolsTitle;
+
+  /// No description provided for @casaTibetOnboardingToolsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you need to sit and study is ready from day one.'**
+  String get casaTibetOnboardingToolsBody;
+
+  /// No description provided for @casaTibetOnboardingToolTimerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contemplative timer'**
+  String get casaTibetOnboardingToolTimerTitle;
+
+  /// No description provided for @casaTibetOnboardingToolTimerDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Bell intervals, preparation and mantra counter.'**
+  String get casaTibetOnboardingToolTimerDesc;
+
+  /// No description provided for @casaTibetOnboardingToolCalendarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Public teachings calendar'**
+  String get casaTibetOnboardingToolCalendarTitle;
+
+  /// No description provided for @casaTibetOnboardingToolCalendarDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow upcoming classes, talks and community events.'**
+  String get casaTibetOnboardingToolCalendarDesc;
+
+  /// No description provided for @casaTibetOnboardingToolSadhanasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sadhanas & study texts'**
+  String get casaTibetOnboardingToolSadhanasTitle;
+
+  /// No description provided for @casaTibetOnboardingToolSadhanasDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Read practice texts calmly with adjustable typography.'**
+  String get casaTibetOnboardingToolSadhanasDesc;
+
+  /// No description provided for @casaTibetOnboardingRemindersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional practice reminders'**
+  String get casaTibetOnboardingRemindersTitle;
+
+  /// No description provided for @casaTibetOnboardingRemindersBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If you wish, we can send a gentle reminder for your daily practice. You can change or turn it off anytime in Settings.'**
+  String get casaTibetOnboardingRemindersBody;
+
+  /// No description provided for @casaTibetOnboardingEnableReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable reminders'**
+  String get casaTibetOnboardingEnableReminders;
+
+  /// No description provided for @casaTibetOnboardingSkipReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now, get started'**
+  String get casaTibetOnboardingSkipReminders;
+
+  /// No description provided for @casaTibetOnboardingContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get casaTibetOnboardingContinue;
+
+  /// No description provided for @policyViewerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & terms'**
+  String get policyViewerTitle;
+
+  /// No description provided for @policyTabPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get policyTabPrivacy;
+
+  /// No description provided for @policyTabTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get policyTabTerms;
+
+  /// No description provided for @policyOfflineNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing local summary because the latest published document could not be loaded.'**
+  String get policyOfflineNotice;
+
+  /// No description provided for @policyFallbackPrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy notice'**
+  String get policyFallbackPrivacyTitle;
+
+  /// No description provided for @policyFallbackPrivacyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your meditation logs, journals and account preferences are treated as sensitive personal data and belong exclusively to this installation. You may request account deletion at any time from Settings or the public web deletion page.'**
+  String get policyFallbackPrivacyBody;
+
+  /// No description provided for @policyFallbackTermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of use'**
+  String get policyFallbackTermsTitle;
+
+  /// No description provided for @policyFallbackTermsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This application accompanies personal contemplation and community study. Open tools are provided without obligation, and community spaces follow shared norms of respect and confidentiality.'**
+  String get policyFallbackTermsBody;
+
+  /// No description provided for @policyRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get policyRetry;
+
+  /// No description provided for @policyVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String policyVersionLabel(int version);
+
+  /// No description provided for @helpContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & contact'**
+  String get helpContactTitle;
+
+  /// No description provided for @helpContactIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have questions about the app, your account or your sangha, write to our support team.'**
+  String get helpContactIntro;
+
+  /// No description provided for @helpContactEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'General support'**
+  String get helpContactEmailLabel;
+
+  /// No description provided for @helpContactSendEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Write by email'**
+  String get helpContactSendEmail;
+
+  /// No description provided for @helpContactAccountSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & privacy'**
+  String get helpContactAccountSection;
+
+  /// No description provided for @helpContactVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'App version'**
+  String get helpContactVersionLabel;
+
+  /// No description provided for @contextualDonationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voluntary support'**
+  String get contextualDonationTitle;
+
+  /// No description provided for @contextualDonationHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Generosity (dana)'**
+  String get contextualDonationHeading;
+
+  /// No description provided for @contextualDonationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If you wish to sustain the teachings, activities and community work of {brandName}, you can make a completely voluntary donation on our external site.'**
+  String contextualDonationBody(String brandName);
+
+  /// No description provided for @contextualDonationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Every contribution is a free expression of generosity toward the organization.'**
+  String get contextualDonationNote;
+
+  /// No description provided for @contextualDonationOpenButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Open voluntary support page'**
+  String get contextualDonationOpenButton;
+
+  /// No description provided for @contextualDonationNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'No external support page is configured right now.'**
+  String get contextualDonationNotConfigured;
+
+  /// No description provided for @webDeletionCodeMenuTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Web deletion code'**
+  String get webDeletionCodeMenuTitle;
+
+  /// No description provided for @generateWebDeletionCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate web deletion code'**
+  String get generateWebDeletionCode;
+
+  /// No description provided for @webDeletionCodeDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Web deletion code'**
+  String get webDeletionCodeDialogTitle;
+
+  /// No description provided for @webDeletionCodeDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this temporary code on our public account deletion page. It expires in {minutes} minutes.'**
+  String webDeletionCodeDialogBody(int minutes);
+
+  /// No description provided for @webDeletionCodeCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get webDeletionCodeCopy;
+
+  /// No description provided for @webDeletionCodeCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Code copied to clipboard'**
+  String get webDeletionCodeCopied;
+
+  /// No description provided for @webDeletionCodeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t generate a code right now. Check your connection and try again.'**
+  String get webDeletionCodeFailed;
 }
 
 class _AppLocalizationsDelegate

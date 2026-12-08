@@ -7,7 +7,11 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:medito/config/brand.dart';
 import 'package:medito/config/brand_firebase_options.dart';
+import 'package:medito/constants/strings/shared_preference_constants.dart';
+import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/providers/notification/reminder_provider.dart';
+import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
+import 'package:medito/services/notifications/push_token_registrar.dart';
 import 'package:medito/services/reminders/reminder_launch_action.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -17,6 +21,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/utils/logger.dart';
 import 'package:medito/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../constants/strings/analytics_event_constants.dart';
 import '../../models/notification/notification_payload_model.dart';
@@ -38,8 +43,25 @@ class FirebaseMessagingHandler {
 
   // Create a channel for Android notifications
   static AndroidNotificationChannel? _channel;
+  StreamSubscription<String>? _tokenRefreshSub;
 
   FirebaseMessagingHandler(this.ref);
+
+  /// Verifica `targetAccountHash` contra la sesión activa antes de mostrar o
+  /// abrir una notificación privada o de sangha (F05).
+  bool isPayloadAllowedForCurrentSession(Map<String, dynamic> data) {
+    final prefs = ref.read(sharedPreferencesProvider);
+    final meId = ref.read(meProvider).value?.id;
+    final currentUserId = (meId != null && meId.isNotEmpty)
+        ? meId
+        : prefs.getString(SharedPreferenceConstants.serverUserId);
+    return PushTokenRegistrar.isPayloadAllowedForCurrentAccount(
+      data: data,
+      currentUserId: currentUserId,
+      brandId: PushTokenRegistrar.storedBrandId(prefs),
+      fallbackBrandSlug: brandFileSlug(),
+    );
+  }
 
   Future<void> initialize(BuildContext context, WidgetRef ref) async {
     if (isMockMode || !firebaseEnabled) {
@@ -131,6 +153,12 @@ class FirebaseMessagingHandler {
     FirebaseMessaging.onMessageOpenedApp.listen(
       (message) => _handleMessageOpenedApp(message, context, ref),
     );
+    _tokenRefreshSub?.cancel();
+    _tokenRefreshSub = FirebaseMessaging.instance.onTokenRefresh.listen(
+      (newToken) => unawaited(
+        ref.read(pushTokenRegistrarProvider).onTokenRefresh(newToken),
+      ),
+    );
   }
 
   void _initializeLocalNotifications(BuildContext context, WidgetRef ref) {
@@ -154,6 +182,9 @@ class FirebaseMessagingHandler {
 
     void onBodyTap(NotificationResponse response) {
       final data = _decodePayload(response.payload);
+      if (data != null && !isPayloadAllowedForCurrentSession(data)) {
+        return;
+      }
       unawaited(_logNotificationOpen(data));
 
       // Only deep-link when the payload actually asks for one. The daily
@@ -255,11 +286,20 @@ class FirebaseMessagingHandler {
     BuildContext context,
     WidgetRef ref,
   ) async {
+    // Descarta en silencio notificaciones privadas/sangha dirigidas a otra cuenta.
+    if (!isPayloadAllowedForCurrentSession(message.data)) {
+      AppLogger.d(
+        'FIREBASE_NOTIFICATIONS',
+        'Dropped push notification due to targetAccountHash mismatch',
+      );
+      return;
+    }
+
     // Debug log
     if (kDebugMode) {
       AppLogger.d(
         'FIREBASE_NOTIFICATIONS',
-        "Received foreground message: ${message.notification?.title} / ${message.notification?.body}",
+        "Received foreground message: ${message.notification?.title ?? message.data['protectedTitle']} / ${message.notification?.body ?? message.data['protectedBody']}",
       );
     }
 
@@ -272,13 +312,16 @@ class FirebaseMessagingHandler {
     // Still show snackbar for in-app UX, but make sure the context is valid
     if (context.mounted) {
       final localizations = AppLocalizations.of(context)!;
+      final bodyText =
+          message.notification?.body ??
+          message.data['protectedBody']?.toString() ??
+          localizations.newMessageFallback;
       final snackBar = SnackBar(
-        content: Text(
-          message.notification?.body ?? localizations.newMessageFallback,
-        ),
+        content: Text(bodyText),
         action: SnackBarAction(
           label: localizations.viewAction,
           onPressed: () {
+            if (!isPayloadAllowedForCurrentSession(message.data)) return;
             _navigate(context, ref, message.data);
           },
         ),
@@ -291,17 +334,24 @@ class FirebaseMessagingHandler {
   }
 
   void showNotification(RemoteMessage message) {
+    if (!isPayloadAllowedForCurrentSession(message.data)) return;
+
     RemoteNotification? notification = message.notification;
     AndroidNotification? android = message.notification?.android;
+    final protectedTitle = message.data['protectedTitle']?.toString();
+    final protectedBody = message.data['protectedBody']?.toString();
+    final isDataOnlyProtected =
+        notification == null &&
+        ((protectedTitle != null && protectedTitle.isNotEmpty) ||
+            (protectedBody != null && protectedBody.isNotEmpty));
 
-    if (notification != null &&
-        android != null &&
-        _channel != null &&
-        !kIsWeb) {
+    if (_channel != null &&
+        !kIsWeb &&
+        ((notification != null && android != null) || isDataOnlyProtected)) {
       _flutterLocalNotificationsPlugin.show(
-        id: notification.hashCode,
-        title: notification.title,
-        body: notification.body,
+        id: (notification?.hashCode ?? message.messageId.hashCode),
+        title: notification?.title ?? protectedTitle,
+        body: notification?.body ?? protectedBody,
         notificationDetails: NotificationDetails(
           android: AndroidNotificationDetails(
             _channel!.id,
@@ -321,6 +371,13 @@ class FirebaseMessagingHandler {
     BuildContext context,
     WidgetRef ref,
   ) async {
+    if (!isPayloadAllowedForCurrentSession(message.data)) {
+      AppLogger.d(
+        'FIREBASE_NOTIFICATIONS',
+        'Dropped opened push due to targetAccountHash mismatch',
+      );
+      return;
+    }
     unawaited(
       _logNotificationOpen(
         message.data,
@@ -397,6 +454,67 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
   // We don't need to manually show notifications in the background
   // The system will handle it based on the AndroidManifest.xml configuration
   // This prevents duplicate notifications
+
+  // Verifica targetAccountHash antes de mostrar una notificación data-only
+  // en segundo plano; si pertenece a otra cuenta se descarta en silencio.
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final currentUserId = prefs.getString(
+      SharedPreferenceConstants.serverUserId,
+    );
+    final allowed = PushTokenRegistrar.isPayloadAllowedForCurrentAccount(
+      data: message.data,
+      currentUserId: currentUserId,
+      brandId: PushTokenRegistrar.storedBrandId(prefs),
+      fallbackBrandSlug: brandFileSlug(),
+    );
+    if (!allowed) {
+      AppLogger.d(
+        'FIREBASE',
+        'Dropped background push due to targetAccountHash mismatch',
+      );
+      return;
+    }
+    // Para avisos privados data-only ya validados contra la cuenta activa,
+    // mostramos una notificación local porque el SO no la muestra sola.
+    final protectedTitle = message.data['protectedTitle']?.toString();
+    final protectedBody = message.data['protectedBody']?.toString();
+    if (message.notification == null &&
+        !kIsWeb &&
+        ((protectedTitle != null && protectedTitle.isNotEmpty) ||
+            (protectedBody != null && protectedBody.isNotEmpty))) {
+      final plugin = FlutterLocalNotificationsPlugin();
+      await plugin.initialize(
+        settings: const InitializationSettings(
+          android: AndroidInitializationSettings('@drawable/ic_stat_notify'),
+          iOS: DarwinInitializationSettings(),
+        ),
+      );
+      await plugin.show(
+        id: message.messageId.hashCode,
+        title: protectedTitle ?? brandAppName(),
+        body: protectedBody ?? '',
+        notificationDetails: NotificationDetails(
+          android: AndroidNotificationDetails(
+            'high_importance_channel',
+            '${brandAppName()} Notifications',
+            importance: Importance.high,
+            priority: Priority.high,
+            icon: '@drawable/ic_stat_notify',
+          ),
+          iOS: const DarwinNotificationDetails(),
+        ),
+        payload: json.encode(message.data),
+      );
+    }
+  } catch (e) {
+    AppLogger.w('FIREBASE', 'Could not verify targetAccountHash in background: $e');
+    if (message.data.containsKey('targetAccountHash') ||
+        message.data['isPrivate']?.toString().toLowerCase() == 'true' ||
+        message.data['targetScope']?.toString().toLowerCase() == 'sangha') {
+      return;
+    }
+  }
 
   // Handle iOS badge count
   if (Platform.isIOS) {

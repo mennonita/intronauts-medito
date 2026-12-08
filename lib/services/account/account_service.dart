@@ -11,6 +11,7 @@ import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/stats_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
 import 'package:medito/services/network/http_api_service.dart';
+import 'package:medito/services/notifications/push_token_registrar.dart';
 import 'package:medito/services/secure_storage_service.dart';
 import 'package:medito/services/stats_backup_service.dart';
 import 'package:medito/services/timer/mantra_counter_store.dart';
@@ -96,6 +97,7 @@ class AccountService {
   // Comunidad social: sube la generación, detiene sondeos y latidos y borra
   // sus preferencias (CM-36).
   final Future<void> Function()? _clearSocial;
+  final Future<void> Function()? _revokePushToken;
   final Future<void> Function() _clearMantraCounter;
   final HealthSyncRelease Function() _holdHealthSync;
   final Future<void> Function() _clearHealthQueue;
@@ -113,6 +115,7 @@ class AccountService {
     Future<void> Function() clearPlayback = PlaybackAccount.clear,
     Future<void> Function()? clearFavorites,
     Future<void> Function()? clearSocial,
+    Future<void> Function()? revokePushToken,
     Future<void> Function() clearMantraCounter =
         MantraCounterStore.clearForAccountChange,
     HealthSyncRelease Function() holdHealthSync =
@@ -128,6 +131,7 @@ class AccountService {
        _clearPlayback = clearPlayback,
        _clearFavorites = clearFavorites,
        _clearSocial = clearSocial,
+       _revokePushToken = revokePushToken,
        _clearMantraCounter = clearMantraCounter,
        _holdHealthSync = holdHealthSync,
        _clearHealthQueue = clearHealthQueue,
@@ -181,6 +185,12 @@ class AccountService {
       await _clearHealthQueue();
       // Los envíos sociales pendientes no pasan a la siguiente cuenta (CM-64).
       await _clearSocial?.call();
+      // Revoca el token push antes de cerrar la sesión (con cola sin conexión).
+      try {
+        await _revokePushToken?.call();
+      } catch (e) {
+        dev.log('[ACCOUNT_SERVICE] Push revoke on signOut failed: $e', level: 800);
+      }
       await _authRepository.signOut();
       await _statsManager.clearAllStats();
       // Si no, la siguiente cuenta que entre en este teléfono mezclaría (y
@@ -206,6 +216,11 @@ class AccountService {
     };
 
     await _setAccountFlag(_deletionRequestedKey, true);
+    try {
+      await _revokePushToken?.call();
+    } catch (e) {
+      dev.log('[ACCOUNT_SERVICE] Push revoke on delete failed: $e', level: 800);
+    }
     final response = await _deleteWithRetry(body.isEmpty ? null : body);
     if (response['deleted'] != true) {
       throw Exception('Account deletion was not confirmed');
@@ -295,5 +310,7 @@ final accountServiceProvider = Provider<AccountService>((ref) {
     clearFavorites: () =>
         ref.read(favoritesNotifierProvider.notifier).clearLocal(),
     clearSocial: () => ref.read(socialGenerationProvider.notifier).clearAll(),
+    revokePushToken: () =>
+        ref.read(pushTokenRegistrarProvider).onSignOutOrDelete(),
   );
 });

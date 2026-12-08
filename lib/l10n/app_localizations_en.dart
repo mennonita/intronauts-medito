@@ -4773,4 +4773,302 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get announcementOpenFailed =>
       'Couldn\'t open the announcement. Check your connection and try again.';
+
+  @override
+  String get moreTab => 'More';
+
+  @override
+  String get moreTabTitle => 'More';
+
+  @override
+  String get moreSectionPractice => 'Practice & Community';
+
+  @override
+  String get moreSectionAccount => 'Account';
+
+  @override
+  String get moreSectionSupport => 'Support & Legal';
+
+  @override
+  String get moreSadhanasTitle => 'Sadhanas & texts';
+
+  @override
+  String get moreSadhanasSubtitle => 'Study texts and prayers';
+
+  @override
+  String get moreSanghasTitle => 'Sanghas & community';
+
+  @override
+  String get moreSanghasSubtitle => 'Groups, sessions and spaces';
+
+  @override
+  String get moreEmailLinkTitle => 'Link email / Recover account';
+
+  @override
+  String get moreEmailLinkSubtitle =>
+      'Keep your practice synced across devices';
+
+  @override
+  String moreEmailLinkedSubtitle(String email) {
+    return 'Linked: $email';
+  }
+
+  @override
+  String get moreVoluntarySupportTitle => 'Voluntary donations';
+
+  @override
+  String get moreVoluntarySupportSubtitle =>
+      'Voluntary support for the organization';
+
+  @override
+  String get moreHelpContactTitle => 'Help & contact';
+
+  @override
+  String get moreHelpContactSubtitle => 'General support and contact channels';
+
+  @override
+  String get morePrivacyTermsTitle => 'Privacy & terms';
+
+  @override
+  String get morePrivacyTermsSubtitle => 'Privacy notice and terms of use';
+
+  @override
+  String get moreSettingsSubtitle =>
+      'Preferences, reminders and device options';
+
+  @override
+  String get pausedMembershipTitle => 'Student access paused';
+
+  @override
+  String get pausedMembershipBody =>
+      'Your student access is paused. Contact your sangha coordination team to review your status.';
+
+  @override
+  String get pausedMembershipContactsTitle => 'Sangha coordination';
+
+  @override
+  String get pausedMembershipPublicToolsTitle => 'Open tools still available';
+
+  @override
+  String get pausedMembershipOpenTimer => 'Meditation timer';
+
+  @override
+  String get pausedMembershipOpenCalendar => 'Public teachings calendar';
+
+  @override
+  String get pausedMembershipOpenSadhanas => 'Sadhanas & texts';
+
+  @override
+  String get pausedMembershipContactCoordinator => 'Coordinator';
+
+  @override
+  String get emailLinkTitle => 'Link email or recover account';
+
+  @override
+  String get emailLinkIntro =>
+      'Enter your email address. We will send you a one-time code to link this device or recover your existing account.';
+
+  @override
+  String get emailLinkEmailLabel => 'Email address';
+
+  @override
+  String get emailLinkEmailHint => 'name@example.com';
+
+  @override
+  String get emailLinkSendCode => 'Send code';
+
+  @override
+  String emailLinkCodeSent(String email) {
+    return 'We sent a verification code to $email.';
+  }
+
+  @override
+  String get emailLinkCodeLabel => 'Verification code';
+
+  @override
+  String get emailLinkCodeHint => '6-digit code';
+
+  @override
+  String get emailLinkConfirm => 'Confirm code';
+
+  @override
+  String get emailLinkChangeEmail => 'Use another email';
+
+  @override
+  String get emailLinkSuccess => 'Your email is now linked.';
+
+  @override
+  String get emailLinkSuccessRecovered =>
+      'Account recovered. Syncing your latest state…';
+
+  @override
+  String get emailLinkErrorInvalidEmail => 'Enter a valid email address.';
+
+  @override
+  String get emailLinkErrorInvalidCode =>
+      'The code is not valid or has expired.';
+
+  @override
+  String get emailLinkErrorMergeBlocked =>
+      'This device already has active content or history that cannot be merged automatically. Contact support for help.';
+
+  @override
+  String get emailLinkErrorRateLimited =>
+      'Too many attempts. Please wait a few minutes and try again.';
+
+  @override
+  String get emailLinkErrorGeneric =>
+      'We couldn\'t complete this step. Check your connection and try again.';
+
+  @override
+  String get casaTibetOnboardingWelcomeTitle => 'Welcome to Casa Tíbet';
+
+  @override
+  String get casaTibetOnboardingWelcomeBody =>
+      'A calm space to accompany your daily meditation practice, studies, and sangha community.';
+
+  @override
+  String get casaTibetOnboardingToolsTitle => 'Open tools for your practice';
+
+  @override
+  String get casaTibetOnboardingToolsBody =>
+      'Everything you need to sit and study is ready from day one.';
+
+  @override
+  String get casaTibetOnboardingToolTimerTitle => 'Contemplative timer';
+
+  @override
+  String get casaTibetOnboardingToolTimerDesc =>
+      'Bell intervals, preparation and mantra counter.';
+
+  @override
+  String get casaTibetOnboardingToolCalendarTitle =>
+      'Public teachings calendar';
+
+  @override
+  String get casaTibetOnboardingToolCalendarDesc =>
+      'Follow upcoming classes, talks and community events.';
+
+  @override
+  String get casaTibetOnboardingToolSadhanasTitle => 'Sadhanas & study texts';
+
+  @override
+  String get casaTibetOnboardingToolSadhanasDesc =>
+      'Read practice texts calmly with adjustable typography.';
+
+  @override
+  String get casaTibetOnboardingRemindersTitle => 'Optional practice reminders';
+
+  @override
+  String get casaTibetOnboardingRemindersBody =>
+      'If you wish, we can send a gentle reminder for your daily practice. You can change or turn it off anytime in Settings.';
+
+  @override
+  String get casaTibetOnboardingEnableReminders => 'Enable reminders';
+
+  @override
+  String get casaTibetOnboardingSkipReminders => 'Not now, get started';
+
+  @override
+  String get casaTibetOnboardingContinue => 'Continue';
+
+  @override
+  String get policyViewerTitle => 'Privacy & terms';
+
+  @override
+  String get policyTabPrivacy => 'Privacy';
+
+  @override
+  String get policyTabTerms => 'Terms';
+
+  @override
+  String get policyOfflineNotice =>
+      'Showing local summary because the latest published document could not be loaded.';
+
+  @override
+  String get policyFallbackPrivacyTitle => 'Privacy notice';
+
+  @override
+  String get policyFallbackPrivacyBody =>
+      'Your meditation logs, journals and account preferences are treated as sensitive personal data and belong exclusively to this installation. You may request account deletion at any time from Settings or the public web deletion page.';
+
+  @override
+  String get policyFallbackTermsTitle => 'Terms of use';
+
+  @override
+  String get policyFallbackTermsBody =>
+      'This application accompanies personal contemplation and community study. Open tools are provided without obligation, and community spaces follow shared norms of respect and confidentiality.';
+
+  @override
+  String get policyRetry => 'Retry';
+
+  @override
+  String policyVersionLabel(int version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get helpContactTitle => 'Help & contact';
+
+  @override
+  String get helpContactIntro =>
+      'If you have questions about the app, your account or your sangha, write to our support team.';
+
+  @override
+  String get helpContactEmailLabel => 'General support';
+
+  @override
+  String get helpContactSendEmail => 'Write by email';
+
+  @override
+  String get helpContactAccountSection => 'Account & privacy';
+
+  @override
+  String get helpContactVersionLabel => 'App version';
+
+  @override
+  String get contextualDonationTitle => 'Voluntary support';
+
+  @override
+  String get contextualDonationHeading => 'Generosity (dana)';
+
+  @override
+  String contextualDonationBody(String brandName) {
+    return 'If you wish to sustain the teachings, activities and community work of $brandName, you can make a completely voluntary donation on our external site.';
+  }
+
+  @override
+  String get contextualDonationNote =>
+      'Every contribution is a free expression of generosity toward the organization.';
+
+  @override
+  String get contextualDonationOpenButton => 'Open voluntary support page';
+
+  @override
+  String get contextualDonationNotConfigured =>
+      'No external support page is configured right now.';
+
+  @override
+  String get webDeletionCodeMenuTitle => 'Web deletion code';
+
+  @override
+  String get generateWebDeletionCode => 'Generate web deletion code';
+
+  @override
+  String get webDeletionCodeDialogTitle => 'Web deletion code';
+
+  @override
+  String webDeletionCodeDialogBody(int minutes) {
+    return 'Use this temporary code on our public account deletion page. It expires in $minutes minutes.';
+  }
+
+  @override
+  String get webDeletionCodeCopy => 'Copy code';
+
+  @override
+  String get webDeletionCodeCopied => 'Code copied to clipboard';
+
+  @override
+  String get webDeletionCodeFailed =>
+      'We couldn\'t generate a code right now. Check your connection and try again.';
 }

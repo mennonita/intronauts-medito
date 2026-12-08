@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
+import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/social/social_models.dart';
 import 'package:medito/models/social/social_name.dart';
+import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/social/social_profile_provider.dart';
+import 'package:medito/views/account/paused_membership_screen.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:medito/views/social/widgets/social_item_actions.dart';
 import 'package:medito/views/social/widgets/social_messages.dart';
@@ -23,6 +26,13 @@ class SocialGate extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
+    final sanghaAccess = ref.watch(sanghaAccessProvider);
+    if (sanghaAccess?.isPaused == true) {
+      return PausedMembershipScreen(
+        title: title,
+        pausedSanghas: sanghaAccess!.pausedSanghas,
+      );
+    }
     final profile = ref.watch(socialProfileProvider);
     Widget page(Widget body) => Scaffold(
       appBar: AppBar(title: Text(title)),
@@ -67,29 +77,85 @@ class SocialGate extends ConsumerWidget {
         if (!me.registered) {
           return SocialNameSetupView(title: title, profile: me);
         }
-        return builder(context);
+        final content = builder(context);
+        if (sanghaAccess != null &&
+            sanghaAccess.status == 'partial_paused' &&
+            sanghaAccess.pausedSanghas.isNotEmpty) {
+          final paused = sanghaAccess.pausedSanghas.first;
+          final contact = [
+            if (paused.contactName != null && paused.contactName!.isNotEmpty)
+              paused.contactName!,
+            if (paused.contactEmail != null && paused.contactEmail!.isNotEmpty)
+              paused.contactEmail!,
+            if (paused.contactPhone != null && paused.contactPhone!.isNotEmpty)
+              paused.contactPhone!,
+          ].join(' · ');
+          return Column(
+            children: [
+              Material(
+                key: const ValueKey('social_partial_paused_banner'),
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                child: SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: padding16,
+                      vertical: padding12,
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Text(
+                          '${paused.name}: ${l10n.pausedMembershipBody}',
+                          style: Theme.of(context).textTheme.bodyMedium,
+                        ),
+                        if (contact.isNotEmpty) ...[
+                          const SizedBox(height: 4),
+                          Text(
+                            contact,
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: content),
+            ],
+          );
+        }
+        return content;
       },
-      error: (error, _) => page(
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.all(padding24),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  socialErrorMessage(context, error),
-                  textAlign: TextAlign.center,
-                ),
-                TextButton(
-                  key: const ValueKey('social_gate_retry'),
-                  onPressed: () => ref.invalidate(socialProfileProvider),
-                  child: Text(l10n.socialTryAgain),
-                ),
-              ],
+      error: (error, _) {
+        if (error is ApiRejectedError && error.code == 'membership_paused') {
+          return PausedMembershipScreen(
+            title: title,
+            pausedSanghas: sanghaAccess?.pausedSanghas ?? const [],
+          );
+        }
+        return page(
+          Center(
+            child: Padding(
+              padding: const EdgeInsets.all(padding24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    socialErrorMessage(context, error),
+                    textAlign: TextAlign.center,
+                  ),
+                  TextButton(
+                    key: const ValueKey('social_gate_retry'),
+                    onPressed: () => ref.invalidate(socialProfileProvider),
+                    child: Text(l10n.socialTryAgain),
+                  ),
+                ],
+              ),
             ),
           ),
-        ),
-      ),
+        );
+      },
       loading: () => page(const Center(child: CircularProgressIndicator())),
     );
   }
@@ -121,6 +187,7 @@ class _SocialNameSetupViewState extends ConsumerState<SocialNameSetupView> {
   final _code = TextEditingController();
   bool _acceptRules = false;
   bool _saving = false;
+  bool _membershipPaused = false;
   String? _nameError;
   String? _error;
 
@@ -185,6 +252,14 @@ class _SocialNameSetupViewState extends ConsumerState<SocialNameSetupView> {
       setState(() => _saving = false);
     } catch (e) {
       if (!mounted) return;
+      if (e is ApiRejectedError && e.code == 'membership_paused') {
+        ref.invalidate(meProvider);
+        setState(() {
+          _saving = false;
+          _membershipPaused = true;
+        });
+        return;
+      }
       setState(() {
         _saving = false;
         _error = socialErrorMessage(context, e);
@@ -194,6 +269,13 @@ class _SocialNameSetupViewState extends ConsumerState<SocialNameSetupView> {
 
   @override
   Widget build(BuildContext context) {
+    if (_membershipPaused) {
+      final sanghaAccess = ref.watch(sanghaAccessProvider);
+      return PausedMembershipScreen(
+        title: widget.title,
+        pausedSanghas: sanghaAccess?.pausedSanghas ?? const [],
+      );
+    }
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
     final blocked = _renameBlocked(context);

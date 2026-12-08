@@ -1,0 +1,393 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/constants/constants.dart';
+import 'package:medito/exceptions/app_error.dart';
+import 'package:medito/l10n/app_localizations.dart';
+import 'package:medito/providers/community/features_provider.dart';
+import 'package:medito/providers/favorites/favorites_provider.dart';
+import 'package:medito/providers/me/me_provider.dart';
+import 'package:medito/providers/network/http_api_service_provider.dart';
+import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
+import 'package:medito/providers/social/social_generation_provider.dart';
+import 'package:medito/providers/stats_provider.dart';
+import 'package:medito/repositories/auth/auth_repository.dart';
+import 'package:medito/services/network/http_api_service.dart';
+import 'package:medito/services/secure_storage_service.dart';
+import 'package:medito/services/stats_service.dart';
+import 'package:medito/utils/logger.dart';
+import 'package:medito/utils/utils.dart';
+
+/// Resultado de confirmar el código OTP para vincular o recuperar correo.
+class EmailLinkConfirmResult {
+  const EmailLinkConfirmResult({
+    required this.reloadState,
+    this.email,
+    this.accessToken,
+    this.refreshToken,
+    this.stateVersion,
+  });
+
+  final bool reloadState;
+  final String? email;
+  final String? accessToken;
+  final String? refreshToken;
+  final int? stateVersion;
+
+  factory EmailLinkConfirmResult.fromJson(Map<String, dynamic> json) {
+    final versionRaw = json['stateVersion'] ?? json['state_version'];
+    return EmailLinkConfirmResult(
+      reloadState: json['reloadState'] == true || json['reload_state'] == true,
+      email: (json['email'] ?? json['verifiedEmail'])?.toString(),
+      accessToken: (json['accessToken'] ?? json['access_token'])?.toString(),
+      refreshToken: (json['refreshToken'] ?? json['refresh_token'])?.toString(),
+      stateVersion: versionRaw is num ? versionRaw.toInt() : null,
+    );
+  }
+}
+
+/// Cliente para el flujo OTP `/account/link-email/request` y `/confirm`.
+abstract class EmailLinkClient {
+  Future<void> requestCode(String email);
+  Future<EmailLinkConfirmResult> confirmCode({
+    required String email,
+    required String code,
+  });
+}
+
+class HttpEmailLinkClient implements EmailLinkClient {
+  HttpEmailLinkClient(this._http);
+
+  final HttpApiService _http;
+
+  static const _requestPath = 'account/link-email/request';
+  static const _confirmPath = 'account/link-email/confirm';
+
+  @override
+  Future<void> requestCode(String email) async {
+    await _http.postRequest(_requestPath, body: {'email': email});
+  }
+
+  @override
+  Future<EmailLinkConfirmResult> confirmCode({
+    required String email,
+    required String code,
+  }) async {
+    final response = await _http.postRequest(
+      _confirmPath,
+      body: {'email': email, 'code': code},
+    );
+    return EmailLinkConfirmResult.fromJson(response);
+  }
+}
+
+final emailLinkClientProvider = Provider<EmailLinkClient>((ref) {
+  return HttpEmailLinkClient(ref.watch(httpApiServiceProvider));
+});
+
+/// Abre el panel modal para vincular correo electrónico o recuperar una cuenta.
+Future<bool?> showEmailLinkSheet(BuildContext context) {
+  return showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+    ),
+    builder: (context) => const EmailLinkSheet(),
+  );
+}
+
+/// Flujo OTP de dos pasos para vincular correo o recuperar una cuenta existente.
+///
+/// Cuando el servidor responde `reloadState: true`, renueva tokens y recarga
+/// `meProvider`, `statsProvider`, favoritos y comunidad ANTES de cualquier envío
+/// de sincronización posterior.
+class EmailLinkSheet extends ConsumerStatefulWidget {
+  const EmailLinkSheet({super.key, this.onCompleted});
+
+  final VoidCallback? onCompleted;
+
+  @override
+  ConsumerState<EmailLinkSheet> createState() => _EmailLinkSheetState();
+}
+
+class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
+  final _emailController = TextEditingController();
+  final _codeController = TextEditingController();
+
+  bool _codeSent = false;
+  bool _submitting = false;
+  String? _error;
+  String? _statusMessage;
+
+  static final _emailPattern = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    _codeController.dispose();
+    super.dispose();
+  }
+
+  String _mapError(AppLocalizations l10n, Object error) {
+    if (error is ApiRejectedError) {
+      return switch (error.code) {
+        'recovery_merge_blocked_non_empty_account' =>
+          l10n.emailLinkErrorMergeBlocked,
+        'invalid_code' || 'code_expired' => l10n.emailLinkErrorInvalidCode,
+        'rate_limited' => l10n.emailLinkErrorRateLimited,
+        _ => error.message.isNotEmpty ? error.message : l10n.emailLinkErrorGeneric,
+      };
+    }
+    if (error is RateLimitError) {
+      return l10n.emailLinkErrorRateLimited;
+    }
+    return l10n.emailLinkErrorGeneric;
+  }
+
+  Future<void> _requestCode() async {
+    final l10n = AppLocalizations.of(context)!;
+    final email = _emailController.text.trim().toLowerCase();
+    if (!_emailPattern.hasMatch(email)) {
+      setState(() => _error = l10n.emailLinkErrorInvalidEmail);
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    try {
+      await ref.read(emailLinkClientProvider).requestCode(email);
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _codeSent = true;
+        _statusMessage = l10n.emailLinkCodeSent(email);
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = _mapError(l10n, e);
+      });
+    }
+  }
+
+  Future<void> _confirmCode() async {
+    final l10n = AppLocalizations.of(context)!;
+    final email = _emailController.text.trim().toLowerCase();
+    final code = _codeController.text.trim();
+    if (code.length < 4) {
+      setState(() => _error = l10n.emailLinkErrorInvalidCode);
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    // Captura el ProviderContainer antes del await para que la recuperación
+    // termine de instalar tokens y recargar estado aunque la hoja se cierre.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final client = container.read(emailLinkClientProvider);
+
+    try {
+      final result = await client.confirmCode(email: email, code: code);
+      await _applyConfirmedSession(container, result, fallbackEmail: email);
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _statusMessage = result.reloadState
+            ? l10n.emailLinkSuccessRecovered
+            : l10n.emailLinkSuccess;
+      });
+      widget.onCompleted?.call();
+      if (Navigator.of(context).canPop()) {
+        Navigator.of(context).pop(true);
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _submitting = false;
+        _error = _mapError(l10n, e);
+      });
+    }
+  }
+
+  Future<void> _applyConfirmedSession(
+    ProviderContainer container,
+    EmailLinkConfirmResult result, {
+    required String fallbackEmail,
+  }) async {
+    final http = container.read(httpApiServiceProvider);
+    final prefs = container.read(sharedPreferencesProvider);
+    final linkedEmail = (result.email ?? fallbackEmail).trim();
+
+    if (result.reloadState) {
+      // Pausa envíos locales viejos antes de instalar los nuevos tokens.
+      container.read(favoritesNotifierProvider.notifier).pauseForSessionRecovery();
+    }
+    if (result.accessToken != null && result.accessToken!.isNotEmpty) {
+      http.setAuthHeader(result.accessToken!);
+    }
+    if (result.refreshToken != null && result.refreshToken!.isNotEmpty) {
+      try {
+        await SecureStorageService().storeRefreshToken(result.refreshToken!);
+      } catch (e) {
+        AppLogger.w('ACCOUNT', 'No se pudo guardar refresh token tras vincular: $e');
+      }
+    }
+    if (linkedEmail.isNotEmpty) {
+      await prefs.setString(SharedPreferenceConstants.userEmail, linkedEmail);
+      try {
+        await SecureStorageService().storeUserEmail(linkedEmail);
+      } catch (_) {}
+    }
+
+    if (result.reloadState) {
+      await StatsService(httpApiService: http, prefs: prefs).clearStateVersion();
+      if (result.accessToken == null || result.accessToken!.isEmpty) {
+        try {
+          await container.read(authRepositorySyncProvider).getToken();
+        } catch (e) {
+          AppLogger.w('ACCOUNT', 'No se pudo refrescar token tras recuperar: $e');
+        }
+      }
+      container.invalidate(meProvider);
+      container.invalidate(statsProvider);
+      container.invalidate(favoritesNotifierProvider);
+      container.read(socialGenerationProvider.notifier).bump();
+      container.invalidate(featuresProvider);
+      try {
+        await container.read(meProvider.future);
+      } catch (_) {}
+    } else {
+      container.invalidate(meProvider);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final theme = Theme.of(context);
+    final bottomInset = MediaQuery.viewInsetsOf(context).bottom;
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        padding24,
+        padding24,
+        padding24,
+        padding24 + bottomInset,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          key: const ValueKey('email_link_sheet'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              l10n.emailLinkTitle,
+              style: theme.textTheme.titleLarge?.copyWith(
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: padding8),
+            Text(
+              l10n.emailLinkIntro,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurface.withOpacityValue(0.75),
+                height: 1.45,
+              ),
+            ),
+            const SizedBox(height: padding16),
+            TextField(
+              key: const ValueKey('email_link_email_field'),
+              controller: _emailController,
+              enabled: !_submitting && !_codeSent,
+              keyboardType: TextInputType.emailAddress,
+              autocorrect: false,
+              autofillHints: const [AutofillHints.email],
+              decoration: InputDecoration(
+                labelText: l10n.emailLinkEmailLabel,
+                hintText: l10n.emailLinkEmailHint,
+                border: const OutlineInputBorder(),
+              ),
+            ),
+            if (_codeSent) ...[
+              const SizedBox(height: padding16),
+              if (_statusMessage != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: padding8),
+                  child: Text(
+                    _statusMessage!,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              TextField(
+                key: const ValueKey('email_link_code_field'),
+                controller: _codeController,
+                enabled: !_submitting,
+                keyboardType: TextInputType.number,
+                maxLength: 8,
+                decoration: InputDecoration(
+                  labelText: l10n.emailLinkCodeLabel,
+                  hintText: l10n.emailLinkCodeHint,
+                  border: const OutlineInputBorder(),
+                ),
+              ),
+            ],
+            if (_error != null) ...[
+              const SizedBox(height: padding8),
+              Text(
+                _error!,
+                key: const ValueKey('email_link_error'),
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ],
+            const SizedBox(height: padding16),
+            SizedBox(
+              height: 50,
+              child: FilledButton(
+                key: const ValueKey('email_link_submit'),
+                onPressed: _submitting
+                    ? null
+                    : (_codeSent ? _confirmCode : _requestCode),
+                child: _submitting
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(
+                        _codeSent
+                            ? l10n.emailLinkConfirm
+                            : l10n.emailLinkSendCode,
+                      ),
+              ),
+            ),
+            if (_codeSent) ...[
+              const SizedBox(height: padding8),
+              TextButton(
+                key: const ValueKey('email_link_change_email'),
+                onPressed: _submitting
+                    ? null
+                    : () => setState(() {
+                        _codeSent = false;
+                        _codeController.clear();
+                        _error = null;
+                        _statusMessage = null;
+                      }),
+                child: Text(l10n.emailLinkChangeEmail),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

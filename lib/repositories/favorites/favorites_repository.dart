@@ -1,7 +1,9 @@
 import '../../utils/logger.dart';
 import 'dart:convert';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
+import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/favorites/favorite_item.dart';
+import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/constants/http/http_constants.dart';
@@ -31,12 +33,27 @@ abstract class FavoritesRepository {
 class FavoritesRepositoryImpl implements FavoritesRepository {
   final HttpApiService _httpApiService;
   final SharedPreferences _prefs;
+  final void Function(List<FavoriteItem> reloaded)? _onStateVersionConflict;
+
+  static const stateVersionKey = 'favorites_state_version';
 
   FavoritesRepositoryImpl({
     required HttpApiService httpApiService,
     required SharedPreferences prefs,
+    void Function(List<FavoriteItem> reloaded)? onStateVersionConflict,
   }) : _httpApiService = httpApiService,
-       _prefs = prefs;
+       _prefs = prefs,
+       _onStateVersionConflict = onStateVersionConflict;
+
+  /// Última `stateVersion` confirmada por el servidor para favoritos.
+  int? get stateVersion => _prefs.getInt(stateVersionKey);
+
+  Future<void> _persistStateVersion(Map<String, dynamic> response) async {
+    final raw = response['stateVersion'] ?? response['state_version'];
+    if (raw is num && raw.toInt() >= 0) {
+      await _prefs.setInt(stateVersionKey, raw.toInt());
+    }
+  }
 
   @override
   Future<List<FavoriteItem>> loadFavorites() async {
@@ -98,6 +115,7 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
   Future<void> clearLocal() async {
     await _prefs.remove(SharedPreferenceConstants.favorites);
     await _prefs.remove(SharedPreferenceConstants.removedFavorites);
+    await _prefs.remove(stateVersionKey);
     await setPendingSync(false);
   }
 
@@ -107,6 +125,7 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
       final response = await _httpApiService.getRequest(
         HTTPConstants.favorites,
       );
+      await _persistStateVersion(response);
       final List<dynamic> jsonList = response['results'] as List<dynamic>;
       final List<FavoriteItemDto> dtos = jsonList
           .map((json) => FavoriteItemDto.fromJson(json))
@@ -120,25 +139,57 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
 
   @override
   Future<void> syncWithServer(List<FavoriteItem> favorites) async {
+    final itemsPayload = favorites
+        .map(
+          (item) => {
+            'id': item.id,
+            'type': item.type.name,
+            'timestamp': item.timestamp,
+          },
+        )
+        .toList();
+    final expectedVersion = stateVersion;
+    final dynamic requestBody = expectedVersion == null
+        ? itemsPayload
+        : {'items': itemsPayload, 'stateVersion': expectedVersion};
+
     try {
       // The server stores only id/type/timestamp and looks titles up from
       // content itself, so display text is never sent.
-      await _httpApiService.postRequest(
+      final response = await _httpApiService.postRequest(
         HTTPConstants.favorites,
-        body: favorites
-            .map(
-              (item) => {
-                'id': item.id,
-                'type': item.type.name,
-                'timestamp': item.timestamp,
-              },
-            )
-            .toList(),
+        body: requestBody,
       );
+      await _persistStateVersion(response);
+    } on ApiRejectedError catch (e) {
+      if (e.statusCode == 409 && e.code == 'state_version_conflict') {
+        AppLogger.w(
+          'FAVORITES',
+          'state_version_conflict al sincronizar favoritos; recargando estado del servidor',
+        );
+        await _reloadAfterVersionConflict();
+        return;
+      }
+      AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
+      rethrow;
+    } on ConflictError {
+      AppLogger.w(
+        'FAVORITES',
+        'Conflicto 409 al sincronizar favoritos; recargando estado del servidor',
+      );
+      await _reloadAfterVersionConflict();
+      return;
     } catch (e) {
       AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
       rethrow;
     }
+  }
+
+  Future<void> _reloadAfterVersionConflict() async {
+    final reloaded = await loadFavoritesFromServer();
+    await saveFavorites(reloaded);
+    await setPendingSync(false);
+    _onStateVersionConflict?.call(reloaded);
   }
 }
 
@@ -147,5 +198,10 @@ FavoritesRepository favoritesRepository(Ref ref) {
   return FavoritesRepositoryImpl(
     httpApiService: HttpApiService(),
     prefs: ref.read(sharedPreferencesProvider),
+    onStateVersionConflict: (_) {
+      if (ref.mounted) {
+        ref.invalidate(favoritesNotifierProvider);
+      }
+    },
   );
 }
