@@ -255,6 +255,9 @@ class HttpApiService {
   Future<Map<String, dynamic>> postRequest(String path, {dynamic body}) async =>
       _handleRequest(() async => _client.postUrl(_buildUri(path)), body: body);
 
+  Future<Map<String, dynamic>> patchRequest(String path, {dynamic body}) async =>
+      _handleRequest(() async => _client.patchUrl(_buildUri(path)), body: body);
+
   Future<Map<String, dynamic>> postRequestWithTimeout(
     String path, {
     dynamic body,

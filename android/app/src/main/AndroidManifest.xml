@@ -129,7 +129,7 @@
                 <data android:host="medito" />
             </intent-filter>
 
-            <!-- Intent filter for HTTPS links with paths -->
+            <!-- Intent filter for HTTPS App Links with paths -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -137,9 +137,15 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="https" />
-                <data android:host="${hostName}" />
-                <data android:pathPrefix="/tracks/" />
-                <data android:pathPrefix="/packs/" />
+                <data android:host="${appLinkHost}" />
+                <data android:pathPrefix="/tracks" />
+                <data android:pathPrefix="/packs" />
+                <data android:pathPrefix="/journeys" />
+                <data android:pathPrefix="/bardo" />
+                <data android:pathPrefix="/public/policies" />
+                <data android:pathPrefix="/journal" />
+                <data android:pathPrefix="/policies" />
+                <data android:pathPrefix="/subscription" />
                 <data android:pathPrefix="/otp/" />
                 <data android:pathPrefix="/donation" />
             </intent-filter>

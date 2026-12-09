@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/providers/me/me_provider.dart';
+import 'package:medito/providers/subscription/subscription_provider.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/account/email_link_sheet.dart';
+import 'package:medito/views/attention/attention_checkin_screen.dart';
 import 'package:medito/views/community/texts_list_view.dart';
 import 'package:medito/views/donation/contextual_donation_screen.dart';
 import 'package:medito/views/home/widgets/header/home_header_widget.dart';
+import 'package:medito/views/journal/practice_journal_screen.dart';
+import 'package:medito/views/journeys/journeys_list_screen.dart';
 import 'package:medito/views/legal/policy_viewer_screen.dart';
 import 'package:medito/views/settings/help_contact_screen.dart';
 import 'package:medito/views/settings/settings_screen.dart';
 import 'package:medito/views/social/social_hub_view.dart';
+import 'package:medito/views/subscription/paywall_screen.dart';
 import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 
 /// Quinta pestaña «Más» (B-02): accesos serenos y claros a sadhanas, sanghas,
@@ -33,8 +39,38 @@ class MoreTabView extends ConsumerWidget {
     final linkedEmail = ref.watch(meProvider).value?.effectiveEmail;
     final showVoluntarySupport =
         donationsEnabled || features.donationUri != null;
+    final showMembership =
+        !isCasaTibet &&
+        canShowPaywall(features: features, isSandbox: false);
+    final isEntitled = showMembership
+        ? ref.watch(isEntitledMemberProvider)
+        : false;
 
     final practiceItems = <Widget>[
+      if (features.journeys)
+        _MoreEntryTile(
+          key: const ValueKey('more_entry_journeys'),
+          icon: Icons.route_outlined,
+          title: l10n.moreJourneysTitle,
+          subtitle: l10n.moreJourneysSubtitle,
+          onTap: () => _push(context, const JourneysListScreen()),
+        ),
+      if (features.journal)
+        _MoreEntryTile(
+          key: const ValueKey('more_entry_journal'),
+          icon: Icons.edit_note_outlined,
+          title: l10n.moreJournalTitle,
+          subtitle: l10n.moreJournalSubtitle,
+          onTap: () => _push(context, const PracticeJournalScreen()),
+        ),
+      if (features.signals)
+        _MoreEntryTile(
+          key: const ValueKey('more_entry_attention'),
+          icon: Icons.visibility_outlined,
+          title: l10n.moreAttentionTitle,
+          subtitle: l10n.moreAttentionSubtitle,
+          onTap: () => _push(context, const AttentionCheckinScreen()),
+        ),
       if (features.texts)
         _MoreEntryTile(
           key: const ValueKey('more_entry_sadhanas'),
@@ -54,6 +90,16 @@ class MoreTabView extends ConsumerWidget {
     ];
 
     final accountItems = <Widget>[
+      if (showMembership)
+        _MoreEntryTile(
+          key: const ValueKey('more_entry_membership'),
+          icon: Icons.workspace_premium_outlined,
+          title: l10n.moreMembershipTitle,
+          subtitle: isEntitled
+              ? l10n.moreMembershipActiveSubtitle
+              : l10n.moreMembershipSubtitle,
+          onTap: () => _push(context, const PaywallScreen()),
+        ),
       _MoreEntryTile(
         key: const ValueKey('more_entry_email_link'),
         icon: Icons.alternate_email,

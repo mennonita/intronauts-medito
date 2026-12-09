@@ -191,6 +191,14 @@ class HTTPConstants {
   static const String socialGroups = 'community/groups';
   static const String socialSessions = 'community/sessions';
 
+  // PROGRAMAS GUIADOS, DIARIO, CHEQUEOS DE ATENCIÓN Y SUSCRIPCIONES (`/medito/v1/*`)
+  static const String journeys = 'journeys';
+  static const String journal = 'journal';
+  static const String journalSummary = 'journal/summary';
+  static const String attentionCheckins = 'attention/checkins';
+  static const String billingProducts = 'billing/products';
+  static const String billingSubscription = 'billing/subscription';
+
   // AUTH END POINTS
   static const String authSignIn = 'signin';
   static const String authOtpRequest = 'otp/request';

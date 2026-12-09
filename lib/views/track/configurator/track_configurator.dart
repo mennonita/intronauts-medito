@@ -21,7 +21,9 @@ import 'package:medito/providers/player/player_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
 import 'package:medito/repositories/background_sounds/background_sounds_repository.dart';
 import 'package:medito/repositories/track/track_repository.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/views/player/player_view.dart';
+import 'package:medito/views/subscription/paywall_screen.dart';
 
 import 'modular_parts_sheet.dart';
 import 'pause_math.dart';
@@ -506,25 +508,41 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     }
   }
 
+  void _showEntitlementNotice() {
+    final l10n = AppLocalizations.of(context)!;
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(l10n.modularEntitlementNotice),
+        action: !isCasaTibet
+            ? SnackBarAction(
+                label: l10n.moreMembershipTitle,
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const PaywallScreen(),
+                    ),
+                  );
+                },
+              )
+            : null,
+      ),
+    );
+  }
+
   void _handleEntitlementRejection() {
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context)!;
     setState(() {
       _serverRejectedEntitlement = true;
       _loadConfiguration();
     });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(l10n.modularEntitlementNotice)));
+    _showEntitlementNotice();
   }
 
   Future<void> _openModularPartsSheet() async {
     if (_starting) return;
     if (!_canCustomize) {
-      final l10n = AppLocalizations.of(context)!;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.modularEntitlementNotice)));
+      _showEntitlementNotice();
       return;
     }
 

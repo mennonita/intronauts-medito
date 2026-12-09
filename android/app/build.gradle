@@ -87,6 +87,7 @@ android {
         multiDexEnabled true
         manifestPlaceholders += [
             hostName: "intronauts.app",
+            appLinkHost: "intronauts.app",
             appUrlScheme: "app.intronauts.mobile",
             scheme: "https"
         ]
@@ -144,8 +145,9 @@ android {
             applicationId "mx.casatibet.app"
             resValue "string", "app_name_override", "Casa Tíbet"
             resValue "string", "app_url_scheme", "mx.casatibet.app"
-            manifestPlaceholders = [
+            manifestPlaceholders += [
                 hostName: "casatibet.org.mx",
+                appLinkHost: "casatibet.org.mx",
                 appUrlScheme: "mx.casatibet.app"
             ]
         }
@@ -154,8 +156,9 @@ android {
             applicationId "app.intronauts.mobile"
             resValue "string", "app_name_override", "Intronauts"
             resValue "string", "app_url_scheme", "app.intronauts.mobile"
-            manifestPlaceholders = [
+            manifestPlaceholders += [
                 hostName: "intronauts.app",
+                appLinkHost: "intronauts.app",
                 appUrlScheme: "app.intronauts.mobile"
             ]
         }

@@ -18,6 +18,10 @@ class CommunityFeatures {
     this.questions = false,
     this.intentions = false,
     this.bardo = false,
+    this.journeys = false,
+    this.journal = false,
+    this.signals = false,
+    this.subscriptions = false,
   });
 
   static const none = CommunityFeatures();
@@ -39,6 +43,10 @@ class CommunityFeatures {
   final bool questions;
   final bool intentions;
   final bool bardo;
+  final bool journeys;
+  final bool journal;
+  final bool signals;
+  final bool subscriptions;
 
   /// La entrada «Comunidad» aparece si al menos una sección social está activa.
   bool get hasSocial =>
@@ -72,6 +80,10 @@ class CommunityFeatures {
       questions: jsonBool(json['questions']),
       intentions: jsonBool(json['intentions']),
       bardo: jsonBool(json['bardo']),
+      journeys: jsonBool(json['journeys']),
+      journal: jsonBool(json['journal']),
+      signals: jsonBool(json['signals']),
+      subscriptions: jsonBool(json['subscriptions']),
     );
   }
 
@@ -88,6 +100,10 @@ class CommunityFeatures {
     'questions': questions,
     'intentions': intentions,
     'bardo': bardo,
+    'journeys': journeys,
+    'journal': journal,
+    'signals': signals,
+    'subscriptions': subscriptions,
   };
 
   @override
@@ -104,7 +120,11 @@ class CommunityFeatures {
       other.sessions == sessions &&
       other.questions == questions &&
       other.intentions == intentions &&
-      other.bardo == bardo;
+      other.bardo == bardo &&
+      other.journeys == journeys &&
+      other.journal == journal &&
+      other.signals == signals &&
+      other.subscriptions == subscriptions;
 
   @override
   int get hashCode => Object.hash(
@@ -120,5 +140,9 @@ class CommunityFeatures {
     questions,
     intentions,
     bardo,
+    journeys,
+    journal,
+    signals,
+    subscriptions,
   );
 }

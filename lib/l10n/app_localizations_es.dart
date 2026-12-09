@@ -5260,4 +5260,243 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get bardoEndScreenSubtitle =>
       'Toca una vez para dedicar tu sesión a alguien en el Bardo.';
+
+  @override
+  String get moreJourneysTitle => 'Rutas guiadas';
+
+  @override
+  String get moreJourneysSubtitle =>
+      'Programas paso a paso para profundizar tu práctica';
+
+  @override
+  String get moreJournalTitle => 'Diario de práctica';
+
+  @override
+  String get moreJournalSubtitle => 'Notas privadas de meditación y sueños';
+
+  @override
+  String get moreAttentionTitle => 'Chequeo de atención';
+
+  @override
+  String get moreAttentionSubtitle =>
+      'Registra un instante breve de claridad y presencia';
+
+  @override
+  String get moreMembershipTitle => 'Membresía';
+
+  @override
+  String get moreMembershipSubtitle =>
+      'Desbloquea meditaciones armables y toda la biblioteca';
+
+  @override
+  String get moreMembershipActiveSubtitle => 'Membresía activa';
+
+  @override
+  String get paywallTitle => 'Membresía Intronauts';
+
+  @override
+  String get paywallHeadline => 'Profundiza tu práctica a tu ritmo';
+
+  @override
+  String get paywallSubtitle =>
+      'Accede a meditaciones armables personalizadas, programas guiados y grabaciones exclusivas.';
+
+  @override
+  String get paywallBenefitModular =>
+      'Personaliza partes, silencios y presets en meditaciones armables';
+
+  @override
+  String get paywallBenefitJourneys =>
+      'Acceso completo a rutas guiadas y biblioteca de miembros';
+
+  @override
+  String get paywallBenefitSync =>
+      'Respalda tus configuraciones y progreso entre dispositivos';
+
+  @override
+  String get paywallActiveTitle => 'Tu membresía está activa';
+
+  @override
+  String get paywallActiveBody =>
+      'Gracias por sostener este espacio. Ya tienes acceso completo.';
+
+  @override
+  String get paywallCtaSubscribe => 'Continuar con este plan';
+
+  @override
+  String get paywallRestoreButton => 'Restaurar compras';
+
+  @override
+  String get paywallRestoring => 'Buscando compras anteriores...';
+
+  @override
+  String get paywallRestoreSuccess => 'Membresía restaurada correctamente.';
+
+  @override
+  String get paywallRestoreNone =>
+      'No encontramos compras activas para restaurar.';
+
+  @override
+  String get paywallPurchaseSuccess =>
+      'Membresía activada. Actualizando acceso...';
+
+  @override
+  String get paywallPurchaseCancelled => 'Compra cancelada.';
+
+  @override
+  String get paywallPurchasePending =>
+      'Tu compra está en proceso. Se activará en cuanto la tienda la confirme.';
+
+  @override
+  String get paywallPurchaseError =>
+      'No pudimos completar la compra. Inténtalo de nuevo.';
+
+  @override
+  String get paywallNoPlans => 'No hay planes disponibles en este momento.';
+
+  @override
+  String get paywallSandboxNotice =>
+      'Modo prueba (sandbox): no se realizará ningún cargo real.';
+
+  @override
+  String get paywallLegalNote =>
+      'La suscripción se renueva automáticamente salvo que la canceles desde los ajustes de tu tienda.';
+
+  @override
+  String get paywallTermsLink => 'Términos y privacidad';
+
+  @override
+  String get journeysTitle => 'Rutas guiadas';
+
+  @override
+  String get journeysEmptyTitle => 'Aún no hay rutas disponibles';
+
+  @override
+  String get journeysEmptyBody =>
+      'Cuando tu organización publique programas guiados aparecerán aquí.';
+
+  @override
+  String get journeysEnrollButton => 'Comenzar ruta';
+
+  @override
+  String get journeysEnrolledBadge => 'En curso';
+
+  @override
+  String get journeysCompletedBadge => 'Completada';
+
+  @override
+  String get journeysStepCompleteButton => 'Marcar paso completado';
+
+  @override
+  String get journeysStepCompletedLabel => 'Completado';
+
+  @override
+  String get journeysOpenPracticeButton => 'Abrir práctica';
+
+  @override
+  String journeysProgressLabel(int completed, int total) {
+    return '$completed de $total pasos completados';
+  }
+
+  @override
+  String get journeysLoadError => 'No pudimos cargar las rutas guiadas.';
+
+  @override
+  String get journalTitle => 'Diario de práctica';
+
+  @override
+  String get journalNewEntry => 'Nueva nota';
+
+  @override
+  String get journalEditEntry => 'Editar nota';
+
+  @override
+  String get journalEmptyTitle => 'Tu diario está vacío';
+
+  @override
+  String get journalEmptyBody =>
+      'Guarda reflexiones breves después de meditar o registra notas de sueños en privado.';
+
+  @override
+  String get journalEntryTitleLabel => 'Título (opcional)';
+
+  @override
+  String get journalEntryBodyLabel => 'Reflexión o nota';
+
+  @override
+  String get journalEntryTypePractice => 'Práctica';
+
+  @override
+  String get journalEntryTypeDream => 'Sueño';
+
+  @override
+  String get journalEntryTypeReflection => 'Reflexión';
+
+  @override
+  String get journalSaveButton => 'Guardar nota';
+
+  @override
+  String get journalSavedToast => 'Nota guardada en tu diario.';
+
+  @override
+  String get journalLoadError => 'No pudimos cargar tu diario de práctica.';
+
+  @override
+  String journalSummaryTotal(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entradas',
+      one: '1 entrada',
+      zero: 'Sin entradas',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get attentionTitle => 'Chequeo de atención';
+
+  @override
+  String get attentionPrompt => '¿Cómo está tu atención en este instante?';
+
+  @override
+  String get attentionClarityLabel => 'Claridad y presencia';
+
+  @override
+  String get attentionLevelLow => 'Dispersa';
+
+  @override
+  String get attentionLevelMedium => 'Presente';
+
+  @override
+  String get attentionLevelHigh => 'Muy clara';
+
+  @override
+  String get attentionNoteLabel => 'Nota breve (opcional)';
+
+  @override
+  String get attentionNoteHint =>
+      'Ej. respiración tranquila, mente inquieta...';
+
+  @override
+  String get attentionSubmitButton => 'Registrar chequeo';
+
+  @override
+  String get attentionSubmittedToast => 'Chequeo registrado.';
+
+  @override
+  String get attentionHistoryTitle => 'Chequeos recientes';
+
+  @override
+  String get attentionHistoryEmpty => 'Aún no registras chequeos de atención.';
+
+  @override
+  String get attentionLoadError => 'No pudimos cargar los chequeos.';
+
+  @override
+  String get settingsHealthTitle => 'Salud (Apple Health / Health Connect)';
+
+  @override
+  String get settingsHealthSubtitle =>
+      'Sincroniza tus minutos de meditación con la app de salud del dispositivo';
 }

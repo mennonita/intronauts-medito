@@ -5206,4 +5206,241 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get bardoEndScreenSubtitle =>
       'Tap once to dedicate your session to someone in the Bardo.';
+
+  @override
+  String get moreJourneysTitle => 'Guided journeys';
+
+  @override
+  String get moreJourneysSubtitle =>
+      'Step-by-step programs to deepen your practice';
+
+  @override
+  String get moreJournalTitle => 'Practice journal';
+
+  @override
+  String get moreJournalSubtitle => 'Private meditation and dream notes';
+
+  @override
+  String get moreAttentionTitle => 'Attention check-in';
+
+  @override
+  String get moreAttentionSubtitle =>
+      'Capture a brief moment of clarity and presence';
+
+  @override
+  String get moreMembershipTitle => 'Membership';
+
+  @override
+  String get moreMembershipSubtitle =>
+      'Unlock modular meditations and the full library';
+
+  @override
+  String get moreMembershipActiveSubtitle => 'Active membership';
+
+  @override
+  String get paywallTitle => 'Intronauts Membership';
+
+  @override
+  String get paywallHeadline => 'Deepen your practice at your own pace';
+
+  @override
+  String get paywallSubtitle =>
+      'Unlock customizable modular meditations, guided journeys, and member recordings.';
+
+  @override
+  String get paywallBenefitModular =>
+      'Customize parts, silence pauses, and presets in modular meditations';
+
+  @override
+  String get paywallBenefitJourneys =>
+      'Full access to guided journeys and member library';
+
+  @override
+  String get paywallBenefitSync =>
+      'Keep your presets and progress synced across devices';
+
+  @override
+  String get paywallActiveTitle => 'Your membership is active';
+
+  @override
+  String get paywallActiveBody =>
+      'Thank you for supporting this space. You have full access.';
+
+  @override
+  String get paywallCtaSubscribe => 'Continue with this plan';
+
+  @override
+  String get paywallRestoreButton => 'Restore purchases';
+
+  @override
+  String get paywallRestoring => 'Checking previous purchases...';
+
+  @override
+  String get paywallRestoreSuccess => 'Membership restored successfully.';
+
+  @override
+  String get paywallRestoreNone => 'No active purchases found to restore.';
+
+  @override
+  String get paywallPurchaseSuccess =>
+      'Membership activated. Refreshing access...';
+
+  @override
+  String get paywallPurchaseCancelled => 'Purchase cancelled.';
+
+  @override
+  String get paywallPurchasePending =>
+      'Your purchase is pending confirmation from the store.';
+
+  @override
+  String get paywallPurchaseError =>
+      'We could not complete your purchase. Please try again.';
+
+  @override
+  String get paywallNoPlans => 'No subscription plans are available right now.';
+
+  @override
+  String get paywallSandboxNotice =>
+      'Sandbox preview mode: no real charge will be made.';
+
+  @override
+  String get paywallLegalNote =>
+      'Subscriptions auto-renew unless cancelled in your store account settings.';
+
+  @override
+  String get paywallTermsLink => 'Terms & privacy';
+
+  @override
+  String get journeysTitle => 'Guided journeys';
+
+  @override
+  String get journeysEmptyTitle => 'No journeys available yet';
+
+  @override
+  String get journeysEmptyBody =>
+      'When your organization publishes guided programs they will appear here.';
+
+  @override
+  String get journeysEnrollButton => 'Start journey';
+
+  @override
+  String get journeysEnrolledBadge => 'In progress';
+
+  @override
+  String get journeysCompletedBadge => 'Completed';
+
+  @override
+  String get journeysStepCompleteButton => 'Mark step complete';
+
+  @override
+  String get journeysStepCompletedLabel => 'Completed';
+
+  @override
+  String get journeysOpenPracticeButton => 'Open practice';
+
+  @override
+  String journeysProgressLabel(int completed, int total) {
+    return '$completed of $total steps completed';
+  }
+
+  @override
+  String get journeysLoadError => 'We could not load guided journeys.';
+
+  @override
+  String get journalTitle => 'Practice journal';
+
+  @override
+  String get journalNewEntry => 'New entry';
+
+  @override
+  String get journalEditEntry => 'Edit entry';
+
+  @override
+  String get journalEmptyTitle => 'Your journal is empty';
+
+  @override
+  String get journalEmptyBody =>
+      'Save short reflections after meditating or record dream notes privately.';
+
+  @override
+  String get journalEntryTitleLabel => 'Title (optional)';
+
+  @override
+  String get journalEntryBodyLabel => 'Reflection or note';
+
+  @override
+  String get journalEntryTypePractice => 'Practice';
+
+  @override
+  String get journalEntryTypeDream => 'Dream';
+
+  @override
+  String get journalEntryTypeReflection => 'Reflection';
+
+  @override
+  String get journalSaveButton => 'Save entry';
+
+  @override
+  String get journalSavedToast => 'Entry saved to your journal.';
+
+  @override
+  String get journalLoadError => 'We could not load your practice journal.';
+
+  @override
+  String journalSummaryTotal(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entries',
+      one: '1 entry',
+      zero: 'No entries',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get attentionTitle => 'Attention check-in';
+
+  @override
+  String get attentionPrompt => 'How is your attention right now?';
+
+  @override
+  String get attentionClarityLabel => 'Clarity and presence';
+
+  @override
+  String get attentionLevelLow => 'Scattered';
+
+  @override
+  String get attentionLevelMedium => 'Present';
+
+  @override
+  String get attentionLevelHigh => 'Very clear';
+
+  @override
+  String get attentionNoteLabel => 'Short note (optional)';
+
+  @override
+  String get attentionNoteHint => 'e.g. steady breath, restless mind...';
+
+  @override
+  String get attentionSubmitButton => 'Record check-in';
+
+  @override
+  String get attentionSubmittedToast => 'Check-in recorded.';
+
+  @override
+  String get attentionHistoryTitle => 'Recent check-ins';
+
+  @override
+  String get attentionHistoryEmpty => 'No attention check-ins recorded yet.';
+
+  @override
+  String get attentionLoadError => 'We could not load attention check-ins.';
+
+  @override
+  String get settingsHealthTitle => 'Health (Apple Health / Health Connect)';
+
+  @override
+  String get settingsHealthSubtitle =>
+      'Sync your meditation minutes with your device health app';
 }

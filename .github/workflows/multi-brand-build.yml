@@ -1,0 +1,313 @@
+name: Multi-Brand Flutter Build
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+    inputs:
+      build_bundle:
+        description: "Build Android AAB (.aab) in addition to APK"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: multi-brand-flutter-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: "3.47.2"
+  JAVA_VERSION: "17"
+
+jobs:
+  test:
+    name: Analyze & Unit Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Flutter packages
+        run: flutter pub get
+
+      - name: Write non-secret test stubs
+        run: |
+          if [ ! -f .prod.json ]; then
+            cat > .prod.json <<'JSON'
+          {
+            "APP_KEY": "ci-stub-key",
+            "ENVIRONMENT": "debug",
+            "CONTENT_BASE_URL": "https://example.invalid/",
+            "AUTH_URL": "https://example.invalid/",
+            "EDIT_STATS_URL": "https://example.invalid/",
+            "DONATION_BASE_URL": "",
+            "DONATION_TOKEN": "",
+            "STRIPE_TEST_PUBLISHABLE_KEY": "",
+            "STRIPE_LIVE_PUBLISHABLE_KEY": "",
+            "FACEBOOK_APP_ID": "",
+            "FACEBOOK_CLIENT_TOKEN": ""
+          }
+          JSON
+          fi
+          if [ ! -f lib/firebase_options.dart ]; then
+            cat > lib/firebase_options.dart <<'DART'
+          import 'package:firebase_core/firebase_core.dart' show FirebaseOptions;
+
+          class DefaultFirebaseOptions {
+            static FirebaseOptions get currentPlatform {
+              return const FirebaseOptions(
+                apiKey: 'ci-stub',
+                appId: 'ci-stub',
+                messagingSenderId: 'ci-stub',
+                projectId: 'ci-stub',
+              );
+            }
+          }
+          DART
+          fi
+
+      - name: Verify build_brand.sh dry-run matrix
+        run: |
+          ./scripts/build_brand.sh casa-tibet android prod --dry-run
+          ./scripts/build_brand.sh intronauts android prod --dry-run
+          ./scripts/build_brand.sh casa-tibet ios prod --dry-run
+          ./scripts/build_brand.sh intronauts ios prod --dry-run
+
+      - name: Flutter analyze
+        run: flutter analyze --no-pub --no-fatal-infos
+
+      - name: Flutter test
+        run: flutter test --no-pub --dart-define-from-file=.prod.json
+
+  build-android:
+    name: Android (${{ matrix.brand }})
+    runs-on: ubuntu-latest
+    needs: test
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - brand: casaTibet
+            brand_arg: casa-tibet
+            brand_define: casa_tibet
+            prod_flavor: casaTibetProd
+            dev_flavor: casaTibetDev
+            bundle_id: mx.casatibet.app
+            secret_prefix: CASA_TIBET
+          - brand: intronauts
+            brand_arg: intronauts
+            brand_define: intronauts
+            prod_flavor: intronautsProd
+            dev_flavor: intronautsDev
+            bundle_id: app.intronauts.mobile
+            secret_prefix: INTRONAUTS
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: ${{ env.JAVA_VERSION }}
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Flutter packages
+        run: flutter pub get
+
+      - name: Configure optional brand-scoped Android signing & Firebase
+        env:
+          KEYSTORE_B64: ${{ secrets[format('{0}_ANDROID_KEYSTORE_BASE64', matrix.secret_prefix)] }}
+          KEYSTORE_PASSWORD: ${{ secrets[format('{0}_ANDROID_KEYSTORE_PASSWORD', matrix.secret_prefix)] }}
+          KEY_ALIAS: ${{ secrets[format('{0}_ANDROID_KEY_ALIAS', matrix.secret_prefix)] }}
+          KEY_PASSWORD: ${{ secrets[format('{0}_ANDROID_KEY_PASSWORD', matrix.secret_prefix)] }}
+          GOOGLE_SERVICES_B64: ${{ secrets[format('{0}_GOOGLE_SERVICES_JSON_BASE64', matrix.secret_prefix)] }}
+        run: |
+          if [ -n "${KEYSTORE_B64}" ] && [ -n "${KEYSTORE_PASSWORD}" ] && [ -n "${KEY_ALIAS}" ] && [ -n "${KEY_PASSWORD}" ]; then
+            echo "${KEYSTORE_B64}" | base64 --decode > android/upload-keystore.jks
+            cat > android/keystore.properties <<EOF
+          storeFile=upload-keystore.jks
+          storePassword=${KEYSTORE_PASSWORD}
+          keyAlias=${KEY_ALIAS}
+          keyPassword=${KEY_PASSWORD}
+          appId=${{ matrix.bundle_id }}
+          EOF
+            echo "ANDROID_SIGNED=true" >> "$GITHUB_ENV"
+            echo "Brand-scoped Android signing configured for ${{ matrix.brand }}."
+          else
+            echo "ANDROID_SIGNED=false" >> "$GITHUB_ENV"
+            echo "Signing secrets not set for ${{ matrix.brand }}; building unsigned/debug-signed artifact cleanly."
+          fi
+
+          if [ -n "${GOOGLE_SERVICES_B64}" ]; then
+            mkdir -p "android/app/src/${{ matrix.prod_flavor }}"
+            echo "${GOOGLE_SERVICES_B64}" | base64 --decode > "android/app/src/${{ matrix.prod_flavor }}/google-services.json"
+            echo "FIREBASE_ENABLED=true" >> "$GITHUB_ENV"
+            echo "Brand-scoped google-services.json decoded for ${{ matrix.prod_flavor }}."
+          else
+            echo "FIREBASE_ENABLED=false" >> "$GITHUB_ENV"
+            echo "Firebase secret not set for ${{ matrix.brand }}; building with FIREBASE_ENABLED=false."
+          fi
+
+      - name: Dev flavor smoke check (${{ matrix.dev_flavor }})
+        env:
+          FLUTTER_NO_PUB: "true"
+          FIREBASE_ENABLED: "false"
+        run: |
+          ./scripts/build_brand.sh "${{ matrix.brand_arg }}" android dev --dry-run
+          flutter build apk --debug \
+            --flavor "${{ matrix.dev_flavor }}" \
+            --dart-define=BRAND="${{ matrix.brand_define }}" \
+            --dart-define=FIREBASE_ENABLED=false \
+            --no-pub
+
+      - name: Prepare optional brand dart-define file (${{ matrix.brand }})
+        env:
+          DART_DEFINES_JSON: ${{ secrets[format('{0}_DART_DEFINES_JSON', matrix.secret_prefix)] }}
+        run: |
+          if [ -n "${DART_DEFINES_JSON}" ]; then
+            printf '%s\n' "${DART_DEFINES_JSON}" > ".dart-defines-${{ matrix.brand }}.json"
+            echo "DART_DEFINE_FILE=.dart-defines-${{ matrix.brand }}.json" >> "$GITHUB_ENV"
+            echo "Loaded brand backend dart-define file for ${{ matrix.brand }}."
+          else
+            echo "::notice::${{ matrix.secret_prefix }}_DART_DEFINES_JSON not set; prod build will run without backend URLs unless configured."
+          fi
+
+      - name: Build Android prod APK (${{ matrix.prod_flavor }})
+        env:
+          FLUTTER_NO_PUB: "true"
+        run: |
+          ./scripts/build_brand.sh "${{ matrix.brand_arg }}" android prod
+
+      - name: Build Android prod AAB (${{ matrix.prod_flavor }})
+        if: startsWith(github.ref, 'refs/tags/v') || inputs.build_bundle == true
+        env:
+          FLUTTER_NO_PUB: "true"
+        run: |
+          ./scripts/build_brand.sh "${{ matrix.brand_arg }}" android prod --bundle
+
+      - name: Upload Android artifacts and ProGuard/R8 mappings
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-${{ matrix.brand }}-${{ github.sha }}
+          retention-days: 14
+          if-no-files-found: warn
+          path: |
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/bundle/**/*.aab
+            build/app/outputs/mapping/**/mapping.txt
+
+      - name: Cleanup temporary signing and Firebase files
+        if: always()
+        run: |
+          rm -f android/upload-keystore.jks android/keystore.properties ".dart-defines-${{ matrix.brand }}.json"
+          rm -f "android/app/src/${{ matrix.prod_flavor }}/google-services.json"
+
+  build-ios:
+    name: iOS (${{ matrix.brand }})
+    runs-on: macos-latest
+    needs: test
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - brand: casaTibet
+            brand_arg: casa-tibet
+            brand_define: casa_tibet
+            prod_flavor: casaTibetProd
+            ios_xcconfig: BrandCasaTibet.xcconfig
+            firebase_plist: GoogleService-Info-CasaTibet.plist
+            secret_prefix: CASA_TIBET
+          - brand: intronauts
+            brand_arg: intronauts
+            brand_define: intronauts
+            prod_flavor: intronautsProd
+            ios_xcconfig: BrandIntronauts.xcconfig
+            firebase_plist: GoogleService-Info-Intronauts.plist
+            secret_prefix: INTRONAUTS
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Flutter packages
+        run: flutter pub get
+
+      - name: Decode optional brand-scoped GoogleService-Info plist
+        env:
+          FIREBASE_PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_BASE64', matrix.secret_prefix)] }}
+          DART_DEFINES_JSON: ${{ secrets[format('{0}_DART_DEFINES_JSON', matrix.secret_prefix)] }}
+        run: |
+          if [ -n "${DART_DEFINES_JSON}" ]; then
+            printf '%s\n' "${DART_DEFINES_JSON}" > ".dart-defines-${{ matrix.brand }}.json"
+            echo "DART_DEFINE_FILE=.dart-defines-${{ matrix.brand }}.json" >> "$GITHUB_ENV"
+          fi
+          if [ -n "${FIREBASE_PLIST_B64}" ]; then
+            echo "${FIREBASE_PLIST_B64}" | base64 --decode > "ios/Runner/${{ matrix.firebase_plist }}"
+            cp "ios/Runner/${{ matrix.firebase_plist }}" "ios/Runner/GoogleService-Info.plist"
+            echo "FIREBASE_ENABLED=true" >> "$GITHUB_ENV"
+            echo "Brand-scoped ${{ matrix.firebase_plist }} decoded and activated for ${{ matrix.brand }}."
+          else
+            echo "FIREBASE_ENABLED=false" >> "$GITHUB_ENV"
+            echo "iOS Firebase plist secret not set for ${{ matrix.brand }}; building with FIREBASE_ENABLED=false."
+          fi
+
+      - name: Build unsigned iOS prod app (${{ matrix.brand }})
+        env:
+          FLUTTER_NO_PUB: "true"
+        run: |
+          # Activates ios/Flutter/${{ matrix.ios_xcconfig }} via BrandActive.xcconfig
+          # and builds Release iOS with --no-codesign for PR/branch verification.
+          ./scripts/build_brand.sh "${{ matrix.brand_arg }}" ios prod
+
+      - name: Signed IPA archive & TestFlight release note (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          APPLE_TEAM_ID: ${{ secrets[format('{0}_APPLE_TEAM_ID', matrix.secret_prefix)] }}
+          IOS_DIST_CERT_B64: ${{ secrets[format('{0}_IOS_DIST_CERT_BASE64', matrix.secret_prefix)] }}
+        run: |
+          if [ -z "${APPLE_TEAM_ID}" ] || [ -z "${IOS_DIST_CERT_B64}" ]; then
+            echo "::notice::Signed TestFlight archive skipped for ${{ matrix.brand }}: configure ${matrix.secret_prefix}_APPLE_TEAM_ID, _IOS_DIST_CERT_BASE64, _IOS_PROVISION_PROFILE_BASE64, and APP_STORE_CONNECT_API_KEY_* secrets (see docs/release/universal-links-and-signing.md)."
+            exit 0
+          fi
+          echo "Signing secrets detected for ${{ matrix.brand }}; invoke Fastlane/exportOptions signed archive flow."
+
+      - name: Cleanup temporary Firebase plist
+        if: always()
+        run: |
+          rm -f "ios/Runner/${{ matrix.firebase_plist }}"
