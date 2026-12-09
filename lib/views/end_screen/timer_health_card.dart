@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
@@ -88,7 +89,7 @@ class _TimerHealthCardState extends ConsumerState<TimerHealthCard> {
       _showMessage(
         Platform.isAndroid
             ? l10n.permissionExplanationAndroid
-            : l10n.permissionExplanation,
+            : brandCopy(l10n.permissionExplanation),
       );
       return;
     }

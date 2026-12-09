@@ -9,6 +9,40 @@ class AppLocalizationsEs extends AppLocalizations {
   AppLocalizationsEs([String locale = 'es']) : super(locale);
 
   @override
+  String get trackConfiguratorTitle => 'Configura tu práctica';
+
+  @override
+  String get trackConfiguratorTotalDuration => 'Duración total';
+
+  @override
+  String get trackConfiguratorPauses => 'Pausas entre la voz';
+
+  @override
+  String trackConfiguratorAfter(String title) {
+    return 'Después de \"$title\"';
+  }
+
+  @override
+  String get trackConfiguratorReset => 'Restablecer';
+
+  @override
+  String get trackConfiguratorDecreasePause => 'Reduce la pausa';
+
+  @override
+  String get trackConfiguratorIncreasePause => 'Aumenta la pausa';
+
+  @override
+  String get trackConfiguratorStart => 'Comenzar';
+
+  @override
+  String get trackConfiguratorError =>
+      'No se pudo preparar el audio. Inténtalo de nuevo.';
+
+  @override
+  String get trackConfiguratorConflict =>
+      'La meditación cambió. Vuelve a abrirla.';
+
+  @override
   String get trackAudioUnavailable =>
       'Esta meditación todavía no está disponible.';
 
@@ -4789,4 +4823,680 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get announcementOpenFailed =>
       'No se pudo abrir el comunicado. Revisa tu conexión e inténtalo de nuevo.';
+
+  @override
+  String get moreTab => 'Más';
+
+  @override
+  String get moreTabTitle => 'Más';
+
+  @override
+  String get moreSectionPractice => 'Práctica y comunidad';
+
+  @override
+  String get moreSectionAccount => 'Cuenta';
+
+  @override
+  String get moreSectionSupport => 'Ayuda y legal';
+
+  @override
+  String get moreSadhanasTitle => 'Sadhanas y textos';
+
+  @override
+  String get moreSadhanasSubtitle => 'Textos de estudio y oraciones';
+
+  @override
+  String get moreSanghasTitle => 'Sanghas y comunidad';
+
+  @override
+  String get moreSanghasSubtitle => 'Grupos, sesiones y comunidad';
+
+  @override
+  String get moreEmailLinkTitle => 'Vincular correo / Recuperar cuenta';
+
+  @override
+  String get moreEmailLinkSubtitle =>
+      'Conserva tu práctica y recupérala en otro dispositivo';
+
+  @override
+  String moreEmailLinkedSubtitle(String email) {
+    return 'Vinculado: $email';
+  }
+
+  @override
+  String get moreVoluntarySupportTitle => 'Donativos voluntarios';
+
+  @override
+  String get moreVoluntarySupportSubtitle =>
+      'Apoyo voluntario para la organización';
+
+  @override
+  String get moreHelpContactTitle => 'Ayuda y contacto';
+
+  @override
+  String get moreHelpContactSubtitle => 'Soporte general y canales de contacto';
+
+  @override
+  String get morePrivacyTermsTitle => 'Privacidad y términos';
+
+  @override
+  String get morePrivacyTermsSubtitle =>
+      'Aviso de privacidad y términos de uso';
+
+  @override
+  String get moreSettingsSubtitle =>
+      'Preferencias, recordatorios y opciones del dispositivo';
+
+  @override
+  String get pausedMembershipTitle => 'Acceso de alumno pausado';
+
+  @override
+  String get pausedMembershipBody =>
+      'Tu acceso de alumno está pausado. Comunícate con la coordinación de tu sangha para revisar tu estatus.';
+
+  @override
+  String get pausedMembershipContactsTitle => 'Coordinación de tu sangha';
+
+  @override
+  String get pausedMembershipPublicToolsTitle =>
+      'Herramientas abiertas disponibles';
+
+  @override
+  String get pausedMembershipOpenTimer => 'Temporizador de meditación';
+
+  @override
+  String get pausedMembershipOpenCalendar => 'Calendario público';
+
+  @override
+  String get pausedMembershipOpenSadhanas => 'Sadhanas y textos';
+
+  @override
+  String get pausedMembershipContactCoordinator => 'Coordinación';
+
+  @override
+  String get emailLinkTitle => 'Vincular correo o recuperar cuenta';
+
+  @override
+  String get emailLinkIntro =>
+      'Escribe tu correo electrónico. Te enviaremos un código de un solo uso para vincular este dispositivo o recuperar tu cuenta.';
+
+  @override
+  String get emailLinkEmailLabel => 'Correo electrónico';
+
+  @override
+  String get emailLinkEmailHint => 'nombre@ejemplo.com';
+
+  @override
+  String get emailLinkSendCode => 'Enviar código';
+
+  @override
+  String emailLinkCodeSent(String email) {
+    return 'Enviamos un código de verificación a $email.';
+  }
+
+  @override
+  String get emailLinkCodeLabel => 'Código de verificación';
+
+  @override
+  String get emailLinkCodeHint => 'Código de 6 dígitos';
+
+  @override
+  String get emailLinkConfirm => 'Confirmar código';
+
+  @override
+  String get emailLinkChangeEmail => 'Usar otro correo';
+
+  @override
+  String get emailLinkSuccess => 'Tu correo quedó vinculado.';
+
+  @override
+  String get emailLinkSuccessRecovered =>
+      'Cuenta recuperada. Actualizando tu información…';
+
+  @override
+  String get emailLinkErrorInvalidEmail =>
+      'Escribe un correo electrónico válido.';
+
+  @override
+  String get emailLinkErrorInvalidCode => 'El código no es válido o ya expiró.';
+
+  @override
+  String get emailLinkErrorMergeBlocked =>
+      'Este dispositivo ya tiene contenido o historial activo que no puede combinarse automáticamente. Escribe a soporte para recibir ayuda.';
+
+  @override
+  String get emailLinkErrorRateLimited =>
+      'Demasiados intentos. Espera unos minutos e inténtalo de nuevo.';
+
+  @override
+  String get emailLinkErrorGeneric =>
+      'No pudimos completar este paso. Revisa tu conexión e inténtalo de nuevo.';
+
+  @override
+  String get casaTibetOnboardingWelcomeTitle => 'Bienvenido a Casa Tíbet';
+
+  @override
+  String get casaTibetOnboardingWelcomeBody =>
+      'Un espacio sereno para acompañar tu práctica diaria de meditación, tus enseñanzas y tu comunidad.';
+
+  @override
+  String get casaTibetOnboardingToolsTitle =>
+      'Herramientas abiertas para tu práctica';
+
+  @override
+  String get casaTibetOnboardingToolsBody =>
+      'Todo lo esencial para sentarte y estudiar está disponible desde el primer día.';
+
+  @override
+  String get casaTibetOnboardingToolTimerTitle => 'Temporizador contemplativo';
+
+  @override
+  String get casaTibetOnboardingToolTimerDesc =>
+      'Campanas, preparación y contador de mantras.';
+
+  @override
+  String get casaTibetOnboardingToolCalendarTitle => 'Calendario de enseñanzas';
+
+  @override
+  String get casaTibetOnboardingToolCalendarDesc =>
+      'Consulta clases, pláticas y actividades de la comunidad.';
+
+  @override
+  String get casaTibetOnboardingToolSadhanasTitle => 'Sadhanas y textos';
+
+  @override
+  String get casaTibetOnboardingToolSadhanasDesc =>
+      'Lee textos de práctica con calma y tipografía ajustable.';
+
+  @override
+  String get casaTibetOnboardingRemindersTitle => 'Recordatorios opcionales';
+
+  @override
+  String get casaTibetOnboardingRemindersBody =>
+      'Si deseas, podemos enviarte un aviso suave para tu momento de práctica. Puedes cambiarlo o desactivarlo cuando quieras en Ajustes.';
+
+  @override
+  String get casaTibetOnboardingEnableReminders => 'Activar recordatorios';
+
+  @override
+  String get casaTibetOnboardingSkipReminders => 'Ahora no, comenzar';
+
+  @override
+  String get casaTibetOnboardingContinue => 'Continuar';
+
+  @override
+  String get policyViewerTitle => 'Privacidad y términos';
+
+  @override
+  String get policyTabPrivacy => 'Privacidad';
+
+  @override
+  String get policyTabTerms => 'Términos';
+
+  @override
+  String get policyOfflineNotice =>
+      'Mostrando el resumen local porque no se pudo cargar el documento publicado más reciente.';
+
+  @override
+  String get policyFallbackPrivacyTitle => 'Aviso de privacidad';
+
+  @override
+  String get policyFallbackPrivacyBody =>
+      'Tus registros de meditación, notas y preferencias de cuenta se tratan como datos personales sensibles y pertenecen exclusivamente a esta instalación. Puedes solicitar la eliminación de tu cuenta en cualquier momento desde Ajustes o en la página pública de borrado web.';
+
+  @override
+  String get policyFallbackTermsTitle => 'Términos de uso';
+
+  @override
+  String get policyFallbackTermsBody =>
+      'Esta aplicación acompaña la práctica personal y el estudio en comunidad. Las herramientas abiertas están disponibles libremente y los espacios comunitarios siguen normas compartidas de respeto y cuidado.';
+
+  @override
+  String get policyRetry => 'Reintentar';
+
+  @override
+  String policyVersionLabel(int version) {
+    return 'Versión $version';
+  }
+
+  @override
+  String get helpContactTitle => 'Ayuda y contacto';
+
+  @override
+  String get helpContactIntro =>
+      'Si tienes dudas sobre la aplicación, tu cuenta o tu sangha, escribe a nuestro equipo de soporte.';
+
+  @override
+  String get helpContactEmailLabel => 'Soporte general';
+
+  @override
+  String get helpContactSendEmail => 'Escribir por correo';
+
+  @override
+  String get helpContactAccountSection => 'Cuenta y privacidad';
+
+  @override
+  String get helpContactVersionLabel => 'Versión de la app';
+
+  @override
+  String get contextualDonationTitle => 'Apoyo voluntario';
+
+  @override
+  String get contextualDonationHeading => 'Generosidad (dana)';
+
+  @override
+  String contextualDonationBody(String brandName) {
+    return 'Si deseas sostener las enseñanzas, actividades y labor comunitaria de $brandName, puedes hacer un donativo completamente voluntario en nuestro sitio externo.';
+  }
+
+  @override
+  String get contextualDonationNote =>
+      'Cada aportación es una expresión libre de generosidad hacia la organización.';
+
+  @override
+  String get contextualDonationOpenButton => 'Ir a la página de apoyo';
+
+  @override
+  String get contextualDonationNotConfigured =>
+      'Por ahora no hay una página de apoyo configurada.';
+
+  @override
+  String get webDeletionCodeMenuTitle => 'Código para borrado web';
+
+  @override
+  String get generateWebDeletionCode => 'Generar código para borrado web';
+
+  @override
+  String get webDeletionCodeDialogTitle => 'Código para borrado web';
+
+  @override
+  String webDeletionCodeDialogBody(int minutes) {
+    return 'Usa este código temporal en la página pública de borrado de cuenta. Caduca en $minutes minutos.';
+  }
+
+  @override
+  String get webDeletionCodeCopy => 'Copiar código';
+
+  @override
+  String get webDeletionCodeCopied => 'Código copiado al portapapeles';
+
+  @override
+  String get webDeletionCodeFailed =>
+      'No se pudo generar el código en este momento. Revisa tu conexión e inténtalo de nuevo.';
+
+  @override
+  String get modularCustomizeParts => 'Personalizar partes';
+
+  @override
+  String get modularSheetTitle => 'Personalizar partes';
+
+  @override
+  String get modularPresetFull => 'Completa';
+
+  @override
+  String get modularPresetPracticeOnly => 'Solo práctica';
+
+  @override
+  String get modularSavePreset => 'Guardar configuración';
+
+  @override
+  String get modularPresetNameHint => 'Nombre de esta configuración';
+
+  @override
+  String get modularPresetSaved => 'Configuración guardada';
+
+  @override
+  String get modularVariantFull => 'Completa';
+
+  @override
+  String get modularVariantShort => 'Corta';
+
+  @override
+  String get modularVariantSilence => 'Silencio';
+
+  @override
+  String get modularVariantSkip => 'Saltar';
+
+  @override
+  String get modularGroupPreliminaries => 'Preliminares';
+
+  @override
+  String get modularGroupPractice => 'Práctica principal';
+
+  @override
+  String get modularGroupDedication => 'Dedicatoria';
+
+  @override
+  String get modularGroupOther => 'Bloques de la práctica';
+
+  @override
+  String get modularEntitlementNotice =>
+      'Personalizar partes y pausas requiere membresía activa. Puedes empezar la meditación completa recomendada sin costo.';
+
+  @override
+  String get modularRememberLastChoice => 'Recordar mi última elección';
+
+  @override
+  String get bardoTitle => 'Plegarias del Bardo';
+
+  @override
+  String get bardoSubtitle =>
+      'Dedicación de mérito para seres queridos y mascotas en transición';
+
+  @override
+  String get bardoEmpty =>
+      'No hay plegarias del Bardo activas en este momento.';
+
+  @override
+  String get bardoAddButton => 'Agregar plegaria';
+
+  @override
+  String get bardoCreateTitle => 'Nueva plegaria del Bardo';
+
+  @override
+  String get bardoSubjectPerson => 'Persona';
+
+  @override
+  String get bardoSubjectPet => 'Mascota';
+
+  @override
+  String get bardoNameLabel => 'Nombre';
+
+  @override
+  String get bardoRelationLabel => 'Relación o nota (opcional)';
+
+  @override
+  String get bardoDeathDateLabel => 'Fecha de fallecimiento';
+
+  @override
+  String get bardoDeathTimeLabel => 'Hora de fallecimiento (opcional)';
+
+  @override
+  String get bardoSaveButton => 'Publicar plegaria';
+
+  @override
+  String get bardoErrorFutureDate =>
+      'La fecha y hora no pueden estar en el futuro.';
+
+  @override
+  String get bardoErrorInvalidTime =>
+      'Esa hora local no existe en la fecha elegida.';
+
+  @override
+  String get bardoStageImmediate => 'Primeros 45 minutos';
+
+  @override
+  String get bardoStageUnconscious => 'Días 1 a 3 — Transición inicial';
+
+  @override
+  String bardoStageCycle(int cycle, int day) {
+    return 'Ciclo $cycle de 7 · Día $day de 52';
+  }
+
+  @override
+  String get bardoTransitionDayBadge => 'Día de cambio de ciclo';
+
+  @override
+  String bardoMeritCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count meditaciones dedicadas',
+      one: '1 meditación dedicada',
+      zero: 'Aún sin dedicaciones',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get bardoDedicateButton => 'Dedicar mérito';
+
+  @override
+  String get bardoDedicatedDone => 'Mérito dedicado';
+
+  @override
+  String get bardoEndScreenTitle => 'Dedicar el mérito de esta práctica';
+
+  @override
+  String get bardoEndScreenSubtitle =>
+      'Toca una vez para dedicar tu sesión a alguien en el Bardo.';
+
+  @override
+  String get moreJourneysTitle => 'Rutas guiadas';
+
+  @override
+  String get moreJourneysSubtitle =>
+      'Programas paso a paso para profundizar tu práctica';
+
+  @override
+  String get moreJournalTitle => 'Diario de práctica';
+
+  @override
+  String get moreJournalSubtitle => 'Notas privadas de meditación y sueños';
+
+  @override
+  String get moreAttentionTitle => 'Chequeo de atención';
+
+  @override
+  String get moreAttentionSubtitle =>
+      'Registra un instante breve de claridad y presencia';
+
+  @override
+  String get moreMembershipTitle => 'Membresía';
+
+  @override
+  String get moreMembershipSubtitle =>
+      'Desbloquea meditaciones armables y toda la biblioteca';
+
+  @override
+  String get moreMembershipActiveSubtitle => 'Membresía activa';
+
+  @override
+  String get paywallTitle => 'Membresía Intronauts';
+
+  @override
+  String get paywallHeadline => 'Profundiza tu práctica a tu ritmo';
+
+  @override
+  String get paywallSubtitle =>
+      'Accede a meditaciones armables personalizadas, programas guiados y grabaciones exclusivas.';
+
+  @override
+  String get paywallBenefitModular =>
+      'Personaliza partes, silencios y presets en meditaciones armables';
+
+  @override
+  String get paywallBenefitJourneys =>
+      'Acceso completo a rutas guiadas y biblioteca de miembros';
+
+  @override
+  String get paywallBenefitSync =>
+      'Respalda tus configuraciones y progreso entre dispositivos';
+
+  @override
+  String get paywallActiveTitle => 'Tu membresía está activa';
+
+  @override
+  String get paywallActiveBody =>
+      'Gracias por sostener este espacio. Ya tienes acceso completo.';
+
+  @override
+  String get paywallCtaSubscribe => 'Continuar con este plan';
+
+  @override
+  String get paywallRestoreButton => 'Restaurar compras';
+
+  @override
+  String get paywallRestoring => 'Buscando compras anteriores...';
+
+  @override
+  String get paywallRestoreSuccess => 'Membresía restaurada correctamente.';
+
+  @override
+  String get paywallRestoreNone =>
+      'No encontramos compras activas para restaurar.';
+
+  @override
+  String get paywallPurchaseSuccess =>
+      'Membresía activada. Actualizando acceso...';
+
+  @override
+  String get paywallPurchaseCancelled => 'Compra cancelada.';
+
+  @override
+  String get paywallPurchasePending =>
+      'Tu compra está en proceso. Se activará en cuanto la tienda la confirme.';
+
+  @override
+  String get paywallPurchaseError =>
+      'No pudimos completar la compra. Inténtalo de nuevo.';
+
+  @override
+  String get paywallNoPlans => 'No hay planes disponibles en este momento.';
+
+  @override
+  String get paywallSandboxNotice =>
+      'Modo prueba (sandbox): no se realizará ningún cargo real.';
+
+  @override
+  String get paywallLegalNote =>
+      'La suscripción se renueva automáticamente salvo que la canceles desde los ajustes de tu tienda.';
+
+  @override
+  String get paywallTermsLink => 'Términos y privacidad';
+
+  @override
+  String get journeysTitle => 'Rutas guiadas';
+
+  @override
+  String get journeysEmptyTitle => 'Aún no hay rutas disponibles';
+
+  @override
+  String get journeysEmptyBody =>
+      'Cuando tu organización publique programas guiados aparecerán aquí.';
+
+  @override
+  String get journeysEnrollButton => 'Comenzar ruta';
+
+  @override
+  String get journeysEnrolledBadge => 'En curso';
+
+  @override
+  String get journeysCompletedBadge => 'Completada';
+
+  @override
+  String get journeysStepCompleteButton => 'Marcar paso completado';
+
+  @override
+  String get journeysStepCompletedLabel => 'Completado';
+
+  @override
+  String get journeysOpenPracticeButton => 'Abrir práctica';
+
+  @override
+  String journeysProgressLabel(int completed, int total) {
+    return '$completed de $total pasos completados';
+  }
+
+  @override
+  String get journeysLoadError => 'No pudimos cargar las rutas guiadas.';
+
+  @override
+  String get journalTitle => 'Diario de práctica';
+
+  @override
+  String get journalNewEntry => 'Nueva nota';
+
+  @override
+  String get journalEditEntry => 'Editar nota';
+
+  @override
+  String get journalEmptyTitle => 'Tu diario está vacío';
+
+  @override
+  String get journalEmptyBody =>
+      'Guarda reflexiones breves después de meditar o registra notas de sueños en privado.';
+
+  @override
+  String get journalEntryTitleLabel => 'Título (opcional)';
+
+  @override
+  String get journalEntryBodyLabel => 'Reflexión o nota';
+
+  @override
+  String get journalEntryTypePractice => 'Práctica';
+
+  @override
+  String get journalEntryTypeDream => 'Sueño';
+
+  @override
+  String get journalEntryTypeReflection => 'Reflexión';
+
+  @override
+  String get journalSaveButton => 'Guardar nota';
+
+  @override
+  String get journalSavedToast => 'Nota guardada en tu diario.';
+
+  @override
+  String get journalLoadError => 'No pudimos cargar tu diario de práctica.';
+
+  @override
+  String journalSummaryTotal(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count entradas',
+      one: '1 entrada',
+      zero: 'Sin entradas',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get attentionTitle => 'Chequeo de atención';
+
+  @override
+  String get attentionPrompt => '¿Cómo está tu atención en este instante?';
+
+  @override
+  String get attentionClarityLabel => 'Claridad y presencia';
+
+  @override
+  String get attentionLevelLow => 'Dispersa';
+
+  @override
+  String get attentionLevelMedium => 'Presente';
+
+  @override
+  String get attentionLevelHigh => 'Muy clara';
+
+  @override
+  String get attentionNoteLabel => 'Nota breve (opcional)';
+
+  @override
+  String get attentionNoteHint =>
+      'Ej. respiración tranquila, mente inquieta...';
+
+  @override
+  String get attentionSubmitButton => 'Registrar chequeo';
+
+  @override
+  String get attentionSubmittedToast => 'Chequeo registrado.';
+
+  @override
+  String get attentionHistoryTitle => 'Chequeos recientes';
+
+  @override
+  String get attentionHistoryEmpty => 'Aún no registras chequeos de atención.';
+
+  @override
+  String get attentionLoadError => 'No pudimos cargar los chequeos.';
+
+  @override
+  String get settingsHealthTitle => 'Salud (Apple Health / Health Connect)';
+
+  @override
+  String get settingsHealthSubtitle =>
+      'Sincroniza tus minutos de meditación con la app de salud del dispositivo';
 }

@@ -37,6 +37,13 @@ class FakeStatsApi extends Fake implements HttpApiService {
     posts.add(snapshot);
     return acknowledge(snapshot['client_seq'] as int);
   }
+
+  @override
+  Future<Map<String, dynamic>> postRequestWithTimeout(
+    String path, {
+    dynamic body,
+    required Duration timeout,
+  }) => postRequest(path, body: body).timeout(timeout);
 }
 
 void main() {

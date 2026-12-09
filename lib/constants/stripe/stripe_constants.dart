@@ -1,3 +1,4 @@
+import 'package:medito/config/brand.dart';
 import 'stripe_test_constants.dart';
 
 class StripeConstants {
@@ -21,9 +22,9 @@ class StripeConstants {
   // No explicit configuration needed - Stripe handles Google Pay through their card payment method
 
   // Apple Pay Configuration
-  static const Map<String, dynamic> applePayConfig = {
-    'merchantIdentifier': 'merchant.com.medito.app',
-    'merchantName': 'Medito',
+  static Map<String, dynamic> get applePayConfig => {
+    'merchantIdentifier': 'merchant.${brandBundleId()}',
+    'merchantName': brandAppName(),
     'countryCode': 'US',
     'currencyCode': 'USD',
     'requiredBillingContactFields': [],

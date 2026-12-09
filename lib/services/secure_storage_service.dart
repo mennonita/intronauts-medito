@@ -5,6 +5,7 @@ import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/services/analytics/crashlytics_service.dart';
+import 'package:medito/services/network/auth_api_service.dart';
 import 'package:medito/utils/logger.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -49,8 +50,38 @@ class SecureStorageService {
   /// SharedPreferences key holding the signed-in user's email.
   static const userEmailPrefsKey = 'medito_user_email';
   static const _backupRefreshTokenKey = 'medito_backup_refresh_token';
+  static Future<void>? _tokenOpQueue;
+  static int _tokenWriteVersion = 0;
   final SecureStorage _storage;
   var _isSecureStorageBrokenForSession = false;
+
+  static Future<T> _enqueueTokenOp<T>(Future<T> Function() action) {
+    final previous = _tokenOpQueue;
+    final completer = Completer<T>();
+    Future<void> run() async {
+      try {
+        final result = await action();
+        if (!completer.isCompleted) completer.complete(result);
+      } catch (e, st) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      }
+    }
+
+    final next = previous == null ? run() : previous.then((_) => run());
+    _tokenOpQueue = next;
+    next.whenComplete(() {
+      if (identical(_tokenOpQueue, next)) {
+        _tokenOpQueue = null;
+      }
+    });
+    return completer.future;
+  }
+
+  static bool _isEpochStale(int? expectedEpoch, int Function()? currentEpoch) {
+    return expectedEpoch != null &&
+        currentEpoch != null &&
+        currentEpoch() != expectedEpoch;
+  }
 
   SecureStorageService({SecureStorage? storage})
     : _storage = storage ?? SecureStorage();
@@ -115,14 +146,22 @@ class SecureStorageService {
   }
 
   // Store refresh token in SharedPreferences
-  Future<void> _storeRefreshToken(String token) async {
+  Future<void> _storeRefreshToken(
+    String token, {
+    bool Function()? shouldAbort,
+  }) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (shouldAbort?.call() == true) {
+        throw const UnauthorizedError();
+      }
       await prefs.setString(_backupRefreshTokenKey, token);
       dev.log(
         '[SECURE_STORAGE] Refresh token stored in SharedPreferences',
         level: 800,
       );
+    } on UnauthorizedError {
+      rethrow;
     } catch (e) {
       dev.log(
         '[SECURE_STORAGE] Error storing refresh token',
@@ -164,9 +203,10 @@ class SecureStorageService {
   }
 
   // Clear refresh token
-  Future<void> _clearRefreshToken() async {
+  Future<void> _clearRefreshToken({bool Function()? shouldAbort}) async {
     try {
       final prefs = await SharedPreferences.getInstance();
+      if (shouldAbort?.call() == true) return;
       await prefs.remove(_backupRefreshTokenKey);
       dev.log('[SECURE_STORAGE] Refresh token cleared', level: 800);
     } catch (e) {
@@ -218,54 +258,87 @@ class SecureStorageService {
     }
   }
 
-  Future<void> storeRefreshToken(String token) async {
-    // 1. Attempt to persist in FlutterSecureStorage (primary, survives prefs-clears)
-    try {
-      await _retrySecureOperation(() async {
-        await _storage.write(key: _refreshTokenKey, value: token);
-      });
-    } catch (e, stack) {
-      // Severe – secure storage should rarely fail.  Log explicitly.
-      FirebaseAnalyticsService().logEvent(
-        name: FirebaseAnalyticsService.eventSecureStoragePersistentFailure,
-        parameters: {
-          'phase': 'write',
-          'error': e.toString(),
-          'stack_trace': stack.toString(),
-        },
-      );
-      CrashlyticsService().recordError(
-        e,
-        stack,
-        reason:
-            'SecureStorage: Failed to write refresh token to primary secure storage',
-      );
-      // still continue to try backup so user isn't logged out entirely.
+  Future<void> storeRefreshToken(
+    String token, {
+    int? expectedEpoch,
+    int Function()? currentEpoch,
+  }) {
+    bool isStale() => _isEpochStale(expectedEpoch, currentEpoch);
+    if (isStale()) {
+      return Future<void>.error(const UnauthorizedError());
     }
 
-    // 2. Write the XOR-encrypted backup to SharedPreferences. Only failures are
-    // logged: attempt/success fired ~9x per user per fortnight (the busiest
-    // custom events) with zero failures in 680k (Sep 2026).
-    try {
-      await _storeRefreshToken(token);
-    } catch (e) {
-      // Log and bubble up.
-      FirebaseAnalyticsService().logEvent(
-        name: FirebaseAnalyticsService.eventTokenBackupStorageResult,
-        parameters: {
-          'result': 'failure',
-          'error': e.toString(),
-          'timestamp': DateTime.now().toIso8601String(),
-        },
-      );
-      CrashlyticsService().recordError(
-        e,
-        StackTrace.current,
-        reason:
-            'SecureStorage: Failed to write refresh token to backup storage',
-      );
-      rethrow;
-    }
+    return _enqueueTokenOp<void>(() async {
+      if (isStale()) {
+        throw const UnauthorizedError();
+      }
+      _tokenWriteVersion++;
+
+      // 1. Attempt to persist in FlutterSecureStorage (primary, survives prefs-clears)
+      try {
+        await _retrySecureOperation(
+          () async {
+            if (isStale()) {
+              throw const UnauthorizedError();
+            }
+            await _storage.write(key: _refreshTokenKey, value: token);
+          },
+          shouldAbort: isStale,
+        );
+      } on UnauthorizedError {
+        rethrow;
+      } catch (e, stack) {
+        if (isStale()) {
+          throw const UnauthorizedError();
+        }
+        // Severe – secure storage should rarely fail.  Log explicitly.
+        FirebaseAnalyticsService().logEvent(
+          name: FirebaseAnalyticsService.eventSecureStoragePersistentFailure,
+          parameters: {
+            'phase': 'write',
+            'error': e.toString(),
+            'stack_trace': stack.toString(),
+          },
+        );
+        CrashlyticsService().recordError(
+          e,
+          stack,
+          reason:
+              'SecureStorage: Failed to write refresh token to primary secure storage',
+        );
+        // still continue to try backup so user isn't logged out entirely.
+      }
+
+      if (isStale()) {
+        throw const UnauthorizedError();
+      }
+
+      // 2. Write the XOR-encrypted backup to SharedPreferences. Only failures are
+      // logged: attempt/success fired ~9x per user per fortnight (the busiest
+      // custom events) with zero failures in 680k (Sep 2026).
+      try {
+        await _storeRefreshToken(token, shouldAbort: isStale);
+      } on UnauthorizedError {
+        rethrow;
+      } catch (e) {
+        // Log and bubble up.
+        FirebaseAnalyticsService().logEvent(
+          name: FirebaseAnalyticsService.eventTokenBackupStorageResult,
+          parameters: {
+            'result': 'failure',
+            'error': e.toString(),
+            'timestamp': DateTime.now().toIso8601String(),
+          },
+        );
+        CrashlyticsService().recordError(
+          e,
+          StackTrace.current,
+          reason:
+              'SecureStorage: Failed to write refresh token to backup storage',
+        );
+        rethrow;
+      }
+    });
   }
 
   // Priority order for reads: secure-storage first, then backup SharedPrefs.
@@ -273,7 +346,16 @@ class SecureStorageService {
   // extra analytics and retry logic – we just swap fast-path order here.
   Future<String?> _getRefreshTokenPrimaryFirst({
     bool logToFirebase = true,
+    int? expectedEpoch,
+    int Function()? currentEpoch,
   }) async {
+    final startEpoch = expectedEpoch ?? AuthApiService.sessionEpoch;
+    final readEpoch = currentEpoch ?? () => AuthApiService.sessionEpoch;
+    final startWriteVersion = _tokenWriteVersion;
+    bool isStale() =>
+        _isEpochStale(startEpoch, readEpoch) ||
+        _tokenWriteVersion != startWriteVersion;
+
     // 1. Try reading from primary secure storage.
     bool secureStorageFailed = false;
     try {
@@ -297,17 +379,26 @@ class SecureStorageService {
         );
       }
 
-      // Attempt to restore the token to secure storage.
-      try {
-        await _storage.write(key: _refreshTokenKey, value: backupToken);
-      } catch (e, stack) {
-        // Not fatal, as we already have a valid token in memory.
-        if (logToFirebase) {
-          CrashlyticsService().recordError(
-            e,
-            stack,
-            reason: 'SecureStorage: Failed to restore backup token to secure',
-          );
+      // Attempt to restore the token to secure storage through the serialized
+      // token queue with the session epoch guard so a stale read can NEVER
+      // overwrite a newer recovered refresh token.
+      if (!isStale()) {
+        try {
+          await _enqueueTokenOp<void>(() async {
+            if (isStale()) return;
+            final latestBackup = await _getRefreshToken();
+            if (isStale() || latestBackup != backupToken) return;
+            await _storage.write(key: _refreshTokenKey, value: backupToken);
+          });
+        } catch (e, stack) {
+          // Not fatal, as we already have a valid token in memory.
+          if (logToFirebase) {
+            CrashlyticsService().recordError(
+              e,
+              stack,
+              reason: 'SecureStorage: Failed to restore backup token to secure',
+            );
+          }
         }
       }
     }
@@ -390,26 +481,37 @@ class SecureStorageService {
     }
   }
 
-  Future<void> clearRefreshToken() async {
-    try {
-      await _storage.delete(key: _refreshTokenKey);
-    } catch (e, stack) {
-      CrashlyticsService().recordError(
-        e,
-        stack,
-        reason: 'SecureStorage: Failed to clear primary refresh token',
-      );
-    }
+  Future<void> clearRefreshToken({
+    int? expectedEpoch,
+    int Function()? currentEpoch,
+  }) {
+    bool isStale() => _isEpochStale(expectedEpoch, currentEpoch);
+    if (isStale()) return Future<void>.value();
 
-    try {
-      await _clearRefreshToken();
-    } catch (e, stack) {
-      CrashlyticsService().recordError(
-        e,
-        stack,
-        reason: 'SecureStorage: Failed to clear backup refresh token',
-      );
-    }
+    return _enqueueTokenOp<void>(() async {
+      if (isStale()) return;
+      _tokenWriteVersion++;
+      try {
+        await _storage.delete(key: _refreshTokenKey);
+      } catch (e, stack) {
+        CrashlyticsService().recordError(
+          e,
+          stack,
+          reason: 'SecureStorage: Failed to clear primary refresh token',
+        );
+      }
+
+      if (isStale()) return;
+      try {
+        await _clearRefreshToken(shouldAbort: isStale);
+      } catch (e, stack) {
+        CrashlyticsService().recordError(
+          e,
+          stack,
+          reason: 'SecureStorage: Failed to clear backup refresh token',
+        );
+      }
+    });
   }
 
   // Clear all auth data
@@ -426,11 +528,17 @@ class SecureStorageService {
   /// Helper method to retry secure storage operations with exponential backoff
   /// Particularly useful for iOS which can throw security errors when app
   /// is coming back from background
-  Future<T> _retrySecureOperation<T>(Future<T> Function() operation) async {
+  Future<T> _retrySecureOperation<T>(
+    Future<T> Function() operation, {
+    bool Function()? shouldAbort,
+  }) async {
     const maxRetries = 3;
     var retryCount = 0;
 
     while (true) {
+      if (shouldAbort?.call() == true) {
+        throw const UnauthorizedError();
+      }
       if (_isSecureStorageBrokenForSession) {
         throw const StorageReadError(
           message:
@@ -440,7 +548,12 @@ class SecureStorageService {
 
       try {
         return await operation();
+      } on UnauthorizedError {
+        rethrow;
       } catch (e) {
+        if (shouldAbort?.call() == true) {
+          throw const UnauthorizedError();
+        }
         if (_isRecoverableAndroidKeystoreError(e)) {
           _isSecureStorageBrokenForSession = true;
           await _clearPrimarySecureStorageBestEffort();
@@ -468,6 +581,9 @@ class SecureStorageService {
             error: e,
           );
           await Future.delayed(waitTime);
+          if (shouldAbort?.call() == true) {
+            throw const UnauthorizedError();
+          }
           continue;
         }
 
@@ -486,13 +602,21 @@ class SecureStorageService {
     }
   }
 
-  Future<String?> getRefreshToken({bool logFailureToFirebase = true}) async {
+  Future<String?> getRefreshToken({
+    bool logFailureToFirebase = true,
+    int? expectedEpoch,
+    int Function()? currentEpoch,
+  }) async {
     String? token;
+    final startEpoch = expectedEpoch ?? AuthApiService.sessionEpoch;
+    final readEpoch = currentEpoch ?? () => AuthApiService.sessionEpoch;
 
     // First try secure-storage, then backup SharedPrefs
     try {
       token = await _getRefreshTokenPrimaryFirst(
         logToFirebase: logFailureToFirebase,
+        expectedEpoch: startEpoch,
+        currentEpoch: readEpoch,
       );
 
       // Validate token – if corrupted, clear and treat as missing.
@@ -502,7 +626,10 @@ class SecureStorageService {
           level: 1000,
         );
         // Wipe the corrupted value so we do not attempt to use it again.
-        await clearRefreshToken();
+        await clearRefreshToken(
+          expectedEpoch: startEpoch,
+          currentEpoch: readEpoch,
+        );
         token = null;
       }
 

@@ -1,1 +1,1 @@
-package_name("meditofoundation.medito")
+package_name(ENV["ANDROID_PACKAGE_NAME"] || "app.intronauts.mobile")

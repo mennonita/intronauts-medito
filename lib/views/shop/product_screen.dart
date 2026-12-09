@@ -2,6 +2,7 @@ import 'package:medito/widgets/inputs/medito_segmented_tabs.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
@@ -450,7 +451,7 @@ class _Details extends StatelessWidget {
                 _InfoSection(section: section),
             ],
             const SizedBox(height: 24),
-            _SupportNote(text: l10n.shopSupportNote),
+            _SupportNote(text: brandCopy(l10n.shopSupportNote)),
           ],
         ],
       ),

@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
@@ -209,7 +210,7 @@ class SignUpLogInFormState extends ConsumerState<SignUpLogInForm> {
                 context,
               )!.accountTransitionWarningTitle,
               content: MeditoDialogBody(
-                AppLocalizations.of(context)!.loginWarningExplanation,
+                brandCopy(AppLocalizations.of(context)!.loginWarningExplanation),
               ),
               actions: [
                 MeditoDialogSecondaryButton(
@@ -767,7 +768,7 @@ class SignUpLogInFormState extends ConsumerState<SignUpLogInForm> {
                 recognizer: TapGestureRecognizer()
                   ..onTap = () => routes.handleNavigation(
                     TypeConstants.url,
-                    ['https://meditofoundation.org/terms'],
+                    [ConfigConstants.brandTermsUrl],
                     context,
                     ref: ref,
                   ),
@@ -782,7 +783,7 @@ class SignUpLogInFormState extends ConsumerState<SignUpLogInForm> {
                 recognizer: TapGestureRecognizer()
                   ..onTap = () => routes.handleNavigation(
                     TypeConstants.url,
-                    ['https://meditofoundation.org/privacy'],
+                    [ConfigConstants.brandPrivacyUrl],
                     context,
                     ref: ref,
                   ),

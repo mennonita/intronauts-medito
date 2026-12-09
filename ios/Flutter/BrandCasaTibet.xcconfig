@@ -1,0 +1,9 @@
+// Identidad nativa de Casa Tíbet en iOS (centralizada en un solo archivo).
+APP_BUNDLE_ID = mx.casatibet.app
+APP_WIDGET_BUNDLE_ID = mx.casatibet.app.widget
+APP_GROUP_ID = group.mx.casatibet.app.widget
+APP_DISPLAY_NAME = Casa Tíbet
+APP_URL_SCHEME = mx.casatibet.app
+APP_ASSOCIATED_DOMAIN = casatibet.org.mx
+APP_MERCHANT_ID = merchant.mx.casatibet.app
+FIREBASE_PLIST_NAME = GoogleService-Info-CasaTibet

@@ -10,6 +10,7 @@ import androidx.glance.currentState
 import androidx.glance.state.GlanceStateDefinition
 import es.antonborri.home_widget.HomeWidgetGlanceState
 import es.antonborri.home_widget.HomeWidgetGlanceStateDefinition
+import meditofoundation.medito.R
 import org.json.JSONArray
 import java.time.LocalDate
 import java.time.ZoneId
@@ -74,7 +75,7 @@ class ConsistencyWidget : GlanceAppWidget() {
             today = consistencyToday,
             activityDays = activityDays,
             palette = WidgetPalette.resolve(context, themePreference),
-            tapUri = "org.meditofoundation://medito/?source=home_widget&widget=consistency",
+            tapUri = "${context.getString(R.string.app_url_scheme)}://medito/?source=home_widget&widget=consistency",
         )
     }
 

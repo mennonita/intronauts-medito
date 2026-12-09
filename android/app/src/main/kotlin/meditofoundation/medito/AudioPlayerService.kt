@@ -1016,9 +1016,11 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
         return START_STICKY
     }
 
+    private fun appDisplayName(): String = getString(R.string.app_name_override)
+
     private fun createInitialNotification(): Notification {
         val initialNotification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("Intronauts")
+            .setContentTitle(appDisplayName())
             .setContentText("Preparing media playback...")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
             .setSilent(true)
@@ -1271,8 +1273,9 @@ class AudioPlayerService : MediaSessionService(), Player.Listener, MeditoAudioSe
 
         val mediaItem = primaryPlayer.currentMediaItem ?: return
         val notificationTimerSeed = timerSeed
-        val title = mediaItem.mediaMetadata?.title?.toString() ?: "Intronauts"
-        val artist = mediaItem.mediaMetadata?.artist?.toString() ?: "Intronauts"
+        val fallbackName = appDisplayName()
+        val title = mediaItem.mediaMetadata?.title?.toString() ?: fallbackName
+        val artist = mediaItem.mediaMetadata?.artist?.toString() ?: fallbackName
 
         serviceScope.launch {
             try {

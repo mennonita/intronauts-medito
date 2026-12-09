@@ -3,6 +3,7 @@ import 'dart:async';
 import 'animated_end_screen_section.dart';
 import 'dart:io';
 
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
@@ -11,6 +12,7 @@ import 'package:medito/l10n/app_localizations.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/providers/providers.dart';
+import 'package:medito/providers/subscription/subscription_provider.dart';
 import '../../../services/analytics/firebase_analytics_service.dart';
 import '../../../widgets/dialogs/dialogs.dart';
 import '../../../widgets/medito_icon.dart';
@@ -36,7 +38,9 @@ import 'feedback_widget.dart';
 import 'inline_donation_pay.dart';
 
 class DonationWidget extends ConsumerStatefulWidget {
-  const DonationWidget({super.key});
+  const DonationWidget({super.key, this.brandOverride});
+
+  final AppBrand? brandOverride;
 
   @override
   ConsumerState<DonationWidget> createState() => DonationWidgetState();
@@ -50,11 +54,18 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
   bool _impressionLogged = false;
   bool _loadFailureLogged = false;
 
+  bool get _isCasaTibetBrand {
+    final effectiveBrand =
+        widget.brandOverride ?? ref.read(subscriptionBrandProvider);
+    return effectiveBrand == AppBrand.casaTibet;
+  }
+
   // `end_screen_inline_pay` A/B (see EndScreenDonationExperiment). Resolved
   // once per card visit; falls back to control if prefs are unavailable so a
   // storage hiccup can never blank the ask.
   String _variant = EndScreenDonationExperiment.variantControl;
   bool get _isInlineVariant =>
+      !_isCasaTibetBrand &&
       _variant == EndScreenDonationExperiment.variantInline;
 
   // Variant B needs the localized end_screen ladder from /paywall. It is
@@ -80,6 +91,7 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    if (_isCasaTibetBrand) return;
     try {
       _variant = EndScreenDonationExperiment.resolveVariant(
         ref.read(sharedPreferencesProvider),
@@ -112,6 +124,7 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
+    if (_isCasaTibetBrand) return;
     if (ref.read(fetchDonationPageProvider).hasError) {
       _retryLoad();
     }
@@ -197,6 +210,7 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
     required String email,
     required payment_models.PaymentMethodType method,
   }) async {
+    if (_isCasaTibetBrand) return;
     if (_isProcessingInlinePayment) return;
     // Remember the receipt address so the account prompt can prefill it.
     try {
@@ -279,6 +293,11 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
 
   @override
   Widget build(BuildContext context) {
+    final effectiveBrand =
+        widget.brandOverride ?? ref.watch(subscriptionBrandProvider);
+    if (effectiveBrand == AppBrand.casaTibet) {
+      return const SizedBox.shrink();
+    }
     final donationPage = ref.watch(fetchDonationPageProvider);
     final snoozeState = ref.watch(donationSnoozeProvider);
 
@@ -378,7 +397,10 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
                   child: Padding(
                     padding: const EdgeInsets.only(top: 2),
                     child: Text(
-                      donationPageModel.title ?? 'Support Medito',
+                      brandCopy(
+                        donationPageModel.title ??
+                            'Support ${brandAppName()}',
+                      ),
                       textAlign: TextAlign.left,
                       style: Theme.of(context).textTheme.headlineSmall
                           ?.copyWith(
@@ -407,10 +429,12 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
             ),
             const SizedBox(height: 10),
             Text(
-              donationPageModel.text ??
-                  AppLocalizations.of(
-                    context,
-                  )!.meditoReliesOnYourDonationsToSurvive,
+              brandCopy(
+                donationPageModel.text ??
+                    AppLocalizations.of(
+                      context,
+                    )!.meditoReliesOnYourDonationsToSurvive,
+              ),
               textAlign: TextAlign.left,
               style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                 fontSize: 16,
@@ -430,7 +454,7 @@ class DonationWidgetState extends ConsumerState<DonationWidget>
               Padding(
                 padding: const EdgeInsets.only(top: 14.0, right: 8),
                 child: Text(
-                  donationPageModel.footerText!,
+                  brandCopy(donationPageModel.footerText!),
                   textAlign: TextAlign.center,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontSize: 14,

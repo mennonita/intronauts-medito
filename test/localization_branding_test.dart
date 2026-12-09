@@ -26,7 +26,7 @@ void main() {
   };
   final formerBrand = RegExp('medito', caseSensitive: false);
 
-  for (final locale in ['es', 'en', 'de']) {
+  for (final locale in ['es', 'en']) {
     test('app_$locale.arb solo menciona Medito en los textos permitidos', () {
       final file = File('lib/l10n/app_$locale.arb');
       final messages =

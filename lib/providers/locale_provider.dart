@@ -31,13 +31,13 @@ class LocaleNotifier extends Notifier<Locale?> {
     return _resolve(savedLocale);
   }
 
-  /// Intronauts se lanza en español. Un idioma elegido a mano (es, en o de)
-  /// se respeta; sin elección, o con «sistema», la app queda en español.
+  /// La app se lanza en español. Un idioma elegido a mano (es o en) se
+  /// respeta; sin elección, con «sistema» o con un idioma no soportado, queda
+  /// en español.
   static Locale _resolve(String? saved) {
     switch (saved) {
       case LocaleConstants.english:
       case LocaleConstants.spanish:
-      case LocaleConstants.german:
         return Locale(saved!);
       default:
         return const Locale(LocaleConstants.spanish);
@@ -68,8 +68,6 @@ class LocaleNotifier extends Notifier<Locale?> {
         return AppLocalizations.of(context)!.english;
       case LocaleConstants.spanish:
         return AppLocalizations.of(context)!.spanish;
-      case LocaleConstants.german:
-        return AppLocalizations.of(context)!.german;
       default:
         return AppLocalizations.of(context)!.systemLanguage;
     }

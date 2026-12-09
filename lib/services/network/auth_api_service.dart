@@ -23,8 +23,15 @@ class AuthApiService {
   final CrashlyticsService _crashlyticsService;
 
   final HttpClient _client;
+  final int Function()? _sessionEpochProvider;
   final _headers = <String, String>{};
   AuthTokens? _tokens;
+
+  // Monotonic session generation bumped whenever active auth is replaced or
+  // cleared, so an older in-flight token refresh can never overwrite the
+  // refresh token or in-memory tokens of a newer session.
+  static int _sessionEpoch = 0;
+  static int get sessionEpoch => _sessionEpoch;
 
   // Use named constructors instead of factory+singleton pattern
   AuthApiService({
@@ -33,14 +40,26 @@ class AuthApiService {
     String? baseUrl,
     String? customApiKey,
     CrashlyticsService? crashlyticsService,
+    int Function()? sessionEpochProvider,
   }) : _secureStorage = secureStorage ?? SecureStorageService(),
        _baseUrl = baseUrl ?? authBaseUrl,
        _apiKey =
            customApiKey ?? apiKey, // Use the global apiKey if none provided
        _client = (httpClientWrapper ?? HttpClientWrapper()).createClient(),
-       _crashlyticsService = crashlyticsService ?? CrashlyticsService() {
+       _crashlyticsService = crashlyticsService ?? CrashlyticsService(),
+       _sessionEpochProvider = sessionEpochProvider {
     _client.connectionTimeout = kTimeoutDuration;
     _initializeHeaders();
+  }
+
+  ({int global, int? local}) _captureEpoch() =>
+      (global: _sessionEpoch, local: _sessionEpochProvider?.call());
+
+  bool _isEpochCurrent(({int global, int? local}) captured) {
+    if (_sessionEpoch != captured.global) return false;
+    final provider = _sessionEpochProvider;
+    if (provider != null && provider() != captured.local) return false;
+    return true;
   }
 
   void _initializeHeaders() {
@@ -57,6 +76,8 @@ class AuthApiService {
       'AUTH',
       'Attempting sign in. Email: ${email != null}, OTP: ${otp != null}, HasClientId: ${clientId.isNotEmpty}',
     );
+
+    final capturedEpoch = _captureEpoch();
 
     final response = await _post(
       HTTPConstants.authSignIn,
@@ -76,7 +97,7 @@ class AuthApiService {
       email: response['email'] as String?,
     );
 
-    await setAuthTokens(tokens);
+    await _setAuthTokensGuarded(tokens, capturedEpoch);
     return tokens;
   }
 
@@ -102,15 +123,20 @@ class AuthApiService {
   // expires after 2h and would be replayed forever.
   static String? _inFlightRefreshKey;
   static Future<AuthTokens>? _inFlightRefresh;
+  static int? _inFlightRefreshEpoch;
 
   Future<AuthTokens> refreshToken(String refreshToken) {
+    final currentEpoch = _sessionEpoch;
     final inFlight = _inFlightRefresh;
-    if (inFlight != null && refreshToken == _inFlightRefreshKey) {
+    if (inFlight != null &&
+        refreshToken == _inFlightRefreshKey &&
+        _inFlightRefreshEpoch == currentEpoch) {
       AppLogger.i('AUTH_API', 'Joining refresh already in flight');
       return inFlight;
     }
     final refresh = _refreshToken(refreshToken);
     _inFlightRefreshKey = refreshToken;
+    _inFlightRefreshEpoch = currentEpoch;
     _inFlightRefresh = refresh;
     unawaited(
       refresh.then<void>((_) {}, onError: (Object _) {}).whenComplete(() {
@@ -124,7 +150,16 @@ class AuthApiService {
   /// refresh that belongs to the previous session.
   static void clearRefreshCache() {
     _inFlightRefreshKey = null;
+    _inFlightRefreshEpoch = null;
     _inFlightRefresh = null;
+  }
+
+  /// Advances the global auth session epoch and clears the refresh dedupe
+  /// cache so any in-flight refresh from the previous session aborts before
+  /// touching secure storage or in-memory tokens.
+  static void bumpSessionEpoch() {
+    _sessionEpoch++;
+    clearRefreshCache();
   }
 
   Future<AuthTokens> _refreshToken(String refreshToken) async {
@@ -133,6 +168,8 @@ class AuthApiService {
       'AUTH_API',
       'Attempting token refresh. HasRefreshToken: ${refreshToken.isNotEmpty}',
     );
+
+    final capturedEpoch = _captureEpoch();
 
     try {
       // Store a copy of the existing tokens for comparison
@@ -143,6 +180,14 @@ class AuthApiService {
         HTTPConstants.authTokensRefresh,
         body: {'refresh_token': refreshToken},
       );
+
+      if (!_isEpochCurrent(capturedEpoch)) {
+        AppLogger.w(
+          'AUTH_API',
+          'Discarding stale token refresh after session epoch change',
+        );
+        throw const UnauthorizedError();
+      }
 
       // Check explicitly if email is present in response
       final emailInResponse = response['email'] as String?;
@@ -183,8 +228,8 @@ class AuthApiService {
         'Email source: ${emailInResponse != null ? 'from response' : 'preserved from old token'}',
       );
 
-      // Store the new tokens
-      await setAuthTokens(tokens);
+      // Store the new tokens only if this session epoch is still active.
+      await _setAuthTokensGuarded(tokens, capturedEpoch);
 
       AppLogger.i(
         'AUTH_API',
@@ -193,6 +238,9 @@ class AuthApiService {
 
       return tokens;
     } on UnauthorizedError {
+      if (!_isEpochCurrent(capturedEpoch)) {
+        rethrow;
+      }
       throw const RefreshTokenError();
     } catch (e, stackTrace) {
       AppLogger.e(
@@ -205,7 +253,21 @@ class AuthApiService {
     }
   }
 
-  Future<void> setAuthTokens(AuthTokens tokens) async {
+  Future<void> setAuthTokens(AuthTokens tokens) {
+    return _setAuthTokensGuarded(tokens, _captureEpoch());
+  }
+
+  Future<void> _setAuthTokensGuarded(
+    AuthTokens tokens,
+    ({int global, int? local}) expectedEpoch,
+  ) async {
+    if (!_isEpochCurrent(expectedEpoch)) {
+      AppLogger.w(
+        'AUTH_API',
+        'Skipping stale setAuthTokens write after session epoch change',
+      );
+      throw const UnauthorizedError();
+    }
     final previousEmail = _tokens?.email;
     _tokens = tokens;
 
@@ -215,11 +277,36 @@ class AuthApiService {
     );
 
     if (tokens.refreshToken.isNotEmpty) {
+      if (!_isEpochCurrent(expectedEpoch)) {
+        AppLogger.w(
+          'AUTH_API',
+          'Skipping stale refresh token storage after session epoch change',
+        );
+        throw const UnauthorizedError();
+      }
       try {
         // Directly use the secure storage service's storeRefreshToken method
-        // which already has its own comprehensive retry mechanism
-        await _secureStorage.storeRefreshToken(tokens.refreshToken);
+        // which serializes writes/deletes and enforces session-epoch guards
+        // across internal retry attempts.
+        await _secureStorage.storeRefreshToken(
+          tokens.refreshToken,
+          expectedEpoch: expectedEpoch.global,
+          currentEpoch: () => _isEpochCurrent(expectedEpoch)
+              ? expectedEpoch.global
+              : expectedEpoch.global + 1,
+        );
+        if (!_isEpochCurrent(expectedEpoch)) {
+          if (identical(_tokens, tokens)) {
+            _tokens = null;
+          }
+          throw const UnauthorizedError();
+        }
         AppLogger.d('AUTH_API', 'Refresh token saved to secure storage');
+      } on UnauthorizedError {
+        if (identical(_tokens, tokens)) {
+          _tokens = null;
+        }
+        rethrow;
       } catch (e, stack) {
         // This error is critical - log it extensively
         AppLogger.e(
@@ -265,8 +352,14 @@ class AuthApiService {
 
   Future<void> clearAuthTokens() async {
     _tokens = null;
-    clearRefreshCache();
-    await _secureStorage.clearRefreshToken();
+    bumpSessionEpoch();
+    final clearEpoch = _captureEpoch();
+    await _secureStorage.clearRefreshToken(
+      expectedEpoch: clearEpoch.global,
+      currentEpoch: () => _isEpochCurrent(clearEpoch)
+          ? clearEpoch.global
+          : clearEpoch.global + 1,
+    );
   }
 
   Future<String?> getStoredRefreshToken() async {

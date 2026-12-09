@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:medito/widgets/onboarding/onboarding_content.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
@@ -284,7 +285,9 @@ class _DonationScreenState extends ConsumerState<OnboardingDonationScreen> {
                                 ),
                                 const SizedBox(height: 24),
                                 Text(
-                                  AppLocalizations.of(context)!.donationBody,
+                                  brandCopy(
+                                    AppLocalizations.of(context)!.donationBody,
+                                  ),
                                   style: TextStyle(
                                     color: Theme.of(context)
                                         .colorScheme

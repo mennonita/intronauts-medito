@@ -89,10 +89,12 @@ class UpNextWidget : GlanceAppWidget() {
         // home-screen widget for analytics. When trackId is empty we still fire
         // a deep link (no path) instead of launching MainActivity directly so
         // that the empty-state tap is also attributable.
+        val scheme = context.getString(R.string.app_url_scheme)
+        val appName = context.getString(R.string.app_name_override)
         val tapUri = if (trackId.isNotEmpty()) {
-            "org.meditofoundation://medito/tracks/$trackId?source=home_widget&widget=up_next"
+            "$scheme://medito/tracks/$trackId?source=home_widget&widget=up_next"
         } else {
-            "org.meditofoundation://medito/?source=home_widget&widget=up_next"
+            "$scheme://medito/?source=home_widget&widget=up_next"
         }
         val tapAction = actionStartActivity(
             Intent(Intent.ACTION_VIEW, Uri.parse(tapUri))
@@ -110,7 +112,7 @@ class UpNextWidget : GlanceAppWidget() {
             contentAlignment = Alignment.Center,
         ) {
             when (layout) {
-                Layout.TINY      -> TinyLayout(title, size, palette)
+                Layout.TINY      -> TinyLayout(title, appName, size, palette)
                 Layout.MEDIUM    -> MediumLayout(title, eyebrow, size, palette)
                 Layout.SQUARE    -> SquareLayout(title, upNextLabel(completed), progress, size, palette)
                 Layout.WIDE      -> WideLayout(title, eyebrow, size, palette)
@@ -121,7 +123,7 @@ class UpNextWidget : GlanceAppWidget() {
 
     // 1×1 / small 2×1 — play button + one line of title
     @Composable
-    private fun TinyLayout(title: String, size: DpSize, palette: WidgetPalette) {
+    private fun TinyLayout(title: String, appName: String, size: DpSize, palette: WidgetPalette) {
         Column(
             modifier = GlanceModifier.padding(10.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -129,7 +131,7 @@ class UpNextWidget : GlanceAppWidget() {
             PlayButton(size = 40.dp, palette = palette)
             Spacer(modifier = GlanceModifier.height(6.dp))
             WidgetText(
-                text = title.ifEmpty { "Intronauts" },
+                text = title.ifEmpty { appName },
                 fontSize = 12f,
                 weight = WidgetWeight.SemiBold,
                 color = palette.foreground,

@@ -17,6 +17,11 @@ class CommunityFeatures {
     this.sessions = false,
     this.questions = false,
     this.intentions = false,
+    this.bardo = false,
+    this.journeys = false,
+    this.journal = false,
+    this.signals = false,
+    this.subscriptions = false,
   });
 
   static const none = CommunityFeatures();
@@ -30,16 +35,22 @@ class CommunityFeatures {
   /// Página de donativos de la instalación; solo se acepta `https`.
   final String? donationUrl;
 
-  // Comunidad social: muro, grupos con chat, «Meditar juntos», preguntas e
-  // intenciones y dedicaciones.
+  // Comunidad social: muro, grupos con chat, «Meditar juntos», preguntas,
+  // intenciones y dedicaciones, y plegarias del Bardo.
   final bool feed;
   final bool groups;
   final bool sessions;
   final bool questions;
   final bool intentions;
+  final bool bardo;
+  final bool journeys;
+  final bool journal;
+  final bool signals;
+  final bool subscriptions;
 
   /// La entrada «Comunidad» aparece si al menos una sección social está activa.
-  bool get hasSocial => feed || groups || sessions || questions || intentions;
+  bool get hasSocial =>
+      feed || groups || sessions || questions || intentions || bardo;
 
   /// «Donar» aparece solo cuando hay una página de donativos segura.
   bool get showDonate => donationUri != null;
@@ -68,6 +79,11 @@ class CommunityFeatures {
       sessions: jsonBool(json['sessions']),
       questions: jsonBool(json['questions']),
       intentions: jsonBool(json['intentions']),
+      bardo: jsonBool(json['bardo']),
+      journeys: jsonBool(json['journeys']),
+      journal: jsonBool(json['journal']),
+      signals: jsonBool(json['signals']),
+      subscriptions: jsonBool(json['subscriptions']),
     );
   }
 
@@ -83,6 +99,11 @@ class CommunityFeatures {
     'sessions': sessions,
     'questions': questions,
     'intentions': intentions,
+    'bardo': bardo,
+    'journeys': journeys,
+    'journal': journal,
+    'signals': signals,
+    'subscriptions': subscriptions,
   };
 
   @override
@@ -98,7 +119,12 @@ class CommunityFeatures {
       other.groups == groups &&
       other.sessions == sessions &&
       other.questions == questions &&
-      other.intentions == intentions;
+      other.intentions == intentions &&
+      other.bardo == bardo &&
+      other.journeys == journeys &&
+      other.journal == journal &&
+      other.signals == signals &&
+      other.subscriptions == subscriptions;
 
   @override
   int get hashCode => Object.hash(
@@ -113,5 +139,10 @@ class CommunityFeatures {
     sessions,
     questions,
     intentions,
+    bardo,
+    journeys,
+    journal,
+    signals,
+    subscriptions,
   );
 }

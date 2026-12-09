@@ -9,6 +9,7 @@ import 'package:medito/providers/home/app_visibility_provider.dart';
 import 'package:medito/providers/social/live/social_sessions_provider.dart';
 import 'package:medito/providers/social/social_profile_provider.dart';
 import 'package:medito/utils/utils.dart';
+import 'package:medito/views/bardo/bardo_list_view.dart';
 import 'package:medito/views/social/intentions/social_intentions_view.dart';
 import 'package:medito/views/social/questions/social_questions_view.dart';
 import 'package:medito/views/social/social_gate.dart';
@@ -176,6 +177,17 @@ class _SocialHubViewState extends ConsumerState<SocialHubView>
                 onTap: () => _pushGated(
                   l10n.socialIntentionsTitle,
                   (_) => const SocialIntentionsView(),
+                ),
+              ),
+            if (features.bardo)
+              tile(
+                key: const ValueKey('social_hub_bardo'),
+                icon: Icons.wb_twilight_outlined,
+                title: l10n.bardoTitle,
+                subtitle: Text(l10n.bardoSubtitle),
+                onTap: () => _pushGated(
+                  l10n.bardoTitle,
+                  (_) => const BardoListView(),
                 ),
               ),
             const Divider(),

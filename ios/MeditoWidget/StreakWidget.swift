@@ -66,7 +66,7 @@ struct StreakWidget: Widget {
         StaticConfiguration(kind: kind, provider: StreakProvider()) { entry in
             StreakWidgetView(entry: entry)
                 // Source params let DeepLinkService attribute the tap for analytics.
-                .widgetURL(URL(string: "org.meditofoundation://medito/?source=home_widget&widget=streak"))
+                .widgetURL(URL(string: "\(widgetUrlScheme)://medito/?source=home_widget&widget=streak"))
         }
         .configurationDisplayName("Returns")
         .description("Practice returns and calendar")

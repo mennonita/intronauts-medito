@@ -2,14 +2,14 @@
 
 import 'dart:async';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:medito/config/brand.dart';
+import 'package:medito/config/brand_firebase_options.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
-import 'package:medito/firebase_options.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/providers.dart';
@@ -25,6 +25,7 @@ import 'package:medito/services/analytics/meta_sdk_service.dart';
 import 'package:medito/services/analytics/play_install_referrer_service.dart';
 import 'package:medito/services/deep_link_service.dart';
 import 'package:medito/services/network/header_service.dart';
+import 'package:medito/services/notifications/push_token_registrar.dart';
 import 'package:medito/services/timer/startup_timer_route.dart';
 import 'package:medito/utils/logger.dart';
 import 'package:medito/app_globals.dart' show appReadyCompleter;
@@ -100,6 +101,19 @@ class SplashViewState extends ConsumerState<SplashView>
               'SPLASH',
               'User email after resume: ${auth.getUserEmail()}',
             );
+            final activeUserId =
+                ref.read(meProvider).value?.id.trim() ??
+                ref
+                    .read(sharedPreferencesProvider)
+                    .getString(SharedPreferenceConstants.serverUserId)
+                    ?.trim() ??
+                '';
+            final pushRegistrar = ref.read(pushTokenRegistrarProvider);
+            if (activeUserId.isNotEmpty) {
+              unawaited(pushRegistrar.onSessionReady(activeUserId));
+            } else {
+              unawaited(pushRegistrar.flushPendingRevoke());
+            }
           } catch (e, stackTrace) {
             AppLogger.e(
               'SPLASH',
@@ -164,19 +178,18 @@ class SplashViewState extends ConsumerState<SplashView>
   Future<void> _initializeFirebase() async {
     if (isMockMode || !firebaseEnabled) return;
     AppLogger.i('SPLASH', 'Initializing Firebase...');
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      ).timeout(
-        const Duration(seconds: 10),
-        onTimeout: () {
-          AppLogger.w('SPLASH', 'Firebase initialization timed out');
-          throw Exception('Firebase initialization timeout');
-        },
-      );
+    final initialized = await BrandFirebaseOptions.initializeIfConfigured()
+        .timeout(
+          const Duration(seconds: 10),
+          onTimeout: () {
+            AppLogger.w('SPLASH', 'Firebase initialization timed out');
+            throw Exception('Firebase initialization timeout');
+          },
+        );
+    if (initialized) {
       AppLogger.i('SPLASH', 'Firebase initialized successfully');
     } else {
-      AppLogger.i('SPLASH', 'Firebase was already initialized');
+      AppLogger.i('SPLASH', 'Firebase skipped (no brand credentials configured)');
     }
   }
 
@@ -241,6 +254,9 @@ class SplashViewState extends ConsumerState<SplashView>
 
     try {
       AppLogger.i('SPLASH', 'Starting auth initialization');
+      // Vacía cualquier revocación de token push pendiente de un cierre sin
+      // conexión antes de abrir o recuperar la siguiente sesión (F05).
+      unawaited(ref.read(pushTokenRegistrarProvider).flushPendingRevoke());
       final account = ref.read(accountServiceProvider);
       if (!account.needsReplacement) await auth.initializeUser();
       if ((widget.recoverSession || account.needsReplacement) &&
@@ -532,7 +548,9 @@ class SplashViewState extends ConsumerState<SplashView>
 
       // Kick off payment config fetch in the background so it is ready before
       // the donation screen opens. Errors are handled inside the provider.
-      if (donationsEnabled) ref.read(paymentConfigProvider.future).ignore();
+      if (donationsEnabled && !isCasaTibet) {
+        ref.read(paymentConfigProvider.future).ignore();
+      }
 
       // Initialize user data (don't fail if network is unavailable)
       try {
@@ -541,6 +559,9 @@ class SplashViewState extends ConsumerState<SplashView>
         if (userData.id.isNotEmpty) {
           await FirebaseAnalyticsService().setUserId(userData.id);
           await MetaSdkService.instance.setUserId(userData.id);
+          unawaited(
+            ref.read(pushTokenRegistrarProvider).onSessionReady(userData.id),
+          );
         }
       } catch (e, stackTrace) {
         // Check if this is a network error - if so, don't prevent app initialization

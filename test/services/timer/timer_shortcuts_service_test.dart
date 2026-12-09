@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/models/timer/last_timer_store.dart';
 import 'package:medito/services/timer/timer_device_channel.dart';
@@ -14,7 +15,7 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = binding.defaultBinaryMessenger;
   const channel = MethodChannel('intronauts/timer_device');
-  const root = 'org.meditofoundation://medito/timer/start';
+  final root = '${brandUrlScheme()}://medito/timer/start';
   final calls = <MethodCall>[];
 
   setUp(() {

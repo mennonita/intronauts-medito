@@ -1,7 +1,7 @@
 plugins {
     id 'com.android.application'
-    id 'com.google.gms.google-services'
-    id 'com.google.firebase.crashlytics'
+    id 'com.google.gms.google-services' apply false
+    id 'com.google.firebase.crashlytics' apply false
     id 'kotlin-android'
     id 'org.jetbrains.kotlin.plugin.compose'
     id 'dev.flutter.flutter-gradle-plugin'
@@ -32,10 +32,9 @@ if (flutterVersionName == null) {
 
 def keystorePropertiesFile = rootProject.file("keystore.properties")
 def keystoreProperties = new Properties()
-if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
-} else {
-    throw new FileNotFoundException("keystore.properties file not found. Please create it from keystore.properties.example")
+def hasKeystoreProperties = keystorePropertiesFile.exists()
+if (hasKeystoreProperties) {
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
 android {
@@ -59,8 +58,8 @@ android {
     }
 
     project.ext {
-        APP_ID = keystoreProperties['appId']
-        KEYSTORE_STORE_FILE = rootProject.file(keystoreProperties['storeFile'])
+        APP_ID = keystoreProperties['appId'] ?: "app.intronauts.mobile"
+        KEYSTORE_STORE_FILE = hasKeystoreProperties ? rootProject.file(keystoreProperties['storeFile']) : null
         KEYSTORE_STORE_PASSWORD = keystoreProperties['storePassword']
         KEYSTORE_KEY_ALIAS = keystoreProperties['keyAlias']
         KEYSTORE_KEY_PASSWORD = keystoreProperties['keyPassword']
@@ -69,29 +68,34 @@ android {
     }
 
     signingConfigs {
-        release {
-            storeFile project.KEYSTORE_STORE_FILE
-            storePassword project.KEYSTORE_STORE_PASSWORD
-            keyAlias project.KEYSTORE_KEY_ALIAS
-            keyPassword project.KEYSTORE_KEY_PASSWORD
+        if (hasKeystoreProperties) {
+            release {
+                storeFile project.KEYSTORE_STORE_FILE
+                storePassword project.KEYSTORE_STORE_PASSWORD
+                keyAlias project.KEYSTORE_KEY_ALIAS
+                keyPassword project.KEYSTORE_KEY_PASSWORD
+            }
         }
     }
 
     defaultConfig {
-        applicationId project.APP_ID
+        applicationId "app.intronauts.mobile"
         minSdkVersion Math.max(flutter.minSdkVersion, 26)
         targetSdkVersion 36 
         versionCode project.VERSION_CODE
         versionName project.VERSION_NAME
         multiDexEnabled true
         manifestPlaceholders += [
-            hostName: "medito.app",
+            hostName: "intronauts.app",
+            appLinkHost: "intronauts.app",
+            appUrlScheme: "app.intronauts.mobile",
             scheme: "https"
         ]
         
         resValue "string", "facebook_app_id", ""
         resValue "string", "facebook_client_token", ""
         resValue "string", "app_name_override", "Intronauts"
+        resValue "string", "app_url_scheme", "app.intronauts.mobile"
     }
 
     buildFeatures {
@@ -126,7 +130,7 @@ android {
             debuggable true
         }
         release {
-            signingConfig signingConfigs.release
+            signingConfig hasKeystoreProperties ? signingConfigs.release : signingConfigs.debug
             debuggable false
             minifyEnabled true
             shrinkResources false
@@ -134,16 +138,46 @@ android {
         }
     }
 
-    flavorDimensions "default"
+    flavorDimensions "brand", "environment"
     productFlavors {
+        casaTibet {
+            dimension "brand"
+            applicationId "mx.casatibet.app"
+            resValue "string", "app_name_override", "Casa Tíbet"
+            resValue "string", "app_url_scheme", "mx.casatibet.app"
+            manifestPlaceholders += [
+                hostName: "casatibet.org.mx",
+                appLinkHost: "casatibet.org.mx",
+                appUrlScheme: "mx.casatibet.app"
+            ]
+        }
+        intronauts {
+            dimension "brand"
+            applicationId "app.intronauts.mobile"
+            resValue "string", "app_name_override", "Intronauts"
+            resValue "string", "app_url_scheme", "app.intronauts.mobile"
+            manifestPlaceholders += [
+                hostName: "intronauts.app",
+                appLinkHost: "intronauts.app",
+                appUrlScheme: "app.intronauts.mobile"
+            ]
+        }
         dev {
-            dimension "default"
+            dimension "environment"
             applicationIdSuffix ".dev"
             versionNameSuffix "-dev"
-            resValue "string", "app_name_override", "Intronauts Dev"
         }
         prod {
-            dimension "default"
+            dimension "environment"
+        }
+    }
+
+    applicationVariants.all { variant ->
+        def brandFlavor = variant.productFlavors.find { it.dimension == "brand" }
+        def envFlavor = variant.productFlavors.find { it.dimension == "environment" }
+        if (envFlavor?.name == "dev") {
+            def baseName = brandFlavor?.name == "casaTibet" ? "Casa Tíbet" : "Intronauts"
+            variant.resValue "string", "app_name_override", "${baseName} Dev"
         }
     }
 }
@@ -202,3 +236,46 @@ dependencies {
             force "androidx.glance:glance-material:1.2.0-beta01"
         }
     }
+
+def hasGoogleServicesForRequestedBuild = { ->
+    if (file("google-services.json").exists()) return true
+    def tasks = gradle.startParameter.taskNames
+    def candidates = []
+    if (tasks.isEmpty()) {
+        candidates.addAll([
+            "casaTibetDev", "casaTibetProd", "casaTibet",
+            "intronautsDev", "intronautsProd", "intronauts",
+            "dev", "prod"
+        ])
+    } else {
+        tasks.each { taskName ->
+            def lower = taskName.toLowerCase()
+            def brand = lower.contains("casatibet") ? "casaTibet" : (lower.contains("intronauts") ? "intronauts" : null)
+            def env = lower.contains("prod") ? "prod" : (lower.contains("dev") ? "dev" : null)
+            def buildType = lower.contains("release") ? "release" : (lower.contains("profile") ? "profile" : "debug")
+            if (brand != null && env != null) {
+                def combo = "${brand}${env.capitalize()}"
+                candidates.addAll([
+                    "${combo}/${buildType}",
+                    combo,
+                    "${brand}/${env}/${buildType}",
+                    "${brand}/${env}",
+                    "${brand}/${buildType}",
+                    brand,
+                    "${env}/${buildType}",
+                    env
+                ])
+            } else if (brand != null) {
+                candidates.addAll([brand, "${brand}/${buildType}"])
+            } else if (env != null) {
+                candidates.addAll([env, "${env}/${buildType}"])
+            }
+        }
+    }
+    return candidates.any { path -> file("src/${path}/google-services.json").exists() }
+}()
+
+if (hasGoogleServicesForRequestedBuild) {
+    apply plugin: 'com.google.gms.google-services'
+    apply plugin: 'com.google.firebase.crashlytics'
+}

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/providers.dart';
@@ -137,7 +138,7 @@ class _DndSheetState extends ConsumerState<DndSheet> {
       context: context,
       builder: (dialogContext) => MeditoDialog(
         title: l10n.dndAccessTitle,
-        content: MeditoDialogBody(l10n.dndAccessBody),
+        content: MeditoDialogBody(brandCopy(l10n.dndAccessBody)),
         actions: [
           MeditoDialogSecondaryButton(
             label: l10n.notNow,
@@ -190,7 +191,7 @@ class _DndSheetState extends ConsumerState<DndSheet> {
             ),
             const SizedBox(height: 12),
             Text(
-              l10n.dndFootnote,
+              brandCopy(l10n.dndFootnote),
               style: theme.textTheme.bodySmall?.copyWith(
                 fontWeight: FontWeight.w400,
                 color: onSurface.withValues(alpha: 0.6),

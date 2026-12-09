@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/recap/recap_provider.dart';
 import 'package:medito/providers/recap/recap_track_cache_provider.dart';
@@ -42,7 +43,7 @@ class RecapHomeCard extends ConsumerWidget {
             clipBehavior: Clip.antiAlias,
             child: ListTile(
               leading: const Icon(Icons.auto_awesome_outlined),
-              title: Text(l10n.recapTitle(year)),
+              title: Text(brandCopy(l10n.recapTitle(year))),
               onTap: () => openRecapStory(
                 context,
                 entry.recap,

@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 
 final meditoErrorWidgetProvider =
     Provider.family<MeditoErrorWidgetUIState, MeditoErrorWidgetUIState>((
@@ -6,6 +7,8 @@ final meditoErrorWidgetProvider =
       data,
     ) {
       try {
+        final brandedMessage = brandCopy(data.message);
+        final appName = brandAppName();
         // Show downloads button for connectivity issues
         var shouldShowDownloads =
             data.shouldShowCheckDownloadButton ||
@@ -13,10 +16,14 @@ final meditoErrorWidgetProvider =
                 'Make sure you are connected to the internet to use Medito' ||
             data.message ==
                 'Make sure you are connected to the internet to use Intronauts' ||
+            brandedMessage ==
+                'Make sure you are connected to the internet to use $appName' ||
+            brandedMessage ==
+                'Asegúrate de estar conectado a internet para usar $appName' ||
             data.message ==
                 'Oops! It seems like there was an error. If the problem persists, Close the app and try again.';
 
-        return MeditoErrorWidgetUIState(shouldShowDownloads, data.message);
+        return MeditoErrorWidgetUIState(shouldShowDownloads, brandedMessage);
       } catch (e) {
         return MeditoErrorWidgetUIState(
           false,

@@ -1,3 +1,4 @@
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/exceptions/app_error.dart';
@@ -34,7 +35,7 @@ class MeditoErrorWidget extends ConsumerWidget {
   final bool isScaffold;
 
   String _getErrorMessage(BuildContext context) {
-    return switch (error) {
+    final raw = switch (error) {
       NetworkConnectionError(kind: NetworkFailureKind.hostLookup) =>
         AppLocalizations.of(context)!.errorHostLookupMessage,
       NetworkConnectionError(kind: NetworkFailureKind.connectTimeout) =>
@@ -56,6 +57,7 @@ class MeditoErrorWidget extends ConsumerWidget {
       )!.errorUnauthorizedMessage,
       _ => AppLocalizations.of(context)!.errorUnknownMessage,
     };
+    return brandCopy(raw);
   }
 
   @override

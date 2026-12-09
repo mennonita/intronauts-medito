@@ -883,6 +883,42 @@ void main() {
       verifyNever(() => mockSecureStorageService.storeUserEmail(any()));
       verify(() => mockHttpApiService.clearLocalAuth()).called(1);
     });
+
+    test(
+      'AUTH-01: drops refreshed token without installing header or storing email when http authEpoch advances mid-flight',
+      () async {
+        var httpEpoch = 5;
+        when(() => mockHttpApiService.authEpoch).thenAnswer((_) => httpEpoch);
+        when(
+          () => mockSecureStorageService.getRefreshToken(),
+        ).thenAnswer((_) async => refreshToken);
+
+        final pendingRefresh = Completer<AuthTokens>();
+        when(
+          () => mockAuthApiService.refreshToken(refreshToken),
+        ).thenAnswer((_) => pendingRefresh.future);
+
+        final tokenFuture = authRepository.getToken();
+        await pumpEventQueue();
+
+        // Session rotates in HttpApiService (bumping authEpoch) without calling resetAuthState.
+        httpEpoch = 6;
+        pendingRefresh.complete(
+          AuthTokens(
+            accessToken: 'stale-account-a-access',
+            refreshToken: 'stale-account-a-refresh',
+            expiresIn: 7200,
+            clientId: 'account-a',
+            email: 'a@example.com',
+          ),
+        );
+
+        await expectLater(tokenFuture, throwsA(isA<UnauthorizedError>()));
+        verify(() => mockAuthApiService.refreshToken(refreshToken)).called(1);
+        verifyNever(() => mockHttpApiService.setAuthHeader(any()));
+        verifyNever(() => mockSecureStorageService.storeUserEmail(any()));
+      },
+    );
   });
 
   group('Email Migration Tests', () {

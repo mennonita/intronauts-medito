@@ -199,10 +199,11 @@ class MainActivity : FlutterFragmentActivity(), MeditoAndroidAudioServiceManager
     }
 
     private fun createNewsNotificationChannel() {
+        val appName = getString(R.string.app_name_override)
         val channelName = "News and Updates"
         val importance = NotificationManager.IMPORTANCE_HIGH
         val channel = NotificationChannel(NEWS_CHANNEL_ID, channelName, importance).apply {
-            description = "Recibe noticias y novedades de Intronauts"
+            description = "Recibe noticias y novedades de $appName"
         }
 
         val notificationManager: NotificationManager =
@@ -223,10 +224,11 @@ class MainActivity : FlutterFragmentActivity(), MeditoAndroidAudioServiceManager
     }
 
     private fun createFirebaseNotificationChannel() {
-        val channelName = "Notificaciones de Intronauts"
+        val appName = getString(R.string.app_name_override)
+        val channelName = "Notificaciones de $appName"
         val importance = NotificationManager.IMPORTANCE_HIGH
         val channel = NotificationChannel("high_importance_channel", channelName, importance).apply {
-            description = "Recibe las novedades de Intronauts"
+            description = "Recibe las novedades de $appName"
             enableLights(true)
             enableVibration(true)
             setShowBadge(false)

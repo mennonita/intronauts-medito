@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
@@ -10,6 +11,7 @@ import 'package:medito/providers/onboarding/onboarding_experienced_meditation_ex
 import 'package:medito/providers/onboarding/onboarding_donation_timing_experiment.dart';
 import 'package:medito/providers/providers.dart';
 import 'package:medito/views/bottom_navigation/bottom_navigation_bar_view.dart';
+import 'package:medito/views/onboarding/casa_tibet_onboarding_pages.dart';
 import 'package:medito/views/onboarding/notifications_screen.dart';
 import 'package:medito/providers/home/up_next_provider.dart';
 import 'package:medito/views/onboarding/onboarding_donation_screen.dart';
@@ -23,7 +25,15 @@ import 'package:medito/widgets/onboarding/progress_indicator_widget.dart';
 final onboardingTrackingStepProvider = Provider<bool>((ref) => Platform.isIOS);
 
 class OnboardingPagerScreen extends ConsumerStatefulWidget {
-  const OnboardingPagerScreen({super.key});
+  const OnboardingPagerScreen({
+    super.key,
+    this.brandOverride,
+    this.onRequestReminderPermission,
+  });
+
+  /// Permite probar flujos por marca sin recompilar con `--dart-define=BRAND`.
+  final AppBrand? brandOverride;
+  final Future<void> Function()? onRequestReminderPermission;
 
   @override
   ConsumerState<OnboardingPagerScreen> createState() =>
@@ -316,6 +326,14 @@ class OnboardingPagerScreenState extends ConsumerState<OnboardingPagerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final activeBrand = widget.brandOverride ?? currentBrand;
+    if (activeBrand == AppBrand.casaTibet) {
+      return CasaTibetOnboardingPages(
+        onComplete: _onGetStarted,
+        onRequestReminderPermission: widget.onRequestReminderPermission,
+      );
+    }
+
     final l10n = AppLocalizations.of(context)!;
     final pages = _buildPages(l10n);
     // The result is not a setup step, including when the experiment places

@@ -5,7 +5,6 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
-import 'app_localizations_de.dart';
 import 'app_localizations_en.dart';
 import 'app_localizations_es.dart';
 
@@ -95,10 +94,69 @@ abstract class AppLocalizations {
 
   /// A list of this localizations delegate's supported locales.
   static const List<Locale> supportedLocales = <Locale>[
-    Locale('de'),
     Locale('en'),
     Locale('es'),
   ];
+
+  /// No description provided for @trackConfiguratorTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Set up your practice'**
+  String get trackConfiguratorTitle;
+
+  /// No description provided for @trackConfiguratorTotalDuration.
+  ///
+  /// In en, this message translates to:
+  /// **'Total duration'**
+  String get trackConfiguratorTotalDuration;
+
+  /// No description provided for @trackConfiguratorPauses.
+  ///
+  /// In en, this message translates to:
+  /// **'Pauses between guidance'**
+  String get trackConfiguratorPauses;
+
+  /// No description provided for @trackConfiguratorAfter.
+  ///
+  /// In en, this message translates to:
+  /// **'After \"{title}\"'**
+  String trackConfiguratorAfter(String title);
+
+  /// No description provided for @trackConfiguratorReset.
+  ///
+  /// In en, this message translates to:
+  /// **'Reset'**
+  String get trackConfiguratorReset;
+
+  /// No description provided for @trackConfiguratorDecreasePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Decrease pause'**
+  String get trackConfiguratorDecreasePause;
+
+  /// No description provided for @trackConfiguratorIncreasePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Increase pause'**
+  String get trackConfiguratorIncreasePause;
+
+  /// No description provided for @trackConfiguratorStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start'**
+  String get trackConfiguratorStart;
+
+  /// No description provided for @trackConfiguratorError.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn\'t prepare the audio. Try again.'**
+  String get trackConfiguratorError;
+
+  /// No description provided for @trackConfiguratorConflict.
+  ///
+  /// In en, this message translates to:
+  /// **'The meditation changed. Open it again.'**
+  String get trackConfiguratorConflict;
 
   /// No description provided for @trackAudioUnavailable.
   ///
@@ -8121,6 +8179,1194 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Couldn\'t open the announcement. Check your connection and try again.'**
   String get announcementOpenFailed;
+
+  /// 5th navigation tab label
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get moreTab;
+
+  /// No description provided for @moreTabTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'More'**
+  String get moreTabTitle;
+
+  /// No description provided for @moreSectionPractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice & Community'**
+  String get moreSectionPractice;
+
+  /// No description provided for @moreSectionAccount.
+  ///
+  /// In en, this message translates to:
+  /// **'Account'**
+  String get moreSectionAccount;
+
+  /// No description provided for @moreSectionSupport.
+  ///
+  /// In en, this message translates to:
+  /// **'Support & Legal'**
+  String get moreSectionSupport;
+
+  /// No description provided for @moreSadhanasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sadhanas & texts'**
+  String get moreSadhanasTitle;
+
+  /// No description provided for @moreSadhanasSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Study texts and prayers'**
+  String get moreSadhanasSubtitle;
+
+  /// No description provided for @moreSanghasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sanghas & community'**
+  String get moreSanghasTitle;
+
+  /// No description provided for @moreSanghasSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Groups, sessions and spaces'**
+  String get moreSanghasSubtitle;
+
+  /// No description provided for @moreEmailLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link email / Recover account'**
+  String get moreEmailLinkTitle;
+
+  /// No description provided for @moreEmailLinkSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your practice synced across devices'**
+  String get moreEmailLinkSubtitle;
+
+  /// No description provided for @moreEmailLinkedSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked: {email}'**
+  String moreEmailLinkedSubtitle(String email);
+
+  /// No description provided for @moreVoluntarySupportTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voluntary donations'**
+  String get moreVoluntarySupportTitle;
+
+  /// No description provided for @moreVoluntarySupportSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voluntary support for the organization'**
+  String get moreVoluntarySupportSubtitle;
+
+  /// No description provided for @moreHelpContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & contact'**
+  String get moreHelpContactTitle;
+
+  /// No description provided for @moreHelpContactSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'General support and contact channels'**
+  String get moreHelpContactSubtitle;
+
+  /// No description provided for @morePrivacyTermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & terms'**
+  String get morePrivacyTermsTitle;
+
+  /// No description provided for @morePrivacyTermsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy notice and terms of use'**
+  String get morePrivacyTermsSubtitle;
+
+  /// No description provided for @moreSettingsSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferences, reminders and device options'**
+  String get moreSettingsSubtitle;
+
+  /// No description provided for @pausedMembershipTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Student access paused'**
+  String get pausedMembershipTitle;
+
+  /// No description provided for @pausedMembershipBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your student access is paused. Contact your sangha coordination team to review your status.'**
+  String get pausedMembershipBody;
+
+  /// No description provided for @pausedMembershipContactsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sangha coordination'**
+  String get pausedMembershipContactsTitle;
+
+  /// No description provided for @pausedMembershipPublicToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open tools still available'**
+  String get pausedMembershipPublicToolsTitle;
+
+  /// No description provided for @pausedMembershipOpenTimer.
+  ///
+  /// In en, this message translates to:
+  /// **'Meditation timer'**
+  String get pausedMembershipOpenTimer;
+
+  /// No description provided for @pausedMembershipOpenCalendar.
+  ///
+  /// In en, this message translates to:
+  /// **'Public teachings calendar'**
+  String get pausedMembershipOpenCalendar;
+
+  /// No description provided for @pausedMembershipOpenSadhanas.
+  ///
+  /// In en, this message translates to:
+  /// **'Sadhanas & texts'**
+  String get pausedMembershipOpenSadhanas;
+
+  /// No description provided for @pausedMembershipContactCoordinator.
+  ///
+  /// In en, this message translates to:
+  /// **'Coordinator'**
+  String get pausedMembershipContactCoordinator;
+
+  /// No description provided for @emailLinkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Link email or recover account'**
+  String get emailLinkTitle;
+
+  /// No description provided for @emailLinkIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter your email address. We will send you a one-time code to link this device or recover your existing account.'**
+  String get emailLinkIntro;
+
+  /// No description provided for @emailLinkEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Email address'**
+  String get emailLinkEmailLabel;
+
+  /// No description provided for @emailLinkEmailHint.
+  ///
+  /// In en, this message translates to:
+  /// **'name@example.com'**
+  String get emailLinkEmailHint;
+
+  /// No description provided for @emailLinkSendCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Send code'**
+  String get emailLinkSendCode;
+
+  /// No description provided for @emailLinkCodeSent.
+  ///
+  /// In en, this message translates to:
+  /// **'We sent a verification code to {email}.'**
+  String emailLinkCodeSent(String email);
+
+  /// No description provided for @emailLinkCodeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Verification code'**
+  String get emailLinkCodeLabel;
+
+  /// No description provided for @emailLinkCodeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'6-digit code'**
+  String get emailLinkCodeHint;
+
+  /// No description provided for @emailLinkConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirm code'**
+  String get emailLinkConfirm;
+
+  /// No description provided for @emailLinkChangeEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Use another email'**
+  String get emailLinkChangeEmail;
+
+  /// No description provided for @emailLinkSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Your email is now linked.'**
+  String get emailLinkSuccess;
+
+  /// No description provided for @emailLinkSuccessRecovered.
+  ///
+  /// In en, this message translates to:
+  /// **'Account recovered. Syncing your latest state…'**
+  String get emailLinkSuccessRecovered;
+
+  /// No description provided for @emailLinkErrorInvalidEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter a valid email address.'**
+  String get emailLinkErrorInvalidEmail;
+
+  /// No description provided for @emailLinkErrorInvalidCode.
+  ///
+  /// In en, this message translates to:
+  /// **'The code is not valid or has expired.'**
+  String get emailLinkErrorInvalidCode;
+
+  /// No description provided for @emailLinkErrorMergeBlocked.
+  ///
+  /// In en, this message translates to:
+  /// **'This device already has active content or history that cannot be merged automatically. Contact support for help.'**
+  String get emailLinkErrorMergeBlocked;
+
+  /// No description provided for @emailLinkErrorRateLimited.
+  ///
+  /// In en, this message translates to:
+  /// **'Too many attempts. Please wait a few minutes and try again.'**
+  String get emailLinkErrorRateLimited;
+
+  /// No description provided for @emailLinkErrorGeneric.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t complete this step. Check your connection and try again.'**
+  String get emailLinkErrorGeneric;
+
+  /// No description provided for @casaTibetOnboardingWelcomeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Welcome to Casa Tíbet'**
+  String get casaTibetOnboardingWelcomeTitle;
+
+  /// No description provided for @casaTibetOnboardingWelcomeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'A calm space to accompany your daily meditation practice, studies, and sangha community.'**
+  String get casaTibetOnboardingWelcomeBody;
+
+  /// No description provided for @casaTibetOnboardingToolsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Open tools for your practice'**
+  String get casaTibetOnboardingToolsTitle;
+
+  /// No description provided for @casaTibetOnboardingToolsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Everything you need to sit and study is ready from day one.'**
+  String get casaTibetOnboardingToolsBody;
+
+  /// No description provided for @casaTibetOnboardingToolTimerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contemplative timer'**
+  String get casaTibetOnboardingToolTimerTitle;
+
+  /// No description provided for @casaTibetOnboardingToolTimerDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Bell intervals, preparation and mantra counter.'**
+  String get casaTibetOnboardingToolTimerDesc;
+
+  /// No description provided for @casaTibetOnboardingToolCalendarTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Public teachings calendar'**
+  String get casaTibetOnboardingToolCalendarTitle;
+
+  /// No description provided for @casaTibetOnboardingToolCalendarDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Follow upcoming classes, talks and community events.'**
+  String get casaTibetOnboardingToolCalendarDesc;
+
+  /// No description provided for @casaTibetOnboardingToolSadhanasTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sadhanas & study texts'**
+  String get casaTibetOnboardingToolSadhanasTitle;
+
+  /// No description provided for @casaTibetOnboardingToolSadhanasDesc.
+  ///
+  /// In en, this message translates to:
+  /// **'Read practice texts calmly with adjustable typography.'**
+  String get casaTibetOnboardingToolSadhanasDesc;
+
+  /// No description provided for @casaTibetOnboardingRemindersTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional practice reminders'**
+  String get casaTibetOnboardingRemindersTitle;
+
+  /// No description provided for @casaTibetOnboardingRemindersBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If you wish, we can send a gentle reminder for your daily practice. You can change or turn it off anytime in Settings.'**
+  String get casaTibetOnboardingRemindersBody;
+
+  /// No description provided for @casaTibetOnboardingEnableReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable reminders'**
+  String get casaTibetOnboardingEnableReminders;
+
+  /// No description provided for @casaTibetOnboardingSkipReminders.
+  ///
+  /// In en, this message translates to:
+  /// **'Not now, get started'**
+  String get casaTibetOnboardingSkipReminders;
+
+  /// No description provided for @casaTibetOnboardingContinue.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue'**
+  String get casaTibetOnboardingContinue;
+
+  /// No description provided for @policyViewerTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy & terms'**
+  String get policyViewerTitle;
+
+  /// No description provided for @policyTabPrivacy.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy'**
+  String get policyTabPrivacy;
+
+  /// No description provided for @policyTabTerms.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms'**
+  String get policyTabTerms;
+
+  /// No description provided for @policyOfflineNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Showing local summary because the latest published document could not be loaded.'**
+  String get policyOfflineNotice;
+
+  /// No description provided for @policyFallbackPrivacyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Privacy notice'**
+  String get policyFallbackPrivacyTitle;
+
+  /// No description provided for @policyFallbackPrivacyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Your meditation logs, journals and account preferences are treated as sensitive personal data and belong exclusively to this installation. You may request account deletion at any time from Settings or the public web deletion page.'**
+  String get policyFallbackPrivacyBody;
+
+  /// No description provided for @policyFallbackTermsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms of use'**
+  String get policyFallbackTermsTitle;
+
+  /// No description provided for @policyFallbackTermsBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This application accompanies personal contemplation and community study. Open tools are provided without obligation, and community spaces follow shared norms of respect and confidentiality.'**
+  String get policyFallbackTermsBody;
+
+  /// No description provided for @policyRetry.
+  ///
+  /// In en, this message translates to:
+  /// **'Retry'**
+  String get policyRetry;
+
+  /// No description provided for @policyVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Version {version}'**
+  String policyVersionLabel(int version);
+
+  /// No description provided for @helpContactTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Help & contact'**
+  String get helpContactTitle;
+
+  /// No description provided for @helpContactIntro.
+  ///
+  /// In en, this message translates to:
+  /// **'If you have questions about the app, your account or your sangha, write to our support team.'**
+  String get helpContactIntro;
+
+  /// No description provided for @helpContactEmailLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'General support'**
+  String get helpContactEmailLabel;
+
+  /// No description provided for @helpContactSendEmail.
+  ///
+  /// In en, this message translates to:
+  /// **'Write by email'**
+  String get helpContactSendEmail;
+
+  /// No description provided for @helpContactAccountSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Account & privacy'**
+  String get helpContactAccountSection;
+
+  /// No description provided for @helpContactVersionLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'App version'**
+  String get helpContactVersionLabel;
+
+  /// No description provided for @contextualDonationTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Voluntary support'**
+  String get contextualDonationTitle;
+
+  /// No description provided for @contextualDonationHeading.
+  ///
+  /// In en, this message translates to:
+  /// **'Generosity (dana)'**
+  String get contextualDonationHeading;
+
+  /// No description provided for @contextualDonationBody.
+  ///
+  /// In en, this message translates to:
+  /// **'If you wish to sustain the teachings, activities and community work of {brandName}, you can make a completely voluntary donation on our external site.'**
+  String contextualDonationBody(String brandName);
+
+  /// No description provided for @contextualDonationNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Every contribution is a free expression of generosity toward the organization.'**
+  String get contextualDonationNote;
+
+  /// No description provided for @contextualDonationOpenButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Open voluntary support page'**
+  String get contextualDonationOpenButton;
+
+  /// No description provided for @contextualDonationNotConfigured.
+  ///
+  /// In en, this message translates to:
+  /// **'No external support page is configured right now.'**
+  String get contextualDonationNotConfigured;
+
+  /// No description provided for @webDeletionCodeMenuTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Web deletion code'**
+  String get webDeletionCodeMenuTitle;
+
+  /// No description provided for @generateWebDeletionCode.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate web deletion code'**
+  String get generateWebDeletionCode;
+
+  /// No description provided for @webDeletionCodeDialogTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Web deletion code'**
+  String get webDeletionCodeDialogTitle;
+
+  /// No description provided for @webDeletionCodeDialogBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Use this temporary code on our public account deletion page. It expires in {minutes} minutes.'**
+  String webDeletionCodeDialogBody(int minutes);
+
+  /// No description provided for @webDeletionCodeCopy.
+  ///
+  /// In en, this message translates to:
+  /// **'Copy code'**
+  String get webDeletionCodeCopy;
+
+  /// No description provided for @webDeletionCodeCopied.
+  ///
+  /// In en, this message translates to:
+  /// **'Code copied to clipboard'**
+  String get webDeletionCodeCopied;
+
+  /// No description provided for @webDeletionCodeFailed.
+  ///
+  /// In en, this message translates to:
+  /// **'We couldn\'t generate a code right now. Check your connection and try again.'**
+  String get webDeletionCodeFailed;
+
+  /// No description provided for @modularCustomizeParts.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize parts'**
+  String get modularCustomizeParts;
+
+  /// No description provided for @modularSheetTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize parts'**
+  String get modularSheetTitle;
+
+  /// No description provided for @modularPresetFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get modularPresetFull;
+
+  /// No description provided for @modularPresetPracticeOnly.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice only'**
+  String get modularPresetPracticeOnly;
+
+  /// No description provided for @modularSavePreset.
+  ///
+  /// In en, this message translates to:
+  /// **'Save setup'**
+  String get modularSavePreset;
+
+  /// No description provided for @modularPresetNameHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Name for this setup'**
+  String get modularPresetNameHint;
+
+  /// No description provided for @modularPresetSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Setup saved'**
+  String get modularPresetSaved;
+
+  /// No description provided for @modularVariantFull.
+  ///
+  /// In en, this message translates to:
+  /// **'Full'**
+  String get modularVariantFull;
+
+  /// No description provided for @modularVariantShort.
+  ///
+  /// In en, this message translates to:
+  /// **'Short'**
+  String get modularVariantShort;
+
+  /// No description provided for @modularVariantSilence.
+  ///
+  /// In en, this message translates to:
+  /// **'Silence'**
+  String get modularVariantSilence;
+
+  /// No description provided for @modularVariantSkip.
+  ///
+  /// In en, this message translates to:
+  /// **'Skip'**
+  String get modularVariantSkip;
+
+  /// No description provided for @modularGroupPreliminaries.
+  ///
+  /// In en, this message translates to:
+  /// **'Preliminaries'**
+  String get modularGroupPreliminaries;
+
+  /// No description provided for @modularGroupPractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Main practice'**
+  String get modularGroupPractice;
+
+  /// No description provided for @modularGroupDedication.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedication'**
+  String get modularGroupDedication;
+
+  /// No description provided for @modularGroupOther.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice blocks'**
+  String get modularGroupOther;
+
+  /// No description provided for @modularEntitlementNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Customizing parts and pauses requires an active membership. You can still start the full meditation as recommended.'**
+  String get modularEntitlementNotice;
+
+  /// No description provided for @modularRememberLastChoice.
+  ///
+  /// In en, this message translates to:
+  /// **'Remember my last choice'**
+  String get modularRememberLastChoice;
+
+  /// No description provided for @bardoTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Bardo prayers'**
+  String get bardoTitle;
+
+  /// No description provided for @bardoSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicated merit for loved ones and animals in transition'**
+  String get bardoSubtitle;
+
+  /// No description provided for @bardoEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'There are no active Bardo prayers right now.'**
+  String get bardoEmpty;
+
+  /// No description provided for @bardoAddButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Add prayer'**
+  String get bardoAddButton;
+
+  /// No description provided for @bardoCreateTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'New Bardo prayer'**
+  String get bardoCreateTitle;
+
+  /// No description provided for @bardoSubjectPerson.
+  ///
+  /// In en, this message translates to:
+  /// **'Person'**
+  String get bardoSubjectPerson;
+
+  /// No description provided for @bardoSubjectPet.
+  ///
+  /// In en, this message translates to:
+  /// **'Animal / Pet'**
+  String get bardoSubjectPet;
+
+  /// No description provided for @bardoNameLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Name'**
+  String get bardoNameLabel;
+
+  /// No description provided for @bardoRelationLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Relation or note (optional)'**
+  String get bardoRelationLabel;
+
+  /// No description provided for @bardoDeathDateLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Date of passing'**
+  String get bardoDeathDateLabel;
+
+  /// No description provided for @bardoDeathTimeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Time of passing (optional)'**
+  String get bardoDeathTimeLabel;
+
+  /// No description provided for @bardoSaveButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Publish prayer'**
+  String get bardoSaveButton;
+
+  /// No description provided for @bardoErrorFutureDate.
+  ///
+  /// In en, this message translates to:
+  /// **'Date and time cannot be in the future.'**
+  String get bardoErrorFutureDate;
+
+  /// No description provided for @bardoErrorInvalidTime.
+  ///
+  /// In en, this message translates to:
+  /// **'That local time does not exist on the selected date.'**
+  String get bardoErrorInvalidTime;
+
+  /// No description provided for @bardoStageImmediate.
+  ///
+  /// In en, this message translates to:
+  /// **'First 45 minutes'**
+  String get bardoStageImmediate;
+
+  /// No description provided for @bardoStageUnconscious.
+  ///
+  /// In en, this message translates to:
+  /// **'Days 1 to 3 — Initial transition'**
+  String get bardoStageUnconscious;
+
+  /// No description provided for @bardoStageCycle.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycle {cycle} of 7 · Day {day} of 52'**
+  String bardoStageCycle(int cycle, int day);
+
+  /// No description provided for @bardoTransitionDayBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Cycle transition day'**
+  String get bardoTransitionDayBadge;
+
+  /// No description provided for @bardoMeritCount.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No dedications yet} =1{1 meditation dedicated} other{{count} meditations dedicated}}'**
+  String bardoMeritCount(int count);
+
+  /// No description provided for @bardoDedicateButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicate merit'**
+  String get bardoDedicateButton;
+
+  /// No description provided for @bardoDedicatedDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Merit dedicated'**
+  String get bardoDedicatedDone;
+
+  /// No description provided for @bardoEndScreenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedicate the merit of this practice'**
+  String get bardoEndScreenTitle;
+
+  /// No description provided for @bardoEndScreenSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tap once to dedicate your session to someone in the Bardo.'**
+  String get bardoEndScreenSubtitle;
+
+  /// No description provided for @moreJourneysTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided journeys'**
+  String get moreJourneysTitle;
+
+  /// No description provided for @moreJourneysSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Step-by-step programs to deepen your practice'**
+  String get moreJourneysSubtitle;
+
+  /// No description provided for @moreJournalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice journal'**
+  String get moreJournalTitle;
+
+  /// No description provided for @moreJournalSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Private meditation and dream notes'**
+  String get moreJournalSubtitle;
+
+  /// No description provided for @moreAttentionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Attention check-in'**
+  String get moreAttentionTitle;
+
+  /// No description provided for @moreAttentionSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Capture a brief moment of clarity and presence'**
+  String get moreAttentionSubtitle;
+
+  /// No description provided for @moreMembershipTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Membership'**
+  String get moreMembershipTitle;
+
+  /// No description provided for @moreMembershipSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock modular meditations and the full library'**
+  String get moreMembershipSubtitle;
+
+  /// No description provided for @moreMembershipActiveSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Active membership'**
+  String get moreMembershipActiveSubtitle;
+
+  /// No description provided for @paywallTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Intronauts Membership'**
+  String get paywallTitle;
+
+  /// No description provided for @paywallHeadline.
+  ///
+  /// In en, this message translates to:
+  /// **'Deepen your practice at your own pace'**
+  String get paywallHeadline;
+
+  /// No description provided for @paywallSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Unlock customizable modular meditations, guided journeys, and member recordings.'**
+  String get paywallSubtitle;
+
+  /// No description provided for @paywallBenefitModular.
+  ///
+  /// In en, this message translates to:
+  /// **'Customize parts, silence pauses, and presets in modular meditations'**
+  String get paywallBenefitModular;
+
+  /// No description provided for @paywallBenefitJourneys.
+  ///
+  /// In en, this message translates to:
+  /// **'Full access to guided journeys and member library'**
+  String get paywallBenefitJourneys;
+
+  /// No description provided for @paywallBenefitSync.
+  ///
+  /// In en, this message translates to:
+  /// **'Keep your presets and progress synced across devices'**
+  String get paywallBenefitSync;
+
+  /// No description provided for @paywallActiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your membership is active'**
+  String get paywallActiveTitle;
+
+  /// No description provided for @paywallActiveBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Thank you for supporting this space. You have full access.'**
+  String get paywallActiveBody;
+
+  /// No description provided for @paywallCtaSubscribe.
+  ///
+  /// In en, this message translates to:
+  /// **'Continue with this plan'**
+  String get paywallCtaSubscribe;
+
+  /// No description provided for @paywallRestoreButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Restore purchases'**
+  String get paywallRestoreButton;
+
+  /// No description provided for @paywallRestoring.
+  ///
+  /// In en, this message translates to:
+  /// **'Checking previous purchases...'**
+  String get paywallRestoring;
+
+  /// No description provided for @paywallRestoreSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Membership restored successfully.'**
+  String get paywallRestoreSuccess;
+
+  /// No description provided for @paywallRestoreNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No active purchases found to restore.'**
+  String get paywallRestoreNone;
+
+  /// No description provided for @paywallPurchaseSuccess.
+  ///
+  /// In en, this message translates to:
+  /// **'Membership activated. Refreshing access...'**
+  String get paywallPurchaseSuccess;
+
+  /// No description provided for @paywallPurchaseCancelled.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase cancelled.'**
+  String get paywallPurchaseCancelled;
+
+  /// No description provided for @paywallPurchasePending.
+  ///
+  /// In en, this message translates to:
+  /// **'Your purchase is pending confirmation from the store.'**
+  String get paywallPurchasePending;
+
+  /// No description provided for @paywallPurchaseError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not complete your purchase. Please try again.'**
+  String get paywallPurchaseError;
+
+  /// No description provided for @paywallNoPlans.
+  ///
+  /// In en, this message translates to:
+  /// **'No subscription plans are available right now.'**
+  String get paywallNoPlans;
+
+  /// No description provided for @paywallSandboxNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Sandbox preview mode: no real charge will be made.'**
+  String get paywallSandboxNotice;
+
+  /// No description provided for @paywallLegalNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Subscriptions auto-renew unless cancelled in your store account settings.'**
+  String get paywallLegalNote;
+
+  /// No description provided for @paywallTermsLink.
+  ///
+  /// In en, this message translates to:
+  /// **'Terms & privacy'**
+  String get paywallTermsLink;
+
+  /// No description provided for @journeysTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided journeys'**
+  String get journeysTitle;
+
+  /// No description provided for @journeysEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'No journeys available yet'**
+  String get journeysEmptyTitle;
+
+  /// No description provided for @journeysEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'When your organization publishes guided programs they will appear here.'**
+  String get journeysEmptyBody;
+
+  /// No description provided for @journeysEnrollButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Start journey'**
+  String get journeysEnrollButton;
+
+  /// No description provided for @journeysEnrolledBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'In progress'**
+  String get journeysEnrolledBadge;
+
+  /// No description provided for @journeysCompletedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get journeysCompletedBadge;
+
+  /// No description provided for @journeysStepCompleteButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Mark step complete'**
+  String get journeysStepCompleteButton;
+
+  /// No description provided for @journeysStepCompletedLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed'**
+  String get journeysStepCompletedLabel;
+
+  /// No description provided for @journeysOpenPracticeButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Open practice'**
+  String get journeysOpenPracticeButton;
+
+  /// No description provided for @journeysProgressLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'{completed} of {total} steps completed'**
+  String journeysProgressLabel(int completed, int total);
+
+  /// No description provided for @journeysLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load guided journeys.'**
+  String get journeysLoadError;
+
+  /// No description provided for @journalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice journal'**
+  String get journalTitle;
+
+  /// No description provided for @journalNewEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'New entry'**
+  String get journalNewEntry;
+
+  /// No description provided for @journalEditEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit entry'**
+  String get journalEditEntry;
+
+  /// No description provided for @journalEmptyTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your journal is empty'**
+  String get journalEmptyTitle;
+
+  /// No description provided for @journalEmptyBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Save short reflections after meditating or record dream notes privately.'**
+  String get journalEmptyBody;
+
+  /// No description provided for @journalEntryTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title (optional)'**
+  String get journalEntryTitleLabel;
+
+  /// No description provided for @journalEntryBodyLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Reflection or note'**
+  String get journalEntryBodyLabel;
+
+  /// No description provided for @journalEntryTypePractice.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice'**
+  String get journalEntryTypePractice;
+
+  /// No description provided for @journalEntryTypeDream.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream'**
+  String get journalEntryTypeDream;
+
+  /// No description provided for @journalEntryTypeReflection.
+  ///
+  /// In en, this message translates to:
+  /// **'Reflection'**
+  String get journalEntryTypeReflection;
+
+  /// No description provided for @journalSaveButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Save entry'**
+  String get journalSaveButton;
+
+  /// No description provided for @journalSavedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Entry saved to your journal.'**
+  String get journalSavedToast;
+
+  /// No description provided for @journalLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load your practice journal.'**
+  String get journalLoadError;
+
+  /// No description provided for @journalSummaryTotal.
+  ///
+  /// In en, this message translates to:
+  /// **'{count, plural, =0{No entries} =1{1 entry} other{{count} entries}}'**
+  String journalSummaryTotal(int count);
+
+  /// No description provided for @attentionTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Attention check-in'**
+  String get attentionTitle;
+
+  /// No description provided for @attentionPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'How is your attention right now?'**
+  String get attentionPrompt;
+
+  /// No description provided for @attentionClarityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Clarity and presence'**
+  String get attentionClarityLabel;
+
+  /// No description provided for @attentionLevelLow.
+  ///
+  /// In en, this message translates to:
+  /// **'Scattered'**
+  String get attentionLevelLow;
+
+  /// No description provided for @attentionLevelMedium.
+  ///
+  /// In en, this message translates to:
+  /// **'Present'**
+  String get attentionLevelMedium;
+
+  /// No description provided for @attentionLevelHigh.
+  ///
+  /// In en, this message translates to:
+  /// **'Very clear'**
+  String get attentionLevelHigh;
+
+  /// No description provided for @attentionNoteLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Short note (optional)'**
+  String get attentionNoteLabel;
+
+  /// No description provided for @attentionNoteHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. steady breath, restless mind...'**
+  String get attentionNoteHint;
+
+  /// No description provided for @attentionSubmitButton.
+  ///
+  /// In en, this message translates to:
+  /// **'Record check-in'**
+  String get attentionSubmitButton;
+
+  /// No description provided for @attentionSubmittedToast.
+  ///
+  /// In en, this message translates to:
+  /// **'Check-in recorded.'**
+  String get attentionSubmittedToast;
+
+  /// No description provided for @attentionHistoryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Recent check-ins'**
+  String get attentionHistoryTitle;
+
+  /// No description provided for @attentionHistoryEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'No attention check-ins recorded yet.'**
+  String get attentionHistoryEmpty;
+
+  /// No description provided for @attentionLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load attention check-ins.'**
+  String get attentionLoadError;
+
+  /// No description provided for @settingsHealthTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Health (Apple Health / Health Connect)'**
+  String get settingsHealthTitle;
+
+  /// No description provided for @settingsHealthSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sync your meditation minutes with your device health app'**
+  String get settingsHealthSubtitle;
 }
 
 class _AppLocalizationsDelegate
@@ -8134,7 +9380,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['de', 'en', 'es'].contains(locale.languageCode);
+      <String>['en', 'es'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -8143,8 +9389,6 @@ class _AppLocalizationsDelegate
 AppLocalizations lookupAppLocalizations(Locale locale) {
   // Lookup logic when only language code is specified.
   switch (locale.languageCode) {
-    case 'de':
-      return AppLocalizationsDe();
     case 'en':
       return AppLocalizationsEn();
     case 'es':

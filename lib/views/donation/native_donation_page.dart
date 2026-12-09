@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/colors/color_constants.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/widgets/inputs/medito_text_field.dart';
@@ -46,18 +47,17 @@ const customAmountFieldKey = Key('donation_custom_amount_field');
 
 // Native fallback copy mirrors the paywall webview page (which is
 // English-only; localized copy arrives via the experiment config).
-const _defaultEyebrow = 'Help keep Medito free';
+String get _defaultEyebrow => 'Help keep ${brandAppName()} free';
 const _defaultHeading = 'Keep meditation free\nfor the next million';
-const _defaultSubcopy =
-    '4.1 million people meditate with Medito for free. '
+String get _defaultSubcopy =>
+    'People meditate with ${brandAppName()} for free. '
     'No ads, no paywalls — funded entirely by donors like you.';
 const _mostPopularLabel = 'Most popular';
 const _supportCta = 'Donate';
 const _cardCta = 'Donate with card';
-const _disclosureCopy =
-    'Your donation helps keep Medito free for everyone — no ads, no paywalls. '
-    'You will receive an email confirmation shortly.\n'
-    'Stichting Medito · Non-profit registered in the Netherlands · KvK 75284251';
+String get _disclosureCopy =>
+    'Your donation helps keep ${brandAppName()} free for everyone — no ads, no paywalls. '
+    'You will receive an email confirmation shortly.';
 const _stripeTrustCopy = 'Secure payment powered by Stripe';
 
 /// Native (Dart) rendering of the onboarding donation paywall — an inline
@@ -533,9 +533,9 @@ class _NativeDonationPageState extends ConsumerState<NativeDonationPage> {
 
   Widget _buildHero(BuildContext context, Color onSurface) {
     final config = widget.config;
-    final eyebrow = config.heroEyebrow ?? _defaultEyebrow;
-    final heading = config.heroHeading ?? _defaultHeading;
-    final subcopy = config.heroSubcopy ?? _defaultSubcopy;
+    final eyebrow = brandCopy(config.heroEyebrow ?? _defaultEyebrow);
+    final heading = brandCopy(config.heroHeading ?? _defaultHeading);
+    final subcopy = brandCopy(config.heroSubcopy ?? _defaultSubcopy);
 
     return Column(
       children: [

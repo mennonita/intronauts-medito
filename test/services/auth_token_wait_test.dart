@@ -132,6 +132,108 @@ void main() {
       await expectLater(refresh, throwsA(isA<UnauthorizedError>()));
       expect((await service.diagnoseSecurity())['has_auth_header'], isFalse);
     });
+
+    test(
+      'AUTH-01: replaceSessionAuthHeader bumps epoch so an in-flight refresh from the previous session is discarded without overwriting the new token',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          SharedPreferenceConstants.isLoggedIn: true,
+        });
+        final auth = _MockAuthApiService();
+        final service = HttpApiService.internal(authService: auth);
+        final pending = Completer<AuthTokens>();
+        when(() => auth.getStoredRefreshToken()).thenAnswer((_) async => 'R-old');
+        when(() => auth.refreshToken('R-old')).thenAnswer((_) => pending.future);
+
+        final epochBefore = service.authEpoch;
+        final refresh = service.refreshTokenForTesting();
+        await pumpEventQueue();
+
+        service.replaceSessionAuthHeader('recovered-access-token');
+        expect(service.authEpoch, epochBefore + 1);
+        expect(service.accessToken, 'recovered-access-token');
+
+        pending.complete(
+          AuthTokens(
+            accessToken: 'stale-old-access',
+            refreshToken: 'R-old',
+            expiresIn: 7200,
+            clientId: 'old-client',
+          ),
+        );
+
+        await expectLater(refresh, throwsA(isA<UnauthorizedError>()));
+        expect(service.accessToken, 'recovered-access-token');
+      },
+    );
+
+    test(
+      'AUTH-01: regular getRequest 401 retry discards stale-generation response when session switches mid-retry',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          SharedPreferenceConstants.isLoggedIn: true,
+          SharedPreferenceConstants.userId: 'user-a',
+        });
+        final auth = _MockAuthApiService();
+        when(() => auth.getStoredRefreshToken()).thenAnswer((_) async => 'R-a');
+        when(() => auth.refreshToken('R-a')).thenAnswer(
+          (_) async => AuthTokens(
+            accessToken: 'refreshed-a',
+            refreshToken: 'R-a',
+            expiresIn: 7200,
+            clientId: 'user-a',
+          ),
+        );
+
+        final retryReachedServer = Completer<void>();
+        final releaseRetryResponse = Completer<void>();
+        var requestCount = 0;
+
+        final localServer = await HttpServer.bind(
+          InternetAddress.loopbackIPv4,
+          0,
+        );
+        addTearDown(() => localServer.close(force: true));
+
+        localServer.listen((request) async {
+          requestCount++;
+          await request.drain<void>();
+          if (requestCount == 1) {
+            request.response.statusCode = HttpStatus.unauthorized;
+            request.response.write('{"error":"expired"}');
+            await request.response.close();
+            return;
+          }
+          retryReachedServer.complete();
+          await releaseRetryResponse.future;
+          request.response.statusCode = HttpStatus.ok;
+          request.response.headers.contentType = ContentType.json;
+          request.response.write('{"user":"stale-user-a-data"}');
+          await request.response.close();
+        });
+
+        final service = HttpApiService.internal(
+          authService: auth,
+          baseUrlForTesting:
+              'http://${localServer.address.host}:${localServer.port}/',
+        );
+        service.setAuthHeader('expired-a');
+
+        final future = service.getRequest('me');
+        final expectation = expectLater(
+          future,
+          throwsA(isA<UnauthorizedError>()),
+        );
+
+        await retryReachedServer.future;
+        // Session switches via email recovery while the regular retry is in flight.
+        service.replaceSessionAuthHeader('recovered-user-b-token');
+        releaseRetryResponse.complete();
+
+        await expectation;
+        expect(service.accessToken, 'recovered-user-b-token');
+      },
+    );
   });
 
   group('AuthApiService refresh sharing', () {
@@ -158,8 +260,19 @@ void main() {
       clientId = 'client';
       email = null;
       storage = _MockSecureStorageService();
-      when(() => storage.storeRefreshToken(any())).thenAnswer((_) async {});
-      when(() => storage.clearRefreshToken()).thenAnswer((_) async {});
+      when(
+        () => storage.storeRefreshToken(
+          any(),
+          expectedEpoch: any(named: 'expectedEpoch'),
+          currentEpoch: any(named: 'currentEpoch'),
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        () => storage.clearRefreshToken(
+          expectedEpoch: any(named: 'expectedEpoch'),
+          currentEpoch: any(named: 'currentEpoch'),
+        ),
+      ).thenAnswer((_) async {});
 
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
@@ -267,5 +380,94 @@ void main() {
 
       expect(hits, 2);
     });
+
+    test(
+      'AUTH-01: in-flight AuthApiService refresh resolving after replaceSessionAuthHeader never overwrites recovered refresh token or access token',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          SharedPreferenceConstants.isLoggedIn: true,
+        });
+        await SharedPreferences.getInstance();
+
+        String? storedRefreshToken = 'R-old';
+        final storedWrites = <String>[];
+        when(
+          () => storage.getRefreshToken(),
+        ).thenAnswer((_) async => storedRefreshToken);
+        when(
+          () => storage.storeRefreshToken(
+            any(),
+            expectedEpoch: any(named: 'expectedEpoch'),
+            currentEpoch: any(named: 'currentEpoch'),
+          ),
+        ).thenAnswer((inv) async {
+          final value = inv.positionalArguments.single as String;
+          storedWrites.add(value);
+          storedRefreshToken = value;
+        });
+
+        gate = Completer<void>();
+        final authApi = newService();
+        final http = HttpApiService.internal(authService: authApi);
+        http.setAuthHeader('old-access-token');
+
+        // Start an in-flight refresh on the old session.
+        final inFlightRefresh = http.refreshTokenForTesting();
+        // Wait until the refresh POST actually reaches the server.
+        while (hits == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+
+        // Email recovery occurs while the old refresh is in flight:
+        // replaces HTTP session token (bumping epoch) and stores recovered refresh token.
+        http.replaceSessionAuthHeader('recovered-access-token');
+        await storage.storeRefreshToken('R-recovered');
+        expect(storedRefreshToken, 'R-recovered');
+
+        // Now release the slow refresh response for 'R-old'.
+        gate.complete();
+
+        await expectLater(inFlightRefresh, throwsA(isA<UnauthorizedError>()));
+
+        // Recovered access token and refresh token must remain completely untouched.
+        expect(http.accessToken, 'recovered-access-token');
+        expect(storedRefreshToken, 'R-recovered');
+        expect(storedWrites, ['R-recovered']);
+      },
+    );
+
+    test(
+      'AUTH-01: independent AuthApiService instance also aborts persistence after HttpApiService.replaceSessionAuthHeader',
+      () async {
+        final storedWrites = <String>[];
+        when(
+          () => storage.storeRefreshToken(
+            any(),
+            expectedEpoch: any(named: 'expectedEpoch'),
+            currentEpoch: any(named: 'currentEpoch'),
+          ),
+        ).thenAnswer((inv) async {
+          storedWrites.add(inv.positionalArguments.single as String);
+        });
+
+        gate = Completer<void>();
+        // Simulate AuthRepository's separate AuthApiService instance.
+        final repoAuthApi = newService();
+        final http = HttpApiService.internal(authService: _MockAuthApiService());
+
+        final refreshFuture = repoAuthApi.refreshToken('R-old-ephemeral');
+        while (hits == 0) {
+          await Future<void>.delayed(const Duration(milliseconds: 5));
+        }
+
+        // Recovery rotates session on HttpApiService -> bumps global auth epoch.
+        http.replaceSessionAuthHeader('recovered-user-b-access');
+        gate.complete();
+
+        await expectLater(refreshFuture, throwsA(isA<UnauthorizedError>()));
+        expect(storedWrites, isEmpty);
+        expect(http.accessToken, 'recovered-user-b-access');
+      },
+    );
   });
 }

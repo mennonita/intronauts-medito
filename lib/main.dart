@@ -4,7 +4,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:medito/config/brand.dart';
-import 'package:firebase_core/firebase_core.dart';
+import 'package:medito/config/brand_firebase_options.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -16,7 +16,6 @@ import 'package:medito/services/export/practice_export.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/constants/theme/app_theme.dart';
-import 'package:medito/firebase_options.dart';
 import 'package:medito/providers/auth/auth_state_provider.dart';
 import 'package:medito/providers/notification/reminder_provider.dart';
 import 'package:medito/providers/locale_provider.dart';
@@ -67,7 +66,7 @@ Completer<void>? _initCompleter;
 
 Future<void> _configureStripe() async {
   // Configure Stripe settings - publishableKey and merchantIdentifier will be set from backend config
-  Stripe.urlScheme = 'medito'; // Update this to match your app's URL scheme
+  Stripe.urlScheme = brandUrlScheme();
 
   // Note: Stripe.instance.applySettings() and merchantIdentifier will be set after
   // publishableKey is set from the backend config in PaymentServiceProvider.getPaymentConfig()
@@ -162,27 +161,23 @@ void main() async {
   );
 
   if (!(isMockMode || !firebaseEnabled)) {
-    // Initialize Firebase (non-blocking when offline).
-    // On iOS, FirebaseApp.configure() may have already been called natively
-    // from AppDelegate, so guard against the duplicate-app error.
+    // Inicializa Firebase solo si la marca cuenta con credenciales reales.
+    // En iOS, AppDelegate pudo haberlo configurado de forma nativa.
     try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
-      }
-
-      final analyticsEnabled =
-          prefs.getBool(SharedPreferenceConstants.analyticsFirebaseEnabled) ??
-          true;
-      if (analyticsEnabled) {
-        await CrashlyticsService().initialize();
-      } else {
-        // Explicitly disable Crashlytics collection so the SDK doesn't
-        // phone home even though Firebase core is initialised.
-        await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
-          false,
-        );
+      final firebaseReady = await BrandFirebaseOptions.initializeIfConfigured();
+      if (firebaseReady) {
+        final analyticsEnabled =
+            prefs.getBool(SharedPreferenceConstants.analyticsFirebaseEnabled) ??
+            true;
+        if (analyticsEnabled) {
+          await CrashlyticsService().initialize();
+        } else {
+          // Explicitly disable Crashlytics collection so the SDK doesn't
+          // phone home even though Firebase core is initialised.
+          await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(
+            false,
+          );
+        }
       }
     } catch (e) {
       AppLogger.e('MAIN', 'Firebase initialization failed: $e');

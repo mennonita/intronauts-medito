@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
+import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/providers.dart';
 import 'package:medito/providers/stats_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
@@ -18,6 +21,110 @@ import 'package:medito/widgets/buttons/loading_button_widget.dart';
 import 'package:medito/widgets/dialogs/dialogs.dart';
 import 'package:medito/widgets/inputs/medito_text_field.dart';
 import 'package:medito/widgets/snackbar_widget.dart';
+
+/// Solicita al servidor un código temporal de 15 minutos (`POST /me/deletion-code`)
+/// para completar el borrado desde la página web pública `/public/account-deletion`.
+Future<void> showWebDeletionCodeDialog(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final l10n = AppLocalizations.of(context)!;
+  try {
+    final response = await ref
+        .read(httpApiServiceProvider)
+        .postRequest('me/deletion-code');
+    final code = (response['code'] ?? response['deletionCode'])
+        ?.toString()
+        .trim();
+    final deletionUrl = (response['deletionUrl'] ?? response['url'])
+        ?.toString()
+        .trim();
+    final expiresAt = response['expiresAt']?.toString().trim();
+    final expiresRaw = response['expiresInMinutes'] ?? response['ttlMinutes'];
+    final expiresMinutes = expiresRaw is num ? expiresRaw.toInt() : 15;
+    if (code == null || code.isEmpty) {
+      throw const FormatException('Código de borrado vacío');
+    }
+    if (!context.mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) => MeditoDialog(
+        title: l10n.webDeletionCodeDialogTitle,
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MeditoDialogBody(l10n.webDeletionCodeDialogBody(expiresMinutes)),
+            const SizedBox(height: 16),
+            Container(
+              key: const ValueKey('web_deletion_code_value'),
+              padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
+              decoration: BoxDecoration(
+                color: Theme.of(
+                  dialogContext,
+                ).colorScheme.onSurface.withOpacityValue(0.08),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: SelectableText(
+                code,
+                textAlign: TextAlign.center,
+                style: Theme.of(dialogContext).textTheme.headlineSmall
+                    ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: 2),
+              ),
+            ),
+            if (deletionUrl != null && deletionUrl.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              SelectableText(
+                deletionUrl,
+                key: const ValueKey('web_deletion_url_value'),
+                textAlign: TextAlign.center,
+                style: Theme.of(dialogContext).textTheme.bodyMedium?.copyWith(
+                  decoration: TextDecoration.underline,
+                ),
+              ),
+            ],
+            if (expiresAt != null && expiresAt.isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                expiresAt,
+                key: const ValueKey('web_deletion_expires_at'),
+                textAlign: TextAlign.center,
+                style: Theme.of(dialogContext).textTheme.bodySmall,
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          MeditoDialogSecondaryButton(
+            label: l10n.webDeletionCodeCopy,
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: code));
+              if (!dialogContext.mounted) return;
+              showSnackBar(dialogContext, l10n.webDeletionCodeCopied);
+            },
+          ),
+          MeditoDialogPrimaryButton(
+            label: l10n.continueText,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+        ],
+      ),
+    );
+  } catch (e, stackTrace) {
+    AppLogger.e(
+      'ACCOUNT',
+      'Error al generar código de borrado web',
+      e,
+      stackTrace,
+    );
+    if (!context.mounted) return;
+    showSnackBar(
+      context,
+      l10n.webDeletionCodeFailed,
+      backgroundColor: Colors.red,
+    );
+  }
+}
 
 /// Settings > Delete account: confirmation dialog, then the reason picker.
 Future<void> startDeleteAccountFlow(BuildContext context) async {
@@ -110,6 +217,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   final _detailsController = TextEditingController();
   DeleteAccountReason? _reason;
   bool _isDeleting = false;
+  bool _isGeneratingWebCode = false;
 
   @override
   void dispose() {
@@ -208,7 +316,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        l10n.deleteAccountReasonSubtitle,
+                        brandCopy(l10n.deleteAccountReasonSubtitle),
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: onSurface.withOpacityValue(0.7),
                         ),
@@ -275,6 +383,39 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                           onPressed: _delete,
                         ),
                       ),
+                      const SizedBox(height: 12),
+                      SizedBox(
+                        height: 48,
+                        child: OutlinedButton(
+                          key: const ValueKey('generate_web_deletion_code'),
+                          onPressed: _isDeleting || _isGeneratingWebCode
+                              ? null
+                              : () async {
+                                  setState(() => _isGeneratingWebCode = true);
+                                  try {
+                                    await showWebDeletionCodeDialog(
+                                      context,
+                                      ref,
+                                    );
+                                  } finally {
+                                    if (mounted) {
+                                      setState(
+                                        () => _isGeneratingWebCode = false,
+                                      );
+                                    }
+                                  }
+                                },
+                          child: _isGeneratingWebCode
+                              ? const SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(l10n.generateWebDeletionCode),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -334,7 +475,7 @@ class AccountDeletedScreen extends ConsumerWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    l10n.accountDeletedBody,
+                    brandCopy(l10n.accountDeletedBody),
                     textAlign: TextAlign.center,
                     style: theme.textTheme.bodyMedium?.copyWith(
                       color: onSurface.withOpacityValue(0.75),

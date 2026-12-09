@@ -4,6 +4,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/colors/color_constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/constants/strings/asset_constants.dart';
@@ -41,7 +42,7 @@ class _QuoteShareScreenState extends ConsumerState<QuoteShareScreen> {
     try {
       await shareCard(
         boundaryKey: _repaintKey,
-        fileStem: 'intronauts_quote',
+        fileStem: '${brandFileSlug()}_quote',
         origin: shareButtonOrigin(_shareButtonKey),
       );
     } catch (_) {
@@ -254,7 +255,7 @@ class _ShareCard extends StatelessWidget {
                       ),
                       const SizedBox(width: 10),
                       Text(
-                        AppLocalizations.of(context)!.shareBrand,
+                        brandCopy(AppLocalizations.of(context)!.shareBrand),
                         style: TextStyle(
                           fontSize: 14,
                           color: palette.secondary,

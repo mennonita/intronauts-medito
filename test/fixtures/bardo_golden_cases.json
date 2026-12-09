@@ -1,0 +1,343 @@
+{
+  "schemaVersion": "1.0.0",
+  "description": "Casos de prueba dorados compartidos entre TypeScript y Flutter para computeBardoStage (PLAN §3.7 F13).",
+  "cases": [
+    {
+      "name": "immediate-same-day-10min",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "10:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-01T16:10:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "immediate",
+        "dayNumber": 1,
+        "cycleNumber": null,
+        "dayInCycle": null,
+        "isTransitionDay": false,
+        "nextTransitionDay": 10,
+        "daysRemainingInBardo": 51,
+        "elapsedMinutes": 10,
+        "deathInstantIso": "2026-11-01T16:00:00.000Z",
+        "ambiguousDeathTime": false
+      }
+    },
+    {
+      "name": "immediate-midnight-crossover-2350-to-0010-day-1",
+      "input": {
+        "deathDate": "2026-11-10",
+        "deathTime": "23:50",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-11T06:10:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "immediate",
+        "dayNumber": 1,
+        "cycleNumber": null,
+        "dayInCycle": null,
+        "isTransitionDay": false,
+        "nextTransitionDay": 10,
+        "daysRemainingInBardo": 51,
+        "elapsedMinutes": 20,
+        "deathInstantIso": "2026-11-11T05:50:00.000Z",
+        "ambiguousDeathTime": false
+      }
+    },
+    {
+      "name": "unconscious-midnight-crossover-2350-to-0035-day-2",
+      "input": {
+        "deathDate": "2026-11-10",
+        "deathTime": "23:50",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-11T06:35:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "unconscious",
+        "dayNumber": 2,
+        "cycleNumber": null,
+        "dayInCycle": null,
+        "isTransitionDay": false,
+        "nextTransitionDay": 10,
+        "daysRemainingInBardo": 50,
+        "elapsedMinutes": 45,
+        "deathInstantIso": "2026-11-11T05:50:00.000Z",
+        "ambiguousDeathTime": false
+      }
+    },
+    {
+      "name": "unconscious-day-3",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-03T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "unconscious",
+        "dayNumber": 3,
+        "cycleNumber": null,
+        "dayInCycle": null,
+        "isTransitionDay": false,
+        "nextTransitionDay": 10,
+        "daysRemainingInBardo": 49,
+        "deathInstantIso": "2026-11-01T15:00:00.000Z",
+        "ambiguousDeathTime": false
+      }
+    },
+    {
+      "name": "cycle-1-day-4-start",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-04T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 4,
+        "cycleNumber": 1,
+        "dayInCycle": 1,
+        "isTransitionDay": false,
+        "nextTransitionDay": 10,
+        "daysRemainingInBardo": 48,
+        "deathInstantIso": "2026-11-01T15:00:00.000Z",
+        "ambiguousDeathTime": false
+      }
+    },
+    {
+      "name": "cycle-1-transition-day-10",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-10T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 10,
+        "cycleNumber": 1,
+        "dayInCycle": 7,
+        "isTransitionDay": true,
+        "nextTransitionDay": 10,
+        "daysRemainingInBardo": 42,
+        "deathInstantIso": "2026-11-01T15:00:00.000Z",
+        "ambiguousDeathTime": false
+      }
+    },
+    {
+      "name": "cycle-2-transition-day-17",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-17T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 17,
+        "cycleNumber": 2,
+        "dayInCycle": 7,
+        "isTransitionDay": true,
+        "nextTransitionDay": 17,
+        "daysRemainingInBardo": 35
+      }
+    },
+    {
+      "name": "cycle-3-transition-day-24",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-11-24T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 24,
+        "cycleNumber": 3,
+        "dayInCycle": 7,
+        "isTransitionDay": true,
+        "nextTransitionDay": 24,
+        "daysRemainingInBardo": 28
+      }
+    },
+    {
+      "name": "cycle-4-transition-day-31",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-12-01T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 31,
+        "cycleNumber": 4,
+        "dayInCycle": 7,
+        "isTransitionDay": true,
+        "nextTransitionDay": 31,
+        "daysRemainingInBardo": 21
+      }
+    },
+    {
+      "name": "cycle-5-transition-day-38",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-12-08T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 38,
+        "cycleNumber": 5,
+        "dayInCycle": 7,
+        "isTransitionDay": true,
+        "nextTransitionDay": 38,
+        "daysRemainingInBardo": 14
+      }
+    },
+    {
+      "name": "cycle-6-transition-day-45",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-12-15T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 45,
+        "cycleNumber": 6,
+        "dayInCycle": 7,
+        "isTransitionDay": true,
+        "nextTransitionDay": 45,
+        "daysRemainingInBardo": 7
+      }
+    },
+    {
+      "name": "cycle-7-transition-day-52",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-12-22T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 52,
+        "cycleNumber": 7,
+        "dayInCycle": 7,
+        "isTransitionDay": true,
+        "nextTransitionDay": 52,
+        "daysRemainingInBardo": 0
+      }
+    },
+    {
+      "name": "archived-day-53",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "09:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-12-23T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "archived",
+        "dayNumber": 53,
+        "cycleNumber": null,
+        "dayInCycle": null,
+        "isTransitionDay": false,
+        "nextTransitionDay": null,
+        "daysRemainingInBardo": 0
+      }
+    },
+    {
+      "name": "dst-spring-forward-gap-rejected",
+      "input": {
+        "deathDate": "2026-03-08",
+        "deathTime": "02:30",
+        "timezone": "America/New_York"
+      },
+      "nowIso": "2026-03-08T15:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "nonexistent-local-time"
+      }
+    },
+    {
+      "name": "dst-fall-back-overlap-picks-earlier-instant",
+      "input": {
+        "deathDate": "2026-11-01",
+        "deathTime": "01:30",
+        "timezone": "America/New_York"
+      },
+      "nowIso": "2026-11-01T06:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "immediate",
+        "dayNumber": 1,
+        "elapsedMinutes": 30,
+        "deathInstantIso": "2026-11-01T05:30:00.000Z",
+        "ambiguousDeathTime": true
+      }
+    },
+    {
+      "name": "future-death-rejected",
+      "input": {
+        "deathDate": "2026-12-20",
+        "deathTime": "12:00",
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-12-08T18:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "future-death-time"
+      }
+    },
+    {
+      "name": "invalid-timezone-rejected",
+      "input": {
+        "deathDate": "2026-12-01",
+        "deathTime": "10:00",
+        "timezone": "+06:00"
+      },
+      "nowIso": "2026-12-08T18:00:00.000Z",
+      "expected": {
+        "ok": false,
+        "reason": "invalid-time-zone"
+      }
+    },
+    {
+      "name": "null-death-time-defaults-to-midnight",
+      "input": {
+        "deathDate": "2026-12-01",
+        "deathTime": null,
+        "timezone": "America/Mexico_City"
+      },
+      "nowIso": "2026-12-04T18:00:00.000Z",
+      "expected": {
+        "ok": true,
+        "stage": "bardo_cycle",
+        "dayNumber": 4,
+        "cycleNumber": 1,
+        "dayInCycle": 1,
+        "isTransitionDay": false,
+        "deathInstantIso": "2026-12-01T06:00:00.000Z",
+        "ambiguousDeathTime": false
+      }
+    }
+  ]
+}

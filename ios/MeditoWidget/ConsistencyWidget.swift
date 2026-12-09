@@ -63,7 +63,7 @@ struct ConsistencyWidget: Widget {
         StaticConfiguration(kind: kind, provider: ConsistencyProvider()) { entry in
             ConsistencyWidgetView(entry: entry)
                 // Source params let DeepLinkService attribute the tap for analytics.
-                .widgetURL(URL(string: "org.meditofoundation://medito/?source=home_widget&widget=consistency"))
+                .widgetURL(URL(string: "\(widgetUrlScheme)://medito/?source=home_widget&widget=consistency"))
         }
         .configurationDisplayName("Consistency")
         .description("See your meditation consistency percentage.")

@@ -24,11 +24,14 @@ bool get firebaseEnabled =>
     const String.fromEnvironment('FIREBASE_ENABLED', defaultValue: 'false') ==
     'true';
 
-/// True for builds made with `--flavor dev` (simulator/emulator and internal
-/// dev builds). These share the prod Firebase app ID and bundle ID, so any
-/// analytics they send lands in the prod GA4/Meta data; gate on this to keep
-/// them out.
-bool get isDevFlavor => appFlavor == 'dev';
+/// Verifica si un nombre de flavor corresponde a compilación de desarrollo
+/// (`dev`, `casaTibetDev`, `intronautsDev`, etc.).
+bool isDevFlavorName(String? flavor) =>
+    (flavor ?? '').trim().toLowerCase().endsWith('dev');
+
+/// True for builds made with a dev flavor (`dev`, `casaTibetDev`,
+/// `intronautsDev`). Gate prod-only analytics on this to keep dev traffic out.
+bool get isDevFlavor => isDevFlavorName(appFlavor);
 
 /// Enables small test-only shortcuts for end-to-end smoke runs without switching
 /// the app to full mock data.
@@ -187,6 +190,14 @@ class HTTPConstants {
   static const String socialQuestions = 'community/questions';
   static const String socialGroups = 'community/groups';
   static const String socialSessions = 'community/sessions';
+
+  // PROGRAMAS GUIADOS, DIARIO, CHEQUEOS DE ATENCIÓN Y SUSCRIPCIONES (`/medito/v1/*`)
+  static const String journeys = 'journeys';
+  static const String journal = 'journal';
+  static const String journalSummary = 'journal/summary';
+  static const String attentionCheckins = 'attention/checkins';
+  static const String billingProducts = 'billing/products';
+  static const String billingSubscription = 'billing/subscription';
 
   // AUTH END POINTS
   static const String authSignIn = 'signin';

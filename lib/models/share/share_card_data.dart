@@ -1,3 +1,4 @@
+import 'package:medito/config/brand.dart';
 import 'package:medito/l10n/app_localizations.dart';
 
 enum MinutesQuality { exact, approx, unknown }
@@ -12,12 +13,12 @@ sealed class ShareCardData {
   };
 
   String get fileStem => switch (this) {
-    SessionCard() => 'intronauts-session',
-    StreakMilestoneCard() => 'intronauts-streak',
-    SessionsMilestoneCard() => 'intronauts-sessions',
-    JourneyCard() => 'intronauts-journey',
-    StatsCard() => 'intronauts-stats',
-    RecapCard() => 'intronauts-recap',
+    SessionCard() => '${brandFileSlug()}-session',
+    StreakMilestoneCard() => '${brandFileSlug()}-streak',
+    SessionsMilestoneCard() => '${brandFileSlug()}-sessions',
+    JourneyCard() => '${brandFileSlug()}-journey',
+    StatsCard() => '${brandFileSlug()}-stats',
+    RecapCard() => '${brandFileSlug()}-recap',
   };
 }
 
@@ -131,7 +132,7 @@ ShareCardCopy shareCardCopy(ShareCardData card, AppLocalizations l10n) =>
         :final minutesQuality,
       ) =>
         (
-          heading: l10n.shareRecapYear(year),
+          heading: brandCopy(l10n.shareRecapYear(year)),
           number: switch (minutesQuality) {
             MinutesQuality.exact => '$minutes',
             MinutesQuality.approx => l10n.shareApproximateMinutes(minutes),

@@ -1,5 +1,7 @@
 import 'dart:io';
 
+import 'package:medito/config/brand.dart';
+
 sealed class AppError implements Exception {
   final String message;
   const AppError({this.message = 'Something went wrong, please try again'});
@@ -48,14 +50,15 @@ final class NetworkConnectionError extends AppError {
   /// than "No internet connection" when the phone is clearly online.
   factory NetworkConnectionError.fromSocketException(SocketException e) {
     final kind = classifySocketException(e);
+    final appName = brandAppName();
     return NetworkConnectionError(
       message: switch (kind) {
         NetworkFailureKind.hostLookup =>
-          'No se pudo conectar con los servidores de Intronauts. Revisa si tienes una VPN, un bloqueador de anuncios o un DNS privado activado.',
+          'No se pudo conectar con los servidores de $appName. Revisa si tienes una VPN, un bloqueador de anuncios o un DNS privado activado.',
         NetworkFailureKind.connectTimeout =>
-          'Se agotó el tiempo de conexión con los servidores de Intronauts. Inténtalo de nuevo.',
+          'Se agotó el tiempo de conexión con los servidores de $appName. Inténtalo de nuevo.',
         NetworkFailureKind.connectionRefused =>
-          'No se pudo conectar con los servidores de Intronauts. Inténtalo más tarde.',
+          'No se pudo conectar con los servidores de $appName. Inténtalo más tarde.',
         NetworkFailureKind.offline => 'No internet connection',
       },
       originalException: e,
@@ -114,6 +117,10 @@ final class ServerError extends AppError {
 
 final class NotFoundError extends AppError {
   const NotFoundError({super.message = 'Content not found'});
+}
+
+final class ConflictError extends AppError {
+  const ConflictError();
 }
 
 // Auth Errors

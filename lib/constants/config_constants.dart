@@ -1,16 +1,21 @@
+import 'package:medito/config/brand.dart';
+
 class ConfigConstants {
   // Pack IDs
   static const String basicsPackId = 'j4SVy5TrKAT7ywxp';
 
   // URL constants
   static const String meditoUrl = 'https://meditofoundation.org/';
-  static const String donationFormUrl = 'https://donate.meditofoundation.org';
+  static String get brandHomeUrl => 'https://${brandHostName()}/';
+  static String get brandTermsUrl => 'https://${brandHostName()}/terms';
+  static String get brandPrivacyUrl => 'https://${brandHostName()}/privacy';
+  static String get donationFormUrl => 'https://${brandHostName()}/donar';
   // The in-app paywall webview URL is environment-specific and lives on
   // EnvConfig — see `paywallFormUrl` getter in lib/constants/http/http_constants.dart.
   static const String donationPortalUrl = 'https://bit.ly/3yFqVbM';
   static const String contactFormBaseUrl = 'https://tally.so/r/wLGBaO';
   static const String dontKillMyAppUrl = 'https://dontkillmyapp.com';
-  static const String shopUrl = 'https://shop.medito.app';
+  static String get shopUrl => 'https://shop.${brandHostName()}';
 
   // Technical constants for device info and debugging
   static const String id = 'id';

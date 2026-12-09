@@ -125,11 +125,11 @@
                 <category android:name="android.intent.category.DEFAULT" />
                 <category android:name="android.intent.category.BROWSABLE" />
 
-                <data android:scheme="org.meditofoundation" />
+                <data android:scheme="${appUrlScheme}" />
                 <data android:host="medito" />
             </intent-filter>
 
-            <!-- Intent filter for HTTPS links with paths -->
+            <!-- Intent filter for HTTPS App Links with paths -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -137,14 +137,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="https" />
-                <data android:host="medito.app" />
-                <data android:pathPrefix="/tracks/" />
-                <data android:pathPrefix="/packs/" />
+                <data android:host="${appLinkHost}" />
+                <data android:pathPrefix="/tracks" />
+                <data android:pathPrefix="/packs" />
+                <data android:pathPrefix="/journeys" />
+                <data android:pathPrefix="/bardo" />
+                <data android:pathPrefix="/public/policies" />
+                <data android:pathPrefix="/journal" />
+                <data android:pathPrefix="/policies" />
+                <data android:pathPrefix="/subscription" />
                 <data android:pathPrefix="/otp/" />
                 <data android:pathPrefix="/donation" />
             </intent-filter>
 
-            <!-- Intent filter for HTTPS links without path (for UTM-only links) -->
+            <!-- Intent filter for HTTPS root links only (for UTM-only links; never intercepts /public/account-deletion) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -152,7 +158,8 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="https" />
-                <data android:host="medito.app" />
+                <data android:host="${hostName}" />
+                <data android:path="/" />
             </intent-filter>
 
             <!-- Health Connect: shown when the user taps "About this permission" -->

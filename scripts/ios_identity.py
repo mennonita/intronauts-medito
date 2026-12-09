@@ -46,12 +46,12 @@ PROJECT_SETTING = re.compile(
     r'=[ \t]*(?P<quote>"?)(?P<value>[^";\s]*)(?P=quote)[ \t]*;'
 )
 
-APP_GROUP = r"group\.[^<\r\n]*"
+APP_GROUP = r"(?:group\.[^<\r\n]*|\$\(APP_GROUP_ID\))"
 APPLINKS = r"applinks:[^<\r\n]*"
 RUNNER_ENTITLEMENTS = {
     "APP_GROUP_ID": APP_GROUP,
     "ASSOCIATED_DOMAIN": APPLINKS,
-    "MERCHANT_ID": r"merchant\.[^<\r\n]*",
+    "MERCHANT_ID": r"(?:merchant\.[^<\r\n]*|\$\(APP_MERCHANT_ID\))",
     "KEYCHAIN_GROUP": re.escape(KEYCHAIN_PREFIX) + r"[^<\r\n]*",
 }
 
@@ -74,31 +74,83 @@ FILE_PATTERNS = {
     "ios/Runner/Runner.entitlements": plist_patterns(RUNNER_ENTITLEMENTS),
     "ios/Runner/RunnerRelease.entitlements": plist_patterns(RUNNER_ENTITLEMENTS),
     "ios/Runner/Info.plist": plist_patterns({"ASSOCIATED_DOMAIN": APPLINKS}),
-    "ios/MeditoWidgetExtension.entitlements": WIDGET_ENTITLEMENTS,
-    "ios/MeditoWidgetExtensionRelease.entitlements": WIDGET_ENTITLEMENTS,
+    "ios/MeditoWidget/Info.plist": WIDGET_ENTITLEMENTS,
     "ios/MeditoWidget/MeditoWidgetExtension.entitlements": WIDGET_ENTITLEMENTS,
     "ios/MeditoWidget/MeditoWidgetExtensionRelease.entitlements": WIDGET_ENTITLEMENTS,
-    "ios/MeditoWidget/UpNextWidget.swift": {"APP_GROUP_ID": SWIFT_APP_GROUP},
-    "ios/MeditoWidget/WidgetShared.swift": {"APP_GROUP_ID": SWIFT_APP_GROUP},
-    "lib/services/home_widget_service.dart": {"APP_GROUP_ID": DART_APP_GROUP},
+}
+
+BRAND_CONFIGS = {
+    "casa-tibet": "ios/Flutter/BrandCasaTibet.xcconfig",
+    "intronauts": "ios/Flutter/BrandIntronauts.xcconfig",
 }
 
 
-def read_identity(root):
-    values = {}
-    for line_number, line in enumerate((root / CONFIG).read_text(encoding="utf-8").splitlines(), 1):
-        assignment = line.split("//", 1)[0].strip()
-        if not assignment:
+def _load_xcconfig(path, seen=None):
+    seen = set() if seen is None else seen
+    resolved = path.resolve()
+    if resolved in seen:
+        return {}
+    seen.add(resolved)
+    raw = {}
+    for line_number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        stripped = line.split("//", 1)[0].strip()
+        if not stripped:
             continue
-        key, _, value = (part.strip() for part in assignment.partition("="))
-        if key not in CONFIG_FORMATS or key in values or not re.fullmatch(CONFIG_FORMATS[key], value):
-            raise ValueError(f"{CONFIG}:{line_number}: asignación inválida o repetida para {key}.")
-        values[key] = value
-    if missing := CONFIG_FORMATS.keys() - values.keys():
+        inc = re.fullmatch(r'#include\??\s+"([^"]+)"', stripped)
+        if inc:
+            target = (path.parent / inc.group(1)).resolve()
+            if target.exists():
+                raw.update(_load_xcconfig(target, seen))
+            continue
+        key, sep, value = stripped.partition("=")
+        if not sep:
+            raise ValueError(f"{path}:{line_number}: línea inválida en xcconfig.")
+        raw[key.strip()] = value.strip()
+    return raw
+
+
+def _expand_vars(value, env):
+    def repl(match):
+        name = match.group(1)
+        return env.get(name, match.group(0))
+    for _ in range(5):
+        updated = re.sub(r"\$\(([A-Za-z0-9_]+)\)", repl, value)
+        if updated == value:
+            break
+        value = updated
+    return value
+
+
+def read_identity(root, brand=None):
+    raw = {}
+    if brand is not None:
+        if brand not in BRAND_CONFIGS:
+            raise ValueError(f"Marca desconocida: {brand}. Usa casa-tibet o intronauts.")
+        raw.update(_load_xcconfig(root / BRAND_CONFIGS[brand]))
+    config_raw = _load_xcconfig(root / CONFIG)
+    for key, value in config_raw.items():
+        if brand is not None and key in raw:
+            continue
+        raw[key] = value
+
+    expanded = {k: _expand_vars(v, raw) for k, v in raw.items()}
+    values = {}
+    for key, pattern in CONFIG_FORMATS.items():
+        val = expanded.get(key)
+        if key == TEAM_ROLE and not val:
+            continue
+        if not val or not re.fullmatch(pattern, val):
+            raise ValueError(f"{CONFIG}: asignación inválida o faltante para {key} ({val!r}).")
+        values[key] = val
+
+    required_keys = set(CONFIG_FORMATS.keys()) - {TEAM_ROLE}
+    if missing := required_keys - values.keys():
         raise ValueError(f"{CONFIG}: faltan {', '.join(sorted(missing))}.")
 
     values["KEYCHAIN_GROUP"] = KEYCHAIN_PREFIX + values["APP_BUNDLE_ID"]
     values["ASSOCIATED_DOMAIN"] = "applinks:" + values["ASSOCIATED_DOMAIN"]
+    # Conserva variables crudas para validar expansiones $(VAR) en Xcode y entitlements.
+    values["_RAW_VARS"] = expanded
     return values
 
 
@@ -205,21 +257,27 @@ def check_export_options(root, identity):
     return bool(errors)
 
 
-def sync_identity(root, apply):
-    identity = read_identity(root)
+def sync_identity(root, apply, brand=None):
+    identity = read_identity(root, brand=brand)
     updates = {}
     changed = 0
+    raw_vars = identity.get("_RAW_VARS", {})
     # Revisa todos los archivos antes de escribir. Conserva sus saltos de línea.
     for path in (PROJECT, *FILE_PATTERNS):
         source = (root / path).read_bytes().decode("utf-8")
         replacements = []
         for role, match in find_occurrences(path, source):
+            if role not in identity or role.startswith("_"):
+                continue
             start, end = match.span("value")
             current = match["value"]
             if not apply:
                 line = source.count("\n", 0, start) + 1
                 print(f"{path}:{line} {role} {current}")
-            if current != identity[role]:
+            # Expande variables Xcode $(VAR) contra la configuración de la marca;
+            # cualquier variable inexistente o distinta al valor esperado falla la validación.
+            resolved = _expand_vars(current, raw_vars)
+            if resolved != identity[role]:
                 replacements.append((start, end, identity[role]))
 
         if replacements:
@@ -234,7 +292,9 @@ def sync_identity(root, apply):
             replace_file(root / path, source)
         print(f"Apariciones actualizadas: {changed}. Archivos modificados: {len(updates)}.")
         return 0
-    export_mismatch = check_export_options(root, identity)
+    export_mismatch = False
+    if TEAM_ROLE in identity and (root / EXPORT_OPTIONS).exists():
+        export_mismatch = check_export_options(root, identity)
     return int(changed != 0 or export_mismatch)
 
 
@@ -255,10 +315,12 @@ def main():
     mode.add_argument("--apply", action="store_true", help="Aplica los valores al proyecto.")
     options.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[1],
                          metavar="DIRECTORIO", help="Usa este directorio como raíz del proyecto.")
+    options.add_argument("--brand", choices=sorted(BRAND_CONFIGS), default=None,
+                         help="Valida la identidad de una marca específica (casa-tibet o intronauts).")
     options.add_argument("-h", "--help", action="help", help="Muestra esta ayuda.")
     args = parser.parse_args()
     try:
-        return sync_identity(args.root, args.apply)
+        return sync_identity(args.root, args.apply, brand=args.brand)
     except OSError as error:
         print(f"No se pudo acceder a {error.filename or 'un archivo'} (error {error.errno}).", file=sys.stderr)
     except UnicodeError:

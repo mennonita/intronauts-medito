@@ -16,6 +16,7 @@ import 'package:medito/services/watch_presence_service.dart';
 import 'package:medito/views/bottom_navigation/widgets/medito_nav_bar.dart';
 import 'package:medito/views/explore/widgets/explore_view.dart';
 import 'package:medito/views/home/home_view.dart';
+import 'package:medito/views/more/more_tab_view.dart';
 import 'package:medito/views/search/search_view.dart';
 import 'package:medito/views/settings/settings_screen.dart';
 
@@ -30,11 +31,13 @@ class BottomNavigationBarView extends ConsumerStatefulWidget {
 class _BottomNavigationBarViewState
     extends ConsumerState<BottomNavigationBarView> {
   // Nav destination index == page index in _pages: Home, Explore, Search,
-  // Settings. Search is a full tab (not an overlay), so it behaves like any
-  // other tab: you leave it by switching tabs, and Android back returns Home.
+  // Settings, More. Search is a full tab (not an overlay), so it behaves like
+  // any other tab: you leave it by switching tabs, and Android back returns Home.
   static const _homeIndex = 0;
   static const _exploreIndex = 1;
   static const _searchIndex = 2;
+  static const _settingsIndex = 3;
+  static const _moreIndex = 4;
 
   late int _currentPageIndex;
   final _exploreViewKey = GlobalKey<ExploreViewState>();
@@ -54,6 +57,7 @@ class _BottomNavigationBarViewState
       ExploreView(key: _exploreViewKey),
       SearchView(key: _searchViewKey),
       const SettingsScreen(),
+      const MoreTabView(),
     ];
 
     _initializeStats();
@@ -89,6 +93,7 @@ class _BottomNavigationBarViewState
       MeditoNavItem(icon: MeditoIcons.book, label: l10n.explore),
       MeditoNavItem(icon: MeditoIcons.search, label: l10n.search),
       MeditoNavItem(icon: MeditoIcons.settings, label: l10n.settings),
+      MeditoNavItem(icon: MeditoIcons.libraries, label: l10n.moreTab),
     ];
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
@@ -174,7 +179,8 @@ class _BottomNavigationBarViewState
         _homeIndex: 'tab_home',
         _exploreIndex: 'tab_explore',
         _searchIndex: 'search',
-        3: 'tab_settings',
+        _settingsIndex: 'tab_settings',
+        _moreIndex: 'tab_more',
       };
       final target = tabTargets[index];
       if (target != null) {

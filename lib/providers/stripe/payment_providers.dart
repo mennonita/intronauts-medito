@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_stripe/flutter_stripe.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
@@ -238,7 +239,7 @@ class CardPaymentService implements PaymentMethodService {
       await Stripe.instance.initPaymentSheet(
         paymentSheetParameters: SetupPaymentSheetParameters(
           paymentIntentClientSecret: paymentIntent.clientSecret,
-          merchantDisplayName: 'Medito Foundation',
+          merchantDisplayName: brandAppName(),
           applePay: PaymentSheetApplePay(
             merchantCountryCode:
                 StripeConstants.applePayConfig['countryCode'] as String,
@@ -377,7 +378,7 @@ class ApplePayService implements PaymentMethodService {
                 amount: amountString,
               ),
               ApplePayCartSummaryItem.immediate(
-                label: 'Medito Foundation',
+                label: brandAppName(),
                 amount: amountString,
               ),
             ],

@@ -16,8 +16,22 @@ class AppDelegate: FlutterAppDelegate {
         _ application: UIApplication,
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
     ) -> Bool {
-        // Initialize Firebase
-        FirebaseApp.configure()
+        // Configura Firebase solo si existe el plist específico de esta marca en el bundle
+        // y su BUNDLE_ID coincide exactamente con el bundle de la app compilada.
+        if let plistName = Bundle.main.object(forInfoDictionaryKey: "FIREBASE_PLIST_NAME") as? String,
+           !plistName.isEmpty,
+           !plistName.contains("$("),
+           let plistPath = Bundle.main.path(forResource: plistName, ofType: "plist"),
+           let options = FirebaseOptions(contentsOfFile: plistPath) {
+            let expectedBundleId = Bundle.main.bundleIdentifier
+            if expectedBundleId == nil || options.bundleID == expectedBundleId {
+                FirebaseApp.configure(options: options)
+            } else {
+                #if DEBUG
+                print("[FIREBASE] Ignored mismatched plist \(plistName): \(options.bundleID) != \(expectedBundleId ?? "")")
+                #endif
+            }
+        }
         
         // Initialize Facebook SDK
         ApplicationDelegate.shared.application(
@@ -145,7 +159,8 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     private func presentAddVoiceShortcutUI(title: String, id: String, url: String) {
-        let activity = NSUserActivity(activityType: "org.meditofoundation")
+        let activityType = Bundle.main.bundleIdentifier ?? "app.intronauts.mobile"
+        let activity = NSUserActivity(activityType: activityType)
         activity.title = title
         activity.userInfo = ["url": url]
         activity.isEligibleForSearch = true

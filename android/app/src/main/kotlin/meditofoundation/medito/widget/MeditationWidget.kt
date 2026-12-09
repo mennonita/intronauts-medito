@@ -52,7 +52,7 @@ class MeditationWidget : GlanceAppWidget() {
             today = today,
             activityDays = activityDays,
             palette = WidgetPalette.resolve(context, themePreference),
-            tapUri = "org.meditofoundation://medito/?source=home_widget&widget=streak",
+            tapUri = "${context.getString(R.string.app_url_scheme)}://medito/?source=home_widget&widget=streak",
         )
     }
 

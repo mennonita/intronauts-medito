@@ -130,7 +130,7 @@ class HealthConnectBridge(
                     endZoneOffset = ZoneOffset.UTC,
                     mindfulnessSessionType = MindfulnessSessionRecord
                         .MINDFULNESS_SESSION_TYPE_MEDITATION,
-                    title = "Intronauts",
+                    title = context.getString(R.string.app_name_override),
                     notes = null,
                     metadata = metadata,
                 )

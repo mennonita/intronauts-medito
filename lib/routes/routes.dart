@@ -3,11 +3,14 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/models/timer/timer_launch.dart';
+import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/providers/providers.dart';
 import 'package:medito/providers/stats_provider.dart';
+import 'package:medito/providers/subscription/subscription_provider.dart';
 import 'package:medito/utils/logger.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/downloads/downloads_view.dart';
@@ -22,6 +25,7 @@ import 'package:medito/views/home/customise_home_layout_screen.dart';
 
 import 'package:medito/providers/stripe/payment_service_provider.dart';
 import 'package:medito/views/debug/debug_info_screen.dart';
+import 'package:medito/views/donation/contextual_donation_screen.dart';
 import 'package:medito/views/donation/webview_donation_screen.dart';
 import 'package:medito/views/favorites/favorites_view.dart';
 import 'package:medito/views/stats/stats_screen.dart';
@@ -66,6 +70,8 @@ Future<void> handleNavigation(
   String? sourceRouteName,
   // Where a Timer opened from, for timer_opened; deeplink when unset.
   String? timerSource,
+  AppBrand? brandOverride,
+  bool? donationsEnabledOverride,
 }) async {
   final timerLaunch = timerLaunchForRoute(type, ids);
   if (timerLaunch != null) {
@@ -77,9 +83,18 @@ Future<void> handleNavigation(
 
   if (type == null) return;
 
+  final effectiveBrand =
+      brandOverride ??
+      (ref != null ? ref.read(subscriptionBrandProvider) : currentBrand);
+  final isCasaTibetBrand = effectiveBrand == AppBrand.casaTibet;
+  final effectiveDonationsEnabled =
+      donationsEnabledOverride ?? donationsEnabled;
+  final featuresDonationUri = ref?.read(featuresProvider).donationUri;
+
   final shopRoute =
       type == RouteConstants.shop ||
       (type == TypeConstants.route && ids.any(_isShopRoute));
+  final donationRoute = _isDonationRoute(type, ids);
   final accountRoute =
       type == TypeConstants.account ||
       type == SignUpLogInPage.routeName.sanitisePath() ||
@@ -88,7 +103,12 @@ Future<void> handleNavigation(
             (id) =>
                 id?.sanitisePath() == 'signup' || id == TypeConstants.account,
           ));
-  if ((!donationsEnabled && (shopRoute || _isDonationRoute(type, ids))) ||
+  final canOpenDonation = isCasaTibetBrand
+      ? (effectiveDonationsEnabled || featuresDonationUri != null)
+      : effectiveDonationsEnabled;
+  final canOpenShop = effectiveDonationsEnabled && !isCasaTibetBrand;
+  if ((!canOpenShop && shopRoute) ||
+      (!canOpenDonation && donationRoute) ||
       (!emailLoginEnabled && accountRoute)) {
     redirectToHome();
     return;
@@ -112,7 +132,24 @@ Future<void> handleNavigation(
     final url = ids.lastOrNull;
     final uri = url == null ? null : Uri.tryParse(url);
     if (uri == null) return;
-    if (!donationsEnabled &&
+    if (isCasaTibetBrand &&
+        (uri.host == FourthwallService.shopDomain ||
+            uri.host == 'donate.meditofoundation.org' ||
+            url == ConfigConstants.donationPortalUrl)) {
+      if (uri.host != FourthwallService.shopDomain && canOpenDonation) {
+        await handleDonationNavigation(
+          context,
+          ref,
+          sourceRouteName,
+          brandOverride: effectiveBrand,
+          donationsEnabledOverride: effectiveDonationsEnabled,
+        );
+      } else {
+        redirectToHome();
+      }
+      return;
+    }
+    if (!effectiveDonationsEnabled &&
         (uri.host == FourthwallService.shopDomain ||
             uri.host == 'donate.meditofoundation.org' ||
             url == ConfigConstants.donationPortalUrl)) {
@@ -123,7 +160,8 @@ Future<void> handleNavigation(
         uri.host == 'meditofoundation.org' ||
         uri.host.endsWith('.meditofoundation.org');
     if (isFoundation &&
-        (!donationsEnabled || uri.host != 'donate.meditofoundation.org')) {
+        (!effectiveDonationsEnabled ||
+            uri.host != 'donate.meditofoundation.org')) {
       return;
     }
     final shopPage = _nativeShopRoute(uri);
@@ -144,8 +182,14 @@ Future<void> handleNavigation(
     }
   } else if (type.contains('settings')) {
     await _pushRoute(SettingsScreen(), ref);
-  } else if (_isDonationRoute(type, ids)) {
-    await handleDonationNavigation(context, ref, sourceRouteName);
+  } else if (donationRoute) {
+    await handleDonationNavigation(
+      context,
+      ref,
+      sourceRouteName,
+      brandOverride: effectiveBrand,
+      donationsEnabledOverride: effectiveDonationsEnabled,
+    );
   } else if (type == TypeConstants.email) {
     await _handleEmailNavigation(ids, ref);
   } else if (type == TypeConstants.flow && ids.contains('downloads')) {
@@ -273,8 +317,42 @@ Future<bool?> handleDonationNavigation(
   WidgetRef? ref,
   String? sourceRouteName, {
   NavigatorState? navigator,
+  AppBrand? brandOverride,
+  bool? donationsEnabledOverride,
 }) async {
-  if (!donationsEnabled) {
+  final effectiveBrand =
+      brandOverride ??
+      (ref != null ? ref.read(subscriptionBrandProvider) : currentBrand);
+  final isCasaTibetBrand = effectiveBrand == AppBrand.casaTibet;
+  final effectiveDonationsEnabled =
+      donationsEnabledOverride ?? donationsEnabled;
+  final featuresDonationUri = ref?.read(featuresProvider).donationUri;
+
+  // Regla de marca Casa Tíbet: donativo voluntario puro exclusivamente
+  // (nunca Stripe recurrente/mensual ni WebViewDonationScreen).
+  if (isCasaTibetBrand) {
+    if (!effectiveDonationsEnabled && featuresDonationUri == null) {
+      redirectToHome();
+      return false;
+    }
+    final nav =
+        navigator ?? navigatorKey.currentState ?? Navigator.maybeOf(context);
+    if (nav == null) return false;
+    AppLogger.d(
+      'ROUTES',
+      'Opening pure voluntary donation screen for Casa Tíbet from $sourceRouteName',
+    );
+    return await nav.push<bool>(
+      MaterialPageRoute(
+        builder: (context) => ContextualDonationScreen(
+          donationUri: featuresDonationUri,
+          brandNameOverride: brandAppName(brand: effectiveBrand),
+        ),
+      ),
+    );
+  }
+
+  if (!effectiveDonationsEnabled) {
     redirectToHome();
     return false;
   }
@@ -303,7 +381,8 @@ Future<bool?> handleDonationNavigation(
     AppLogger.w('ROUTES', 'Could not preload payment config: $e');
   }
 
-  final nav = navigator ?? navigatorKey.currentState;
+  final nav =
+      navigator ?? navigatorKey.currentState ?? Navigator.maybeOf(context);
   if (nav == null) return false;
 
   return await nav.push<bool>(

@@ -1,8 +1,6 @@
 import SwiftUI
 import WidgetKit
 
-private let appGroupId = "group.org.medito.widget"
-
 struct UpNextEntry: TimelineEntry {
     let date: Date
     let title: String
@@ -41,7 +39,7 @@ struct UpNextProvider: TimelineProvider {
     }
 
     private func load() -> UpNextEntry {
-        let d = UserDefaults(suiteName: appGroupId)
+        let d = UserDefaults(suiteName: widgetAppGroupId)
         return UpNextEntry(
             date: Date(),
             title: d?.string(forKey: "up_next_title") ?? "",
@@ -241,9 +239,9 @@ struct UpNextWidgetEntryView: View {
     // open is attributable; no path segments → app just opens.
     private var deepLinkURL: URL? {
         if entry.trackId.isEmpty {
-            return URL(string: "org.meditofoundation://medito/?source=home_widget&widget=up_next")
+            return URL(string: "\(widgetUrlScheme)://medito/?source=home_widget&widget=up_next")
         }
-        return URL(string: "org.meditofoundation://tracks/\(entry.trackId)?source=home_widget&widget=up_next")
+        return URL(string: "\(widgetUrlScheme)://tracks/\(entry.trackId)?source=home_widget&widget=up_next")
     }
 
     var body: some View {

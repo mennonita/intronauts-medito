@@ -35,11 +35,13 @@ platform :android do
   end
 
   desc "Submit a new beta build to Google Play"
-  lane :beta do
-    sh "flutter build apk --flavor prod --release --dart-define-from-file=../../.prod.json"
+  lane :beta do |options|
+    flavor = options[:flavor] || 'intronautsProd'
+    brand = options[:brand] || (flavor.start_with?('casaTibet') ? 'casa_tibet' : 'intronauts')
+    sh "flutter build apk --flavor #{flavor} --release --dart-define=BRAND=#{brand} --dart-define-from-file=../../.prod.json"
     upload_to_play_store(
       track: 'internal',
-      apk: '../build/app/outputs/flutter-apk/app-prod-release.apk',
+      apk: "../build/app/outputs/apk/#{flavor}/release/app-#{flavor}-release.apk",
       json_key: 'fastlane/keys/google-play-api-key.json',
       skip_upload_metadata: true,
       skip_upload_images: true,
@@ -64,11 +66,13 @@ platform :android do
   end
 
   desc "Submit a new production build to Google Play"
-  lane :production do
-    sh "flutter build apk --flavor prod --release --dart-define-from-file=../../.prod.json"
+  lane :production do |options|
+    flavor = options[:flavor] || 'intronautsProd'
+    brand = options[:brand] || (flavor.start_with?('casaTibet') ? 'casa_tibet' : 'intronauts')
+    sh "flutter build apk --flavor #{flavor} --release --dart-define=BRAND=#{brand} --dart-define-from-file=../../.prod.json"
     upload_to_play_store(
       track: 'production',
-      apk: '../build/app/outputs/flutter-apk/app-prod-release.apk',
+      apk: "../build/app/outputs/apk/#{flavor}/release/app-#{flavor}-release.apk",
       json_key: 'fastlane/keys/google-play-api-key.json',
       skip_upload_metadata: true,
       skip_upload_images: true,
@@ -106,7 +110,8 @@ platform :android do
 
   desc "Upload APK to Play Store with custom path and track"
   lane :upload_apk do |options|
-    apk_path = options[:apk_path] || '../build/app/outputs/apk/prod/release/app-prod-release.apk'
+    flavor = options[:flavor] || 'intronautsProd'
+    apk_path = options[:apk_path] || "../build/app/outputs/apk/#{flavor}/release/app-#{flavor}-release.apk"
     track = options[:track] || 'internal'
     promote_to = options[:promote_to]
     submit_review = options[:submit_review].to_s == 'true'

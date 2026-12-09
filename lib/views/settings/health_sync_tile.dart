@@ -3,6 +3,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/utils/health_kit_manager.dart';
 import 'package:medito/utils/health_sync_queue.dart';
@@ -88,7 +89,7 @@ class _HealthSyncTileState extends State<HealthSyncTile> {
       if (!mounted) return;
       final explanation = _isAndroid
           ? l10n.permissionExplanationAndroid
-          : l10n.permissionExplanation;
+          : brandCopy(l10n.permissionExplanation);
       showSnackBar(context, explanation);
       return;
     }

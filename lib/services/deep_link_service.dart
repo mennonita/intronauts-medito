@@ -4,25 +4,211 @@ import 'dart:io' show Platform;
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/config/brand.dart';
+import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/constants/types/type_constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/app_globals.dart' show appReadyCompleter;
 import 'package:medito/models/timer/timer_launch.dart';
+import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/providers/providers.dart';
 import 'package:medito/routes/routes.dart';
 import 'package:medito/routes/routes.dart' as routes show openTimerLaunch;
 import 'package:medito/services/shop/fourthwall_service.dart';
 import 'package:medito/utils/logger.dart';
+import 'package:medito/views/bardo/bardo_list_view.dart';
+import 'package:medito/views/donation/contextual_donation_screen.dart';
+import 'package:medito/views/journal/practice_journal_screen.dart';
+import 'package:medito/views/journeys/journey_detail_screen.dart';
+import 'package:medito/views/journeys/journeys_list_screen.dart';
+import 'package:medito/views/legal/policy_viewer_screen.dart';
+import 'package:medito/views/settings/settings_screen.dart';
+import 'package:medito/views/subscription/paywall_screen.dart';
 import 'package:medito/widgets/snackbar_widget.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Destino reconocido por [classifyBrandDeepLink].
+enum BrandDeepLinkKind {
+  track,
+  pack,
+  journey,
+  bardo,
+  journal,
+  policies,
+  subscription,
+  settings,
+  account,
+  shop,
+  donation,
+  url,
+  email,
+  flow,
+  route,
+}
+
+/// Resultado puro e inmutable de clasificar un deep link o Universal/App Link.
+@immutable
+class BrandDeepLinkMatch {
+  const BrandDeepLinkMatch({
+    required this.kind,
+    this.id = '',
+    this.subpath = '',
+  });
+
+  final BrandDeepLinkKind kind;
+  final String id;
+  final String subpath;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is BrandDeepLinkMatch &&
+          other.kind == kind &&
+          other.id == id &&
+          other.subpath == subpath;
+
+  @override
+  int get hashCode => Object.hash(kind, id, subpath);
+
+  @override
+  String toString() =>
+      'BrandDeepLinkMatch(kind: $kind, id: $id, subpath: $subpath)';
+}
+
+List<String>? _extractDeepLinkSegments(Uri uri, {AppBrand? brand}) {
+  final targetBrand = brand ?? currentBrand;
+  final scheme = uri.scheme.toLowerCase();
+  final host = uri.host.toLowerCase();
+  final expectedBrandScheme = brandUrlScheme(brand: targetBrand).toLowerCase();
+  final expectedBrandHost = brandHostName(brand: targetBrand).toLowerCase();
+
+  final isBrandScheme =
+      scheme == expectedBrandScheme || scheme == 'org.meditofoundation';
+  final isBrandHttps =
+      scheme == 'https' &&
+      (host == expectedBrandHost ||
+          host == 'www.$expectedBrandHost' ||
+          host == 'medito.app');
+
+  final rawSegments = switch ((isBrandScheme, isBrandHttps, host)) {
+    (true, _, 'medito') || (_, true, _) => uri.pathSegments,
+    (true, _, _) => [uri.host, ...uri.pathSegments],
+    _ when scheme == 'https' && host == FourthwallService.shopDomain => [
+      TypeConstants.url,
+      uri.toString(),
+    ],
+    _ => null,
+  };
+  if (rawSegments == null) return null;
+  return rawSegments.where((segment) => segment.isNotEmpty).toList();
+}
+
+/// Clasifica un URI entrante (Universal Link, App Link o esquema propio) para
+/// [brand] (o [currentBrand] si se omite) sin depender de un [Navigator] vivo.
+///
+/// Devuelve `null` si el dominio/esquema no pertenece a la marca, si solo trae
+/// parámetros de campaña (sin ruta) o si la ruta no corresponde a una pantalla.
+BrandDeepLinkMatch? classifyBrandDeepLink(Uri uri, {AppBrand? brand}) {
+  final segments = _extractDeepLinkSegments(uri, brand: brand);
+  if (segments == null || segments.isEmpty) return null;
+
+  final type = segments.first.toLowerCase();
+  final id = segments.length > 1 ? segments[1] : '';
+  final subpath = segments.length > 2 ? segments.sublist(2).join('/') : '';
+  if (type == 'otp' || id.toLowerCase() == 'otp') return null;
+
+  return switch (type) {
+    'tracks' || TypeConstants.track when id.isNotEmpty => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.track,
+      id: id,
+    ),
+    'packs' || TypeConstants.pack when id.isNotEmpty => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.pack,
+      id: id,
+    ),
+    'journeys' || 'journey' when id.isNotEmpty => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.journey,
+      id: id,
+      subpath: subpath,
+    ),
+    'bardo' => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.bardo,
+      id: id,
+      subpath: subpath,
+    ),
+    'journal' => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.journal,
+      id: id,
+      subpath: subpath,
+    ),
+    'policies' => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.policies,
+      id: id,
+      subpath: subpath,
+    ),
+    'public'
+        when id.toLowerCase() == 'policies' ||
+            id.toLowerCase() == 'privacy' ||
+            id.toLowerCase() == 'terms' =>
+      BrandDeepLinkMatch(
+        kind: BrandDeepLinkKind.policies,
+        id: id.toLowerCase() == 'policies' ? subpath : id.toLowerCase(),
+      ),
+    'subscription' || 'membership' || 'memberships' => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.subscription,
+      id: id,
+    ),
+    'settings' => const BrandDeepLinkMatch(kind: BrandDeepLinkKind.settings),
+    TypeConstants.account || 'signup' => const BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.account,
+    ),
+    RouteConstants.shop => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.shop,
+      id: id,
+    ),
+    RouteConstants.donation => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.donation,
+      id: id,
+    ),
+    TypeConstants.url || TypeConstants.link
+        when Uri.tryParse(id)?.hasScheme == true =>
+      BrandDeepLinkMatch(kind: BrandDeepLinkKind.url, id: id),
+    TypeConstants.email when id.isNotEmpty => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.email,
+      id: id,
+    ),
+    TypeConstants.flow when id == TypeConstants.downloads => BrandDeepLinkMatch(
+      kind: BrandDeepLinkKind.flow,
+      id: id,
+    ),
+    TypeConstants.route => switch (id) {
+      TypeConstants.customiseHomeLayout ||
+      RouteConstants.analytics ||
+      RouteConstants.donation ||
+      RouteConstants.shop ||
+      RouteConstants.stats ||
+      RouteConstants.timer ||
+      TypeConstants.account ||
+      'signup' => BrandDeepLinkMatch(kind: BrandDeepLinkKind.route, id: id),
+      _
+          when id.startsWith('${RouteConstants.shop}:') ||
+              id.startsWith('${RouteConstants.stats}:') ||
+              timerLaunchForRoute(TypeConstants.route, [id]) != null =>
+        BrandDeepLinkMatch(kind: BrandDeepLinkKind.route, id: id),
+      _ => null,
+    },
+    _ => null,
+  };
+}
 
 class DeepLinkService {
   final AppLinks _appLinks = AppLinks();
   StreamSubscription<Uri>? _linkSubscription;
   final WidgetRef ref;
   final BuildContext context;
+  final AppBrand? brandOverride;
 
   // Guards against the same URI being delivered twice in quick succession —
   // happens on Android when both `getInitialLink()` and `uriLinkStream` fire
@@ -52,7 +238,7 @@ class DeepLinkService {
     hadInitialLink = false;
   }
 
-  DeepLinkService({required this.ref, required this.context});
+  DeepLinkService({required this.ref, required this.context, this.brandOverride});
 
   void initialize() {
     AppLogger.d('DEEPLINK', 'Setting up deep link handlers');
@@ -164,16 +350,7 @@ class DeepLinkService {
     final timerLaunch = TimerLaunch.fromUri(uri);
     if (timerLaunch != null) return () => routes.openTimerLaunch(timerLaunch);
 
-    final segments = switch ((uri.scheme, uri.host)) {
-      ('org.meditofoundation', 'medito') ||
-      ('https', 'medito.app') => uri.pathSegments,
-      ('org.meditofoundation', _) => [uri.host, ...uri.pathSegments],
-      ('https', FourthwallService.shopDomain) => [
-        TypeConstants.url,
-        uri.toString(),
-      ],
-      _ => null,
-    };
+    final segments = _extractDeepLinkSegments(uri, brand: brandOverride);
     if (segments == null) {
       if (context.mounted) {
         final l10n = AppLocalizations.of(context);
@@ -181,44 +358,133 @@ class DeepLinkService {
       }
       return null;
     }
-    if (segments.isEmpty) return null;
 
-    final type = segments.first;
-    final id = segments.length > 1 ? segments[1] : '';
-    if (id == 'otp') return null;
+    final match = classifyBrandDeepLink(uri, brand: brandOverride);
+    if (match == null) return null;
 
-    final destination = switch (type) {
-      'tracks' || TypeConstants.track when id.isNotEmpty => TypeConstants.track,
-      'packs' || TypeConstants.pack when id.isNotEmpty => TypeConstants.pack,
-      'settings' => 'settings',
-      TypeConstants.account || 'signup' => TypeConstants.account,
-      RouteConstants.shop || RouteConstants.donation => type,
-      TypeConstants.url || TypeConstants.link
-          when Uri.tryParse(id)?.hasScheme == true =>
-        TypeConstants.url,
-      TypeConstants.email when id.isNotEmpty => TypeConstants.email,
-      TypeConstants.flow when id == TypeConstants.downloads =>
-        TypeConstants.flow,
-      TypeConstants.route => switch (id) {
-        TypeConstants.customiseHomeLayout ||
-        RouteConstants.analytics ||
-        RouteConstants.donation ||
-        RouteConstants.shop ||
-        RouteConstants.stats ||
-        RouteConstants.timer ||
-        TypeConstants.account ||
-        'signup' => TypeConstants.route,
-        _
-            when id.startsWith('${RouteConstants.shop}:') ||
-                id.startsWith('${RouteConstants.stats}:') ||
-                timerLaunchForRoute(TypeConstants.route, [id]) != null =>
-          TypeConstants.route,
-        _ => null,
+    if (match.kind == BrandDeepLinkKind.bardo &&
+        appReadyCompleter.isCompleted &&
+        !ref.read(featuresProvider).bardo) {
+      AppLogger.d(
+        'DEEPLINK',
+        'Ignoring bardo deep link because bardo feature flag is disabled',
+      );
+      return null;
+    }
+
+    return switch (match.kind) {
+      BrandDeepLinkKind.bardo => () async {
+        if (!ref.read(featuresProvider).bardo) {
+          AppLogger.d(
+            'DEEPLINK',
+            'Skipping bardo navigation because bardo feature flag is disabled',
+          );
+          return;
+        }
+        await navigatorKey.currentState?.push<void>(
+          MaterialPageRoute(builder: (_) => const BardoListView()),
+        );
       },
-      _ => null,
+      BrandDeepLinkKind.journey => () async {
+        final destination = match.id.trim().isEmpty
+            ? const JourneysListScreen()
+            : JourneyDetailScreen(journeyId: match.id.trim());
+        await navigatorKey.currentState?.push<void>(
+          MaterialPageRoute(builder: (_) => destination),
+        );
+      },
+      BrandDeepLinkKind.journal => () async {
+        await navigatorKey.currentState?.push<void>(
+          MaterialPageRoute(builder: (_) => const PracticeJournalScreen()),
+        );
+      },
+      BrandDeepLinkKind.policies => () async {
+        final initialTab = match.id.toLowerCase().contains('term')
+            ? PolicyTab.terms
+            : PolicyTab.privacy;
+        await navigatorKey.currentState?.push<void>(
+          MaterialPageRoute(
+            builder: (_) => PolicyViewerScreen(initialTab: initialTab),
+          ),
+        );
+      },
+      BrandDeepLinkKind.subscription => () async {
+        if (!isCasaTibet) {
+          await navigatorKey.currentState?.push<void>(
+            MaterialPageRoute(builder: (_) => const PaywallScreen()),
+          );
+          return;
+        }
+        final features = ref.read(featuresProvider);
+        final destination =
+            (donationsEnabled || features.donationUri != null)
+                ? ContextualDonationScreen(donationUri: features.donationUri)
+                : const SettingsScreen();
+        await navigatorKey.currentState?.push<void>(
+          MaterialPageRoute(builder: (_) => destination),
+        );
+      },
+      BrandDeepLinkKind.track => () => handleNavigation(
+        TypeConstants.track,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.pack => () => handleNavigation(
+        TypeConstants.pack,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.settings => () => handleNavigation(
+        'settings',
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.account => () => handleNavigation(
+        TypeConstants.account,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.shop => () => handleNavigation(
+        RouteConstants.shop,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.donation => () => handleNavigation(
+        RouteConstants.donation,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.url => () => handleNavigation(
+        TypeConstants.url,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.email => () => handleNavigation(
+        TypeConstants.email,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.flow => () => handleNavigation(
+        TypeConstants.flow,
+        [match.id],
+        context,
+        ref: ref,
+      ),
+      BrandDeepLinkKind.route => () => handleNavigation(
+        TypeConstants.route,
+        [match.id],
+        context,
+        ref: ref,
+      ),
     };
-    if (destination == null) return null;
-    return () => handleNavigation(destination, [id], context, ref: ref);
   }
 
   void _logIfHomeWidgetTap(Uri uri) {
@@ -235,8 +501,8 @@ class DeepLinkService {
       // Include the track id when present so we can correlate widget taps
       // with content (Up Next widget only). Normalise across the two URI
       // forms used by the widgets:
-      //   Android: org.meditofoundation://medito/tracks/{id}?…
-      //   iOS:     org.meditofoundation://tracks/{id}?…
+      //   Android: <brandUrlScheme>://medito/tracks/{id}?…
+      //   iOS:     <brandUrlScheme>://tracks/{id}?…
       final normalised = uri.host == 'medito'
           ? uri.pathSegments
           : <String>[uri.host, ...uri.pathSegments];

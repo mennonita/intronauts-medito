@@ -53,6 +53,10 @@ void main() {
           SharedPreferenceConstants.homeWidgetOrder,
           customOrder.map((e) => e.name).toList(),
         );
+        await prefs.setBool(
+          SharedPreferenceConstants.blackFridayDismissed,
+          true,
+        );
 
         final order = container.read(homeWidgetOrderProvider);
         expect(order, [HomeWidgetType.upNext, ...customOrder]);
@@ -194,6 +198,10 @@ void main() {
           SharedPreferenceConstants.homeWidgetOrder,
           customOrder.map((e) => e.name).toList(),
         );
+        await prefs.setBool(
+          SharedPreferenceConstants.blackFridayDismissed,
+          true,
+        );
 
         final order = container.read(homeWidgetOrderProvider);
         expect(order, [
@@ -235,6 +243,10 @@ void main() {
           SharedPreferenceConstants.homeWidgetOrder,
           customOrder.map((e) => e.name).toList(),
         );
+        await prefs.setBool(
+          SharedPreferenceConstants.blackFridayDismissed,
+          true,
+        );
 
         final order = container.read(homeWidgetOrderProvider);
         expect(order, [
@@ -252,6 +264,10 @@ void main() {
           'shortcuts',
           'quote',
         ]);
+        await prefs.setBool(
+          SharedPreferenceConstants.blackFridayDismissed,
+          true,
+        );
 
         final order = container.read(homeWidgetOrderProvider);
         expect(order, [

@@ -62,12 +62,13 @@ Future<MeModel> me(Ref ref) async {
           await AppHistoryService.recordSignIn(
             prefs,
             userId: meData.id,
-            email: meData.email,
+            email: meData.effectiveEmail,
           );
         }
 
         // If we got data from /me endpoint, ensure it's stored
-        if (meData.email != null && meData.email!.isNotEmpty) {
+        if (meData.effectiveEmail != null &&
+            meData.effectiveEmail!.isNotEmpty) {
           await authRepo.migrateEmailToStorage();
         }
 
@@ -109,6 +110,11 @@ Future<MeModel> me(Ref ref) async {
     rethrow;
   }
 }
+
+/// Estado de acceso de alumno en las sanghas derivado de [meProvider].
+final sanghaAccessProvider = Provider<SanghaAccessInfo?>((ref) {
+  return ref.watch(meProvider).value?.sanghaAccess;
+});
 
 /// Provider to refresh the me provider
 final meRefreshProvider = Provider<void Function()>((ref) {
