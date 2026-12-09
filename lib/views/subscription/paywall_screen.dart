@@ -41,7 +41,9 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
-    if ((widget.brandOverride ?? currentBrand) == AppBrand.casaTibet) return;
+    final effectiveBrand =
+        widget.brandOverride ?? ref.read(subscriptionBrandProvider);
+    if (effectiveBrand == AppBrand.casaTibet) return;
     final current = ref.read(subscriptionProvider).value;
     if (current != null &&
         !current.status.isEntitled &&
@@ -95,7 +97,8 @@ class _PaywallScreenState extends ConsumerState<PaywallScreen>
 
   @override
   Widget build(BuildContext context) {
-    final effectiveBrand = widget.brandOverride ?? currentBrand;
+    final effectiveBrand =
+        widget.brandOverride ?? ref.watch(subscriptionBrandProvider);
     if (effectiveBrand == AppBrand.casaTibet) {
       return const Scaffold(
         key: ValueKey('paywall_brand_blocked'),

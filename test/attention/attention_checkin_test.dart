@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/attention/attention_checkin_models.dart';
+import 'package:medito/models/me/me_model.dart';
+import 'package:medito/providers/attention/attention_checkin_provider.dart';
+import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/repositories/attention/attention_checkin_repository.dart';
 import 'package:medito/views/attention/attention_checkin_screen.dart';
 
@@ -18,6 +21,7 @@ class _FakeAttentionRepository implements AttentionCheckinRepository {
   final List<AttentionCheckin> checkins;
   bool failLoad = false;
   Completer<List<AttentionCheckin>>? loadCompleter;
+  Completer<AttentionCheckin>? recordCompleter;
   final List<CreateAttentionCheckinInput> recordedInputs = [];
 
   @override
@@ -32,6 +36,7 @@ class _FakeAttentionRepository implements AttentionCheckinRepository {
     CreateAttentionCheckinInput input,
   ) async {
     recordedInputs.add(input);
+    if (recordCompleter != null) return recordCompleter!.future;
     final created = AttentionCheckin(
       id: 'c-${recordedInputs.length}',
       clarityLevel: input.clarityLevel,
@@ -151,5 +156,76 @@ void main() {
       expect(find.text('Presencia clara y tranquila'), findsOneWidget);
       expect(find.byKey(const ValueKey('attention_checkin_c-1')), findsOneWidget);
     });
+  });
+
+  group('AttentionCheckinsNotifier account isolation (AUTH-02)', () {
+    test(
+      'discards in-flight refresh and submit responses after switching account',
+      () async {
+        var activeUserId = 'user-a';
+        final checkinA = AttentionCheckin(
+          id: 'a-1',
+          clarityLevel: 2,
+          note: 'Cuenta A',
+          recordedAt: DateTime.utc(2026, 12, 9, 8, 0),
+        );
+        final checkinB = AttentionCheckin(
+          id: 'b-1',
+          clarityLevel: 3,
+          note: 'Cuenta B',
+          recordedAt: DateTime.utc(2026, 12, 9, 9, 0),
+        );
+
+        final repo = _FakeAttentionRepository(initial: [checkinA]);
+        final container = ProviderContainer(
+          overrides: [
+            meProvider.overrideWith((_) async => MeModel(id: activeUserId)),
+            attentionCheckinRepositoryProvider.overrideWithValue(repo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final sub = container.listen(attentionCheckinsProvider, (_, _) {});
+        addTearDown(sub.close);
+        await container.read(meProvider.future);
+        await container.read(attentionCheckinsProvider.future);
+
+        final refreshGate = Completer<List<AttentionCheckin>>();
+        final submitGate = Completer<AttentionCheckin>();
+        repo.loadCompleter = refreshGate;
+        repo.recordCompleter = submitGate;
+
+        final notifier = container.read(attentionCheckinsProvider.notifier);
+        final refreshFuture = notifier.refresh();
+        final submitFuture = notifier.submitCheckin(
+          clarityLevel: 1,
+          note: 'Solo cuenta A',
+        );
+
+        activeUserId = 'user-b';
+        repo.loadCompleter = null;
+        repo.checkins
+          ..clear()
+          ..add(checkinB);
+        container.invalidate(meProvider);
+        await container.read(meProvider.future);
+        final listB = await container.read(attentionCheckinsProvider.future);
+        expect(listB.map((c) => c.id), ['b-1']);
+
+        refreshGate.complete([checkinA]);
+        submitGate.complete(
+          AttentionCheckin(
+            id: 'a-submitted',
+            clarityLevel: 1,
+            note: 'Solo cuenta A',
+            recordedAt: DateTime.utc(2026, 12, 9, 10, 0),
+          ),
+        );
+        await Future.wait([refreshFuture, submitFuture]);
+
+        final after = container.read(attentionCheckinsProvider).value!;
+        expect(after.map((c) => c.id), ['b-1']);
+      },
+    );
   });
 }

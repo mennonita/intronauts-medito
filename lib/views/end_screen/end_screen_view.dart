@@ -12,6 +12,7 @@ import 'package:medito/widgets/adaptive/adaptive_page_body.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
@@ -25,6 +26,7 @@ import 'package:medito/providers/providers.dart';
 import 'package:medito/providers/review_service_provider.dart';
 import 'package:medito/providers/settings/account_prompt_provider.dart';
 import 'package:medito/providers/practice_history_provider.dart';
+import 'package:medito/providers/subscription/subscription_provider.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
 import 'package:medito/services/reminders/daily_reminders_service.dart';
 import 'package:medito/services/review_service.dart';
@@ -73,6 +75,8 @@ class EndScreenView extends ConsumerStatefulWidget {
   final Duration? timerElapsed;
   final Object? playbackId;
   final ShareAccount? shareAccount;
+  final AppBrand? brandOverride;
+  final bool? donationsEnabledOverride;
 
   const EndScreenView({
     super.key,
@@ -81,6 +85,8 @@ class EndScreenView extends ConsumerStatefulWidget {
     this.timerElapsed,
     this.playbackId,
     this.shareAccount,
+    this.brandOverride,
+    this.donationsEnabledOverride,
   });
 
   @override
@@ -309,6 +315,11 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
 
   @override
   Widget build(BuildContext context) {
+    final effectiveBrand =
+        widget.brandOverride ?? ref.watch(subscriptionBrandProvider);
+    final isCasaTibetBrand = effectiveBrand == AppBrand.casaTibet;
+    final effectiveDonationsEnabled =
+        widget.donationsEnabledOverride ?? donationsEnabled;
     if (widget.playbackId case final id?) {
       ref.listen(
         practiceWriteResultsProvider.select((results) => results[id]),
@@ -394,12 +405,12 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
                     ),
                   ),
                 ),
-                if (donationsEnabled)
+                if (effectiveDonationsEnabled && !isCasaTibetBrand)
                   SlideTransition(
                     position: _cardSlideAnimation,
                     child: FadeTransition(
                       opacity: _cardFadeAnimation,
-                      child: _buildCard(),
+                      child: _buildCard(brandOverride: effectiveBrand),
                     ),
                   ),
               ],
@@ -410,10 +421,10 @@ class _EndScreenViewState extends ConsumerState<EndScreenView>
     );
   }
 
-  Padding _buildCard() {
+  Padding _buildCard({AppBrand? brandOverride}) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: padding16),
-      child: DonationWidget(),
+      child: DonationWidget(brandOverride: brandOverride),
     );
   }
 

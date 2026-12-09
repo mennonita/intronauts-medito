@@ -208,6 +208,7 @@ class DeepLinkService {
   StreamSubscription<Uri>? _linkSubscription;
   final WidgetRef ref;
   final BuildContext context;
+  final AppBrand? brandOverride;
 
   // Guards against the same URI being delivered twice in quick succession —
   // happens on Android when both `getInitialLink()` and `uriLinkStream` fire
@@ -237,7 +238,7 @@ class DeepLinkService {
     hadInitialLink = false;
   }
 
-  DeepLinkService({required this.ref, required this.context});
+  DeepLinkService({required this.ref, required this.context, this.brandOverride});
 
   void initialize() {
     AppLogger.d('DEEPLINK', 'Setting up deep link handlers');
@@ -349,7 +350,7 @@ class DeepLinkService {
     final timerLaunch = TimerLaunch.fromUri(uri);
     if (timerLaunch != null) return () => routes.openTimerLaunch(timerLaunch);
 
-    final segments = _extractDeepLinkSegments(uri);
+    final segments = _extractDeepLinkSegments(uri, brand: brandOverride);
     if (segments == null) {
       if (context.mounted) {
         final l10n = AppLocalizations.of(context);
@@ -358,11 +359,28 @@ class DeepLinkService {
       return null;
     }
 
-    final match = classifyBrandDeepLink(uri);
+    final match = classifyBrandDeepLink(uri, brand: brandOverride);
     if (match == null) return null;
+
+    if (match.kind == BrandDeepLinkKind.bardo &&
+        appReadyCompleter.isCompleted &&
+        !ref.read(featuresProvider).bardo) {
+      AppLogger.d(
+        'DEEPLINK',
+        'Ignoring bardo deep link because bardo feature flag is disabled',
+      );
+      return null;
+    }
 
     return switch (match.kind) {
       BrandDeepLinkKind.bardo => () async {
+        if (!ref.read(featuresProvider).bardo) {
+          AppLogger.d(
+            'DEEPLINK',
+            'Skipping bardo navigation because bardo feature flag is disabled',
+          );
+          return;
+        }
         await navigatorKey.currentState?.push<void>(
           MaterialPageRoute(builder: (_) => const BardoListView()),
         );

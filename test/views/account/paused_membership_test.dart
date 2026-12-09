@@ -1,16 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/constants/http/http_constants.dart';
+import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/l10n/app_localizations.dart';
+import 'package:medito/models/favorites/favorite_item.dart';
 import 'package:medito/models/me/me_model.dart';
+import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
+import 'package:medito/repositories/auth/auth_repository.dart';
+import 'package:medito/repositories/favorites/favorites_repository.dart';
 import 'package:medito/services/network/http_api_service.dart';
+import 'package:medito/services/notifications/push_token_registrar.dart';
 import 'package:medito/views/account/email_link_sheet.dart';
 import 'package:medito/views/account/paused_membership_screen.dart';
 import 'package:medito/views/social/social_gate.dart';
+import 'package:mocktail/mocktail.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../social/fake_social_repository.dart';
@@ -282,4 +291,339 @@ void main() {
       findsOneWidget,
     );
   });
+
+  testWidgets(
+    'AUTH-01 & PUSH-01: EmailLinkSheet recovery bumps HTTP session generation, resets auth repo, and registers push token for recovered account',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        PushTokenRegistrar.registeredUserIdKey: 'anon-old-user',
+        PushTokenRegistrar.registeredTokenKey: 'device-fcm-token-12345',
+        PushTokenRegistrar.revocationSecretKey: 'secret-old-user',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final http = HttpApiService.internal()..setAuthHeader('old-anon-token');
+      final initialEpoch = http.authEpoch;
+
+      final fakeAuthRepo = _SpyAuthRepository();
+      final pushApi = _SpyPushTokenApiClient();
+      final pushRegistrar = PushTokenRegistrar(
+        apiClient: pushApi,
+        prefs: prefs,
+        getFcmToken: () async => 'device-fcm-token-12345',
+        getPlatform: () => 'ios',
+        getAppVersion: () async => '4.2.0',
+        isPushEnabled: () => true,
+      );
+
+      final fakeClient = _FakeEmailLinkClient()
+        ..confirmResult = const EmailLinkConfirmResult(
+          reloadState: true,
+          email: 'recuperado@casatibet.org.mx',
+          accessToken: 'recovered-access-token',
+          refreshToken: 'recovered-refresh-token',
+        );
+
+      const secureStorageChannel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(secureStorageChannel, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(secureStorageChannel, null),
+      );
+
+      var meFetches = 0;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            httpApiServiceProvider.overrideWithValue(http),
+            authRepositorySyncProvider.overrideWithValue(fakeAuthRepo),
+            emailLinkClientProvider.overrideWithValue(fakeClient),
+            pushTokenRegistrarProvider.overrideWithValue(pushRegistrar),
+            favoritesNotifierProvider.overrideWith(_NoopFavoritesNotifier.new),
+            meProvider.overrideWith((_) async {
+              meFetches++;
+              return const MeModel(
+                id: 'recovered-user-42',
+                email: 'recuperado@casatibet.org.mx',
+              );
+            }),
+          ],
+          child: const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: EmailLinkSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_email_field')),
+        'recuperado@casatibet.org.mx',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_code_field')),
+        '654321',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      // AUTH-01: HTTP session generation bumped, old auth repo state reset, new token installed.
+      expect(http.authEpoch, greaterThan(initialEpoch));
+      expect(http.accessToken, 'recovered-access-token');
+      expect(fakeAuthRepo.resetAuthStateCalls, 1);
+      expect(fakeAuthRepo.initializeUserCalls, 1);
+
+      // PUSH-01: Old account push token revoked and recovered account registered.
+      expect(meFetches, greaterThanOrEqualTo(1));
+      expect(pushApi.events, [
+        'secret_revoke:device-fcm-token-12345:secret-old-user',
+        'register:device-fcm-token-12345',
+      ]);
+      expect(
+        prefs.getString(PushTokenRegistrar.registeredUserIdKey),
+        'recovered-user-42',
+      );
+    },
+  );
+
+  testWidgets(
+    'FAV-01: EmailLinkSheet recovery with unsynced pending favorites on account A does not leak or overwrite account B',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        SharedPreferenceConstants.userId: 'anon-account-a',
+        SharedPreferenceConstants.serverUserId: 'anon-account-a',
+        // Legacy unscoped pending favorites from account A on disk.
+        SharedPreferenceConstants.favorites:
+            '[{"id":"ephemeral-fav-a","title":"Ephemeral A","type":"track","timestamp":100}]',
+        SharedPreferenceConstants.favoritesPendingSync: true,
+        FavoritesRepositoryImpl.pendingAddedKey:
+            '{"ephemeral-fav-a":{"id":"ephemeral-fav-a","title":"Ephemeral A","type":"track","timestamp":100}}',
+        FavoritesRepositoryImpl.stateVersionKey: 3,
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      final mockHttp = _MockHttpApiService();
+      var currentToken = 'old-anon-token';
+      var epoch = 0;
+      when(() => mockHttp.authEpoch).thenAnswer((_) => epoch);
+      when(() => mockHttp.accessToken).thenAnswer((_) => currentToken);
+      when(() => mockHttp.replaceSessionAuthHeader(any())).thenAnswer((inv) {
+        epoch++;
+        currentToken = (inv.positionalArguments.single as String?) ?? '';
+      });
+
+      final postedFavoritesForB = <Object?>[];
+      when(() => mockHttp.getRequest(HTTPConstants.favorites)).thenAnswer((
+        _,
+      ) async {
+        if (currentToken == 'recovered-b-token') {
+          return {
+            'stateVersion': 9,
+            'results': [
+              {
+                'id': 'recovered-b-fav',
+                'type': 'track',
+                'timestamp': 500,
+                'title': 'Recovered B',
+                'subtitle': '',
+                'path': '/tracks/recovered-b-fav',
+              },
+            ],
+          };
+        }
+        return {'stateVersion': 3, 'results': <Object>[]};
+      });
+      when(
+        () => mockHttp.postRequest(
+          HTTPConstants.favorites,
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((inv) async {
+        if (currentToken == 'recovered-b-token') {
+          postedFavoritesForB.add(inv.namedArguments[#body]);
+          return {'stateVersion': 10};
+        }
+        throw const NetworkConnectionError();
+      });
+
+      final fakeAuthRepo = _SpyAuthRepository();
+      final pushApi = _SpyPushTokenApiClient();
+      final pushRegistrar = PushTokenRegistrar(
+        apiClient: pushApi,
+        prefs: prefs,
+        getFcmToken: () async => 'device-fcm-token-12345',
+        getPlatform: () => 'ios',
+        getAppVersion: () async => '4.2.0',
+        isPushEnabled: () => true,
+      );
+      final fakeClient = _FakeEmailLinkClient()
+        ..confirmResult = const EmailLinkConfirmResult(
+          reloadState: true,
+          email: 'b@example.com',
+          accessToken: 'recovered-b-token',
+          refreshToken: 'recovered-b-refresh',
+        );
+
+      const secureStorageChannel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(secureStorageChannel, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(secureStorageChannel, null),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          httpApiServiceProvider.overrideWithValue(mockHttp),
+          authRepositorySyncProvider.overrideWithValue(fakeAuthRepo),
+          emailLinkClientProvider.overrideWithValue(fakeClient),
+          pushTokenRegistrarProvider.overrideWithValue(pushRegistrar),
+          meProvider.overrideWith((_) async {
+            if (currentToken == 'recovered-b-token') {
+              return const MeModel(id: 'account-b', email: 'b@example.com');
+            }
+            return const MeModel(id: 'anon-account-a');
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Load account A's favorites first (unsynced pending local change).
+      await container.read(meProvider.future);
+      await container.read(favoritesNotifierProvider.future);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: EmailLinkSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_email_field')),
+        'b@example.com',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_code_field')),
+        '654321',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      // Wait for recovered account B's favorites rebuild & server fetch.
+      await container.read(favoritesNotifierProvider.future);
+      await tester.pumpAndSettle();
+
+      // Account A's pending favorite MUST NEVER be posted to Account B!
+      expect(postedFavoritesForB, isEmpty);
+      final recoveredFavorites = container.read(favoritesNotifierProvider).value!;
+      expect(recoveredFavorites.map((f) => f.id).toList(), ['recovered-b-fav']);
+    },
+  );
+}
+
+class _MockHttpApiService extends Mock implements HttpApiService {}
+
+class _SpyAuthRepository extends AuthRepository {
+  int resetAuthStateCalls = 0;
+  int initializeUserCalls = 0;
+
+  @override
+  User? get currentUser => null;
+
+  @override
+  Future<String> getToken() async => 'recovered-access-token';
+
+  @override
+  String? getUserEmail() => null;
+
+  @override
+  Future<void> initializeUser() async {
+    initializeUserCalls++;
+  }
+
+  @override
+  Future<bool> isLoggedIn() async => true;
+
+  @override
+  Future<void> migrateEmailToStorage() async {}
+
+  @override
+  Future<void> requestOtp(String email) async {}
+
+  @override
+  void resetAuthState() {
+    resetAuthStateCalls++;
+  }
+
+  @override
+  Future<void> signInAnonymously() async {}
+
+  @override
+  Future<bool> signOut() async => true;
+
+  @override
+  Future<void> signOutLocally() async {}
+
+  @override
+  Future<bool> verifyOtp(String email, String otp) async => true;
+}
+
+class _SpyPushTokenApiClient implements PushTokenApiClient {
+  final events = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> registerToken({
+    required String token,
+    required String platform,
+    required String tokenType,
+    String? appVersion,
+  }) async {
+    events.add('register:$token');
+    return {
+      'token': {'brandId': 'brand-1', 'token': token},
+      'revocationSecret': 'secret-new-user',
+    };
+  }
+
+  @override
+  Future<void> revokeTokenAuthenticated({required String token}) async {
+    events.add('auth_revoke:$token');
+  }
+
+  @override
+  Future<void> revokeTokenWithSecret({
+    required String token,
+    required String revocationSecret,
+  }) async {
+    events.add('secret_revoke:$token:$revocationSecret');
+  }
+}
+
+class _NoopFavoritesNotifier extends FavoritesNotifier {
+  @override
+  Future<List<FavoriteItem>> build() async => const [];
+
+  @override
+  void pauseForSessionRecovery() {}
 }

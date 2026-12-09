@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/config/brand.dart';
@@ -579,6 +581,304 @@ void main() {
           ),
           isFalse,
         );
+      },
+    );
+  });
+
+  group('PAY-02: RevenueCatPurchaseClient identity verification & account switching', () {
+    test(
+      'clears verified identity and logs out RevenueCat when appUserId becomes empty or logOut is called',
+      () async {
+        final loggedInUsers = <String>[];
+        var logOutCalls = 0;
+        var restoreCalls = 0;
+        var isConfigured = false;
+
+        final client = RevenueCatPurchaseClient(
+          brand: AppBrand.intronauts,
+          iosApiKey: 'appl_test_key',
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          isConfiguredCheck: () async => isConfigured,
+          configureSdk: (_) async {
+            isConfigured = true;
+          },
+          logInSdk: (userId) async {
+            loggedInUsers.add(userId);
+          },
+          logOutSdk: () async {
+            logOutCalls++;
+          },
+          restoreHasActiveEntitlementsSdk: () async {
+            restoreCalls++;
+            return true;
+          },
+        );
+
+        // Before configure, identity is unverified: purchase & restore must fail safely.
+        expect(client.isIdentityVerified, isFalse);
+        expect(
+          await client.purchaseProduct(_monthlyProduct),
+          const PurchaseOutcome.failed('store_identity_unverified'),
+        );
+        await expectLater(
+          client.restorePurchases(),
+          throwsA(
+            isA<SubscriptionStoreException>().having(
+              (e) => e.code,
+              'code',
+              'store_identity_unverified',
+            ),
+          ),
+        );
+        expect(restoreCalls, 0);
+
+        // Authenticate user-a.
+        await client.configure(appUserId: 'user-a');
+        expect(client.isIdentityVerified, isTrue);
+        expect(client.isIdentityVerifiedFor('user-a'), isTrue);
+        expect(client.verifiedUserId, 'user-a');
+        expect(loggedInUsers, ['user-a']);
+
+        // Configure with empty userId clears verified identity and logs out RevenueCat.
+        await client.configure(appUserId: '   ');
+        expect(client.isIdentityVerified, isFalse);
+        expect(client.isIdentityVerifiedFor('user-a'), isFalse);
+        expect(client.verifiedUserId, isNull);
+        expect(logOutCalls, 1);
+
+        // Purchase & restore must fail safely once identity is cleared.
+        expect(
+          await client.purchaseProduct(_monthlyProduct),
+          const PurchaseOutcome.failed('store_identity_unverified'),
+        );
+        await expectLater(
+          client.restorePurchases(),
+          throwsA(
+            isA<SubscriptionStoreException>().having(
+              (e) => e.code,
+              'code',
+              'store_identity_unverified',
+            ),
+          ),
+        );
+
+        // Re-verify user-a then call logOut() directly -> must also clear _identityVerified.
+        await client.configure(appUserId: 'user-a');
+        expect(client.isIdentityVerifiedFor('user-a'), isTrue);
+        await client.logOut();
+        expect(client.isIdentityVerified, isFalse);
+        expect(client.verifiedUserId, isNull);
+        expect(logOutCalls, 2);
+        expect(
+          await client.purchaseProduct(_monthlyProduct),
+          const PurchaseOutcome.failed('store_identity_unverified'),
+        );
+      },
+    );
+
+    test(
+      'failed account switch clears previous account verified identity and prevents cross-account purchase/restore',
+      () async {
+        var isConfigured = false;
+        var failUserB = true;
+
+        final client = RevenueCatPurchaseClient(
+          brand: AppBrand.intronauts,
+          iosApiKey: 'appl_test_key',
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          isConfiguredCheck: () async => isConfigured,
+          configureSdk: (_) async {
+            isConfigured = true;
+          },
+          logInSdk: (userId) async {
+            if (userId == 'user-b' && failUserB) {
+              throw StateError('network down during logIn');
+            }
+          },
+          logOutSdk: () async {},
+          restoreHasActiveEntitlementsSdk: () async => true,
+        );
+
+        await client.configure(appUserId: 'user-a');
+        expect(client.isIdentityVerifiedFor('user-a'), isTrue);
+
+        // Switch to user-b fails: must NOT retain user-a's verified identity.
+        await client.configure(appUserId: 'user-b');
+        expect(client.isIdentityVerified, isFalse);
+        expect(client.isIdentityVerifiedFor('user-a'), isFalse);
+        expect(client.isIdentityVerifiedFor('user-b'), isFalse);
+        expect(
+          await client.purchaseProduct(_monthlyProduct),
+          const PurchaseOutcome.failed('store_identity_unverified'),
+        );
+        await expectLater(
+          client.restorePurchases(),
+          throwsA(
+            isA<SubscriptionStoreException>().having(
+              (e) => e.code,
+              'code',
+              'store_identity_unverified',
+            ),
+          ),
+        );
+
+        // Once user-b logIn succeeds, identity is verified for user-b only.
+        failUserB = false;
+        await client.configure(appUserId: 'user-b');
+        expect(client.isIdentityVerifiedFor('user-b'), isTrue);
+        expect(client.isIdentityVerifiedFor('user-a'), isFalse);
+        expect(await client.restorePurchases(), isTrue);
+        expect(client.lastRestoreFoundActiveEntitlement, isTrue);
+      },
+    );
+
+    test(
+      'aborts purchase cleanly without calling purchaseSdk if logOut happens while getOfferings is in flight',
+      () async {
+        var isConfigured = false;
+        var purchaseSdkCalls = 0;
+        final offeringsStarted = Completer<void>();
+        final offeringsCompleter = Completer<Offerings>();
+
+        const storeProduct = StoreProduct(
+          'app.intronauts.membership.monthly',
+          'Acceso completo mensual',
+          'Mensual',
+          149.0,
+          '\$149 MXN',
+          'MXN',
+        );
+        const monthlyPackage = Package(
+          '\$rc_monthly',
+          PackageType.monthly,
+          storeProduct,
+          PresentedOfferingContext('default', null, null),
+        );
+        const offering = Offering(
+          'default',
+          'Default offering',
+          <String, Object>{},
+          <Package>[monthlyPackage],
+          monthly: monthlyPackage,
+        );
+        const offerings = Offerings(
+          <String, Offering>{'default': offering},
+          current: offering,
+        );
+
+        final client = RevenueCatPurchaseClient(
+          brand: AppBrand.intronauts,
+          iosApiKey: 'appl_test_key',
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          isConfiguredCheck: () async => isConfigured,
+          configureSdk: (_) async => isConfigured = true,
+          logInSdk: (_) async {},
+          logOutSdk: () async {},
+          getOfferingsSdk: () {
+            if (!offeringsStarted.isCompleted) offeringsStarted.complete();
+            return offeringsCompleter.future;
+          },
+          purchaseSdk: (_) async {
+            purchaseSdkCalls++;
+          },
+        );
+
+        await client.configure(appUserId: 'user-a');
+        expect(client.isIdentityVerifiedFor('user-a'), isTrue);
+
+        // Start purchase for user-a; getOfferingsSdk suspends.
+        final purchaseFuture = client.purchaseProduct(_monthlyProduct);
+        await offeringsStarted.future;
+
+        // Logout runs while getOfferingsSdk is still in flight.
+        await client.logOut();
+        expect(client.isIdentityVerified, isFalse);
+
+        // Now getOfferingsSdk returns offerings -> purchase must abort cleanly!
+        offeringsCompleter.complete(offerings);
+        final outcome = await purchaseFuture;
+
+        expect(
+          outcome,
+          const PurchaseOutcome.failed('store_identity_unverified'),
+        );
+        expect(purchaseSdkCalls, 0);
+      },
+    );
+
+    test(
+      'aborts purchase cleanly without calling purchaseSdk if account switches to user-b while getOfferings is in flight',
+      () async {
+        var isConfigured = false;
+        var purchaseSdkCalls = 0;
+        final offeringsStarted = Completer<void>();
+        final offeringsCompleter = Completer<Offerings>();
+
+        const storeProduct = StoreProduct(
+          'app.intronauts.membership.monthly',
+          'Acceso completo mensual',
+          'Mensual',
+          149.0,
+          '\$149 MXN',
+          'MXN',
+        );
+        const monthlyPackage = Package(
+          '\$rc_monthly',
+          PackageType.monthly,
+          storeProduct,
+          PresentedOfferingContext('default', null, null),
+        );
+        const offering = Offering(
+          'default',
+          'Default offering',
+          <String, Object>{},
+          <Package>[monthlyPackage],
+          monthly: monthlyPackage,
+        );
+        const offerings = Offerings(
+          <String, Offering>{'default': offering},
+          current: offering,
+        );
+
+        final client = RevenueCatPurchaseClient(
+          brand: AppBrand.intronauts,
+          iosApiKey: 'appl_test_key',
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          isConfiguredCheck: () async => isConfigured,
+          configureSdk: (_) async => isConfigured = true,
+          logInSdk: (_) async {},
+          logOutSdk: () async {},
+          getOfferingsSdk: () {
+            if (!offeringsStarted.isCompleted) offeringsStarted.complete();
+            return offeringsCompleter.future;
+          },
+          purchaseSdk: (_) async {
+            purchaseSdkCalls++;
+          },
+        );
+
+        await client.configure(appUserId: 'user-a');
+        final purchaseFuture = client.purchaseProduct(_monthlyProduct);
+        await offeringsStarted.future;
+
+        // Account switches to user-b while user-a's getOfferings is in flight.
+        await client.configure(appUserId: 'user-b');
+        expect(client.isIdentityVerifiedFor('user-b'), isTrue);
+
+        // Stale offerings resolve -> must NOT attribute purchase to user-b!
+        offeringsCompleter.complete(offerings);
+        final outcome = await purchaseFuture;
+
+        expect(
+          outcome,
+          const PurchaseOutcome.failed('store_identity_unverified'),
+        );
+        expect(purchaseSdkCalls, 0);
+        expect(client.isIdentityVerifiedFor('user-b'), isTrue);
       },
     );
   });

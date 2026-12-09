@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:medito/config/brand.dart';
@@ -88,23 +90,104 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     String? androidApiKey,
     TargetPlatform? platform,
     bool? isWeb,
+    @visibleForTesting Future<bool> Function()? isConfiguredCheck,
+    @visibleForTesting
+    Future<void> Function(PurchasesConfiguration config)? configureSdk,
+    @visibleForTesting Future<void> Function(String appUserId)? logInSdk,
+    @visibleForTesting Future<void> Function()? logOutSdk,
+    @visibleForTesting Future<Offerings> Function()? getOfferingsSdk,
+    @visibleForTesting Future<void> Function(PurchaseParams params)? purchaseSdk,
+    @visibleForTesting
+    Future<List<StoreProduct>> Function(List<String> productIds)?
+    getProductsSdk,
+    @visibleForTesting
+    Future<bool> Function()? restoreHasActiveEntitlementsSdk,
   }) : _brand = brand,
        _iosApiKey = iosApiKey,
        _androidApiKey = androidApiKey,
        _platform = platform,
-       _isWeb = isWeb;
+       _isWeb = isWeb,
+       _isConfiguredCheck = isConfiguredCheck ?? _defaultIsConfiguredCheck,
+       _configureSdk = configureSdk ?? _defaultConfigureSdk,
+       _logInSdk = logInSdk ?? _defaultLogInSdk,
+       _logOutSdk = logOutSdk ?? _defaultLogOutSdk,
+       _getOfferingsSdk = getOfferingsSdk ?? _defaultGetOfferingsSdk,
+       _purchaseSdk = purchaseSdk ?? _defaultPurchaseSdk,
+       _getProductsSdk = getProductsSdk ?? _defaultGetProductsSdk,
+       _restoreHasActiveEntitlementsSdk =
+           restoreHasActiveEntitlementsSdk ??
+           _defaultRestoreHasActiveEntitlementsSdk;
+
+  static Future<bool> _defaultIsConfiguredCheck() => Purchases.isConfigured;
+  static Future<void> _defaultConfigureSdk(PurchasesConfiguration config) =>
+      Purchases.configure(config);
+  static Future<void> _defaultLogInSdk(String appUserId) async {
+    await Purchases.logIn(appUserId);
+  }
+
+  static Future<void> _defaultLogOutSdk() async {
+    await Purchases.logOut();
+  }
+
+  static Future<Offerings> _defaultGetOfferingsSdk() =>
+      Purchases.getOfferings();
+  static Future<void> _defaultPurchaseSdk(PurchaseParams params) async {
+    await Purchases.purchase(params);
+  }
+
+  static Future<List<StoreProduct>> _defaultGetProductsSdk(
+    List<String> productIds,
+  ) => Purchases.getProducts(productIds);
+  static Future<bool> _defaultRestoreHasActiveEntitlementsSdk() async {
+    final customerInfo = await Purchases.restorePurchases();
+    return customerInfo.entitlements.active.isNotEmpty;
+  }
 
   final AppBrand? _brand;
   final String? _iosApiKey;
   final String? _androidApiKey;
   final TargetPlatform? _platform;
   final bool? _isWeb;
+  final Future<bool> Function() _isConfiguredCheck;
+  final Future<void> Function(PurchasesConfiguration config) _configureSdk;
+  final Future<void> Function(String appUserId) _logInSdk;
+  final Future<void> Function() _logOutSdk;
+  final Future<Offerings> Function() _getOfferingsSdk;
+  final Future<void> Function(PurchaseParams params) _purchaseSdk;
+  final Future<List<StoreProduct>> Function(List<String> productIds)
+  _getProductsSdk;
+  final Future<bool> Function() _restoreHasActiveEntitlementsSdk;
 
   bool _configured = false;
   bool _identityVerified = false;
   String? _configuredUserId;
+  String? _pendingUserId;
+  bool _lastRestoreFoundActiveEntitlement = false;
+  int _identityGeneration = 0;
+  Future<void> _operationQueue = Future<void>.value();
   final Map<String, Package> _packagesByStoreId = <String, Package>{};
   final Map<String, Package> _packagesByIdentifier = <String, Package>{};
+
+  Future<T> _enqueueOperation<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _operationQueue = _operationQueue.then((_) async {
+      try {
+        final result = await action();
+        if (!completer.isCompleted) completer.complete(result);
+      } catch (e, st) {
+        if (!completer.isCompleted) completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  bool _isIdentityStillValid({
+    required int expectedGeneration,
+    required String expectedUserId,
+  }) =>
+      _identityGeneration == expectedGeneration &&
+      isIdentityVerified &&
+      _configuredUserId == expectedUserId;
 
   bool get _isBlockedByBrand => (_brand ?? currentBrand) == AppBrand.casaTibet;
 
@@ -121,12 +204,50 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
 
   bool get isConfigured => _configured;
 
+  bool get isIdentityVerified =>
+      _configured &&
+      _identityVerified &&
+      (_configuredUserId?.isNotEmpty ?? false);
+
+  String? get verifiedUserId => isIdentityVerified ? _configuredUserId : null;
+
+  bool get lastRestoreFoundActiveEntitlement =>
+      _lastRestoreFoundActiveEntitlement;
+
+  bool isIdentityVerifiedFor(String appUserId) {
+    final normalized = appUserId.trim();
+    return normalized.isNotEmpty &&
+        isIdentityVerified &&
+        _configuredUserId == normalized;
+  }
+
+  void _clearVerifiedIdentity() {
+    _identityVerified = false;
+    _configuredUserId = null;
+    _lastRestoreFoundActiveEntitlement = false;
+  }
+
   @override
   Future<void> configure({required String appUserId}) async {
-    if (_isBlockedByBrand) return;
+    if (_isBlockedByBrand) {
+      _identityGeneration++;
+      _pendingUserId = null;
+      _clearVerifiedIdentity();
+      return;
+    }
+
+    final normalizedUserId = appUserId.trim();
+    if (normalizedUserId.isEmpty) {
+      // Usuario vacío o sin autenticar: invalida identidad previa y cierra sesión en RevenueCat.
+      await logOut();
+      return;
+    }
 
     final apiKey = _apiKey;
     if (apiKey.isEmpty) {
+      _identityGeneration++;
+      _pendingUserId = null;
+      _clearVerifiedIdentity();
       AppLogger.d(
         'SUBSCRIPTION',
         'RevenueCat API key not configured for current platform; skipping SDK setup.',
@@ -134,40 +255,73 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
       return;
     }
 
-    final normalizedUserId = appUserId.trim();
-
-    try {
-      if (!_configured) {
-        final alreadyConfigured = await Purchases.isConfigured;
-        if (!alreadyConfigured) {
-          final config = PurchasesConfiguration(apiKey)
-            ..appUserID = normalizedUserId.isEmpty ? null : normalizedUserId;
-          await Purchases.configure(config);
-        }
-        _configured = true;
-      }
-
-      if (normalizedUserId.isNotEmpty &&
-          _configuredUserId != normalizedUserId) {
-        _identityVerified = false;
-        await Purchases.logIn(normalizedUserId);
-        _configuredUserId = normalizedUserId;
-        _identityVerified = true;
-      } else if (normalizedUserId.isNotEmpty &&
-          _configuredUserId == normalizedUserId) {
-        _identityVerified = true;
-      }
-    } on PlatformException catch (e) {
-      _identityVerified = false;
-      final code = PurchasesErrorHelper.getErrorCode(e);
-      AppLogger.w(
-        'SUBSCRIPTION',
-        'RevenueCat configure/logIn failed with code: ${code.name}',
-      );
-    } catch (e) {
-      _identityVerified = false;
-      AppLogger.w('SUBSCRIPTION', 'RevenueCat configure/logIn error: $e');
+    final isDifferentUser =
+        (_configuredUserId != null && _configuredUserId != normalizedUserId) ||
+        (_pendingUserId != null && _pendingUserId != normalizedUserId);
+    if (isDifferentUser) {
+      // Cambio de cuenta: limpia verificación anterior y avanza generación antes de autenticar.
+      _identityGeneration++;
+      _clearVerifiedIdentity();
+      _packagesByStoreId.clear();
+      _packagesByIdentifier.clear();
     }
+    _pendingUserId = normalizedUserId;
+    final capturedGeneration = _identityGeneration;
+
+    await _enqueueOperation<void>(() async {
+      if (capturedGeneration != _identityGeneration ||
+          _pendingUserId != normalizedUserId) {
+        return;
+      }
+
+      try {
+        if (!_configured) {
+          final alreadyConfigured = await _isConfiguredCheck();
+          if (capturedGeneration != _identityGeneration ||
+              _pendingUserId != normalizedUserId) {
+            return;
+          }
+          if (!alreadyConfigured) {
+            final config = PurchasesConfiguration(apiKey)
+              ..appUserID = normalizedUserId;
+            await _configureSdk(config);
+          }
+          _configured = true;
+        }
+
+        if (capturedGeneration != _identityGeneration ||
+            _pendingUserId != normalizedUserId) {
+          return;
+        }
+
+        if (_configuredUserId != normalizedUserId || !_identityVerified) {
+          _clearVerifiedIdentity();
+          await _logInSdk(normalizedUserId);
+          if (capturedGeneration != _identityGeneration ||
+              _pendingUserId != normalizedUserId) {
+            return;
+          }
+          _configuredUserId = normalizedUserId;
+          _identityVerified = true;
+        }
+      } on PlatformException catch (e) {
+        if (capturedGeneration == _identityGeneration) {
+          _identityGeneration++;
+          _clearVerifiedIdentity();
+        }
+        final code = PurchasesErrorHelper.getErrorCode(e);
+        AppLogger.w(
+          'SUBSCRIPTION',
+          'RevenueCat configure/logIn failed with code: ${code.name}',
+        );
+      } catch (e) {
+        if (capturedGeneration == _identityGeneration) {
+          _identityGeneration++;
+          _clearVerifiedIdentity();
+        }
+        AppLogger.w('SUBSCRIPTION', 'RevenueCat configure/logIn error: $e');
+      }
+    });
   }
 
   @override
@@ -176,8 +330,12 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
       return const [];
     }
 
+    final startGeneration = _identityGeneration;
     try {
-      final offerings = await Purchases.getOfferings();
+      final offerings = await _getOfferingsSdk();
+      if (startGeneration != _identityGeneration) {
+        return const [];
+      }
       final packages = offerings.current?.availablePackages ?? const <Package>[];
 
       _packagesByStoreId.clear();
@@ -222,7 +380,9 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     if (_isBlockedByBrand) {
       return PurchaseOutcome.cancelled;
     }
-    if (!_configured || !_identityVerified) {
+    final expectedUserId = verifiedUserId;
+    final startGeneration = _identityGeneration;
+    if (expectedUserId == null || !isIdentityVerified) {
       return const PurchaseOutcome.failed('store_identity_unverified');
     }
 
@@ -234,6 +394,12 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
 
       if (packageToBuy == null) {
         await fetchOfferings();
+        if (!_isIdentityStillValid(
+          expectedGeneration: startGeneration,
+          expectedUserId: expectedUserId,
+        )) {
+          return const PurchaseOutcome.failed('store_identity_unverified');
+        }
         packageToBuy =
             _packagesByStoreId[product.storeProductId] ??
             _packagesByIdentifier[product.id] ??
@@ -241,25 +407,49 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
       }
 
       if (packageToBuy != null) {
-        await Purchases.purchase(PurchaseParams.package(packageToBuy));
-        return PurchaseOutcome.purchased;
+        final selectedPackage = packageToBuy;
+        return await _enqueueOperation<PurchaseOutcome>(() async {
+          if (!_isIdentityStillValid(
+            expectedGeneration: startGeneration,
+            expectedUserId: expectedUserId,
+          )) {
+            return const PurchaseOutcome.failed('store_identity_unverified');
+          }
+          await _purchaseSdk(PurchaseParams.package(selectedPackage));
+          return PurchaseOutcome.purchased;
+        });
       }
 
       if (product.storeProductId.trim().isEmpty) {
         return const PurchaseOutcome.failed('product_unavailable');
       }
 
-      final storeProducts = await Purchases.getProducts(
+      final storeProducts = await _getProductsSdk(
         <String>[product.storeProductId],
       );
+      if (!_isIdentityStillValid(
+        expectedGeneration: startGeneration,
+        expectedUserId: expectedUserId,
+      )) {
+        return const PurchaseOutcome.failed('store_identity_unverified');
+      }
       if (storeProducts.isEmpty) {
         return const PurchaseOutcome.failed('product_unavailable');
       }
 
-      await Purchases.purchase(
-        PurchaseParams.storeProduct(storeProducts.first),
-      );
-      return PurchaseOutcome.purchased;
+      final selectedStoreProduct = storeProducts.first;
+      return await _enqueueOperation<PurchaseOutcome>(() async {
+        if (!_isIdentityStillValid(
+          expectedGeneration: startGeneration,
+          expectedUserId: expectedUserId,
+        )) {
+          return const PurchaseOutcome.failed('store_identity_unverified');
+        }
+        await _purchaseSdk(
+          PurchaseParams.storeProduct(selectedStoreProduct),
+        );
+        return PurchaseOutcome.purchased;
+      });
     } on PlatformException catch (e) {
       final code = PurchasesErrorHelper.getErrorCode(e);
       AppLogger.w(
@@ -275,13 +465,36 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
 
   @override
   Future<bool> restorePurchases() async {
-    if (_isBlockedByBrand || !_configured || !_identityVerified) {
+    _lastRestoreFoundActiveEntitlement = false;
+    if (_isBlockedByBrand) {
       return false;
+    }
+    final expectedUserId = verifiedUserId;
+    final startGeneration = _identityGeneration;
+    if (expectedUserId == null || !isIdentityVerified) {
+      throw const SubscriptionStoreException('store_identity_unverified');
     }
 
     try {
-      final customerInfo = await Purchases.restorePurchases();
-      return customerInfo.entitlements.active.isNotEmpty;
+      return await _enqueueOperation<bool>(() async {
+        if (!_isIdentityStillValid(
+          expectedGeneration: startGeneration,
+          expectedUserId: expectedUserId,
+        )) {
+          throw const SubscriptionStoreException('store_identity_unverified');
+        }
+        final hasActive = await _restoreHasActiveEntitlementsSdk();
+        if (!_isIdentityStillValid(
+          expectedGeneration: startGeneration,
+          expectedUserId: expectedUserId,
+        )) {
+          throw const SubscriptionStoreException('store_identity_unverified');
+        }
+        _lastRestoreFoundActiveEntitlement = hasActive;
+        return hasActive;
+      });
+    } on SubscriptionStoreException {
+      rethrow;
     } on PlatformException catch (e) {
       final code = PurchasesErrorHelper.getErrorCode(e);
       AppLogger.w(
@@ -297,24 +510,34 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
 
   @override
   Future<void> logOut() async {
-    if (_isBlockedByBrand || !_configured) return;
-    try {
-      await Purchases.logOut();
-    } on PlatformException catch (e) {
-      final code = PurchasesErrorHelper.getErrorCode(e);
-      if (code != PurchasesErrorCode.logOutWithAnonymousUserError) {
-        AppLogger.w(
-          'SUBSCRIPTION',
-          'RevenueCat logOut failed with code: ${code.name}',
-        );
+    final logoutGeneration = ++_identityGeneration;
+    _pendingUserId = null;
+    _clearVerifiedIdentity();
+    _packagesByStoreId.clear();
+    _packagesByIdentifier.clear();
+    if (_isBlockedByBrand) return;
+    await _enqueueOperation<void>(() async {
+      if (!_configured) return;
+      try {
+        await _logOutSdk();
+      } on PlatformException catch (e) {
+        final code = PurchasesErrorHelper.getErrorCode(e);
+        if (code != PurchasesErrorCode.logOutWithAnonymousUserError) {
+          AppLogger.w(
+            'SUBSCRIPTION',
+            'RevenueCat logOut failed with code: ${code.name}',
+          );
+        }
+      } catch (e) {
+        AppLogger.w('SUBSCRIPTION', 'RevenueCat logOut error: $e');
+      } finally {
+        if (_identityGeneration == logoutGeneration) {
+          _clearVerifiedIdentity();
+          _packagesByStoreId.clear();
+          _packagesByIdentifier.clear();
+        }
       }
-    } catch (e) {
-      AppLogger.w('SUBSCRIPTION', 'RevenueCat logOut error: $e');
-    } finally {
-      _configuredUserId = null;
-      _packagesByStoreId.clear();
-      _packagesByIdentifier.clear();
-    }
+    });
   }
 }
 

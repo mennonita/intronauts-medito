@@ -7,7 +7,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/auth/auth_tokens.dart';
+import 'package:medito/models/me/me_model.dart';
 import 'package:medito/models/track/track_preset.dart';
+import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/repositories/track/track_repository.dart';
 import 'package:medito/services/network/auth_api_service.dart';
@@ -63,7 +65,10 @@ _Response _ok() => _Response(
 );
 
 class _RenderFixture {
-  _RenderFixture(List<Future<HttpClientResponse> Function()> responses) {
+  _RenderFixture(
+    List<Future<HttpClientResponse> Function()> responses, {
+    String? userId,
+  }) {
     final client = _Client();
     var index = 0;
     Future<HttpClientRequest> handleUrl(Invocation invocation) async {
@@ -102,7 +107,11 @@ class _RenderFixture {
       createHttpClient: (_) => client,
     )..setAuthHeader('old');
     final container = ProviderContainer(
-      overrides: [httpApiServiceProvider.overrideWithValue(http)],
+      overrides: [
+        httpApiServiceProvider.overrideWithValue(http),
+        if (userId != null)
+          meProvider.overrideWithValue(AsyncData(MeModel(id: userId))),
+      ],
     );
     addTearDown(container.dispose);
     repository = container.read(trackRepositoryProvider);
@@ -328,13 +337,17 @@ void main() {
     ]);
   });
 
-  test('usa respaldo local en SharedPreferences cuando no hay conexión', () async {
+  test('usa respaldo local con UUIDv4 cuando no hay conexión (PRESET-01)', () async {
+    final uuidV4Pattern = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+      caseSensitive: false,
+    );
     final fixture = _RenderFixture([
       () async => throw const SocketException('Network unreachable'),
       () async => throw const SocketException('Network unreachable'),
       () async => throw const SocketException('Network unreachable'),
       () async => throw const SocketException('Network unreachable'),
-    ]);
+    ], userId: 'user-offline');
 
     const offlinePreset = TrackPreset(
       id: '',
@@ -344,14 +357,15 @@ void main() {
         SelectedPartChoice(partId: 'refugio', variantId: 'short'),
         SelectedPartChoice(partId: 'shamatha'),
       ],
-      pausesMs: [20000],
+      pausesMs: [20000, 30000],
     );
 
     final saved = await fixture.repository.saveTrackPreset(
       'practice',
       offlinePreset,
     );
-    expect(saved.id, startsWith('local-'));
+    expect(uuidV4Pattern.hasMatch(saved.id), isTrue);
+    expect(saved.id, isNot(startsWith('local-')));
 
     final listed = await fixture.repository.listTrackPresets('practice');
     expect(listed, [saved]);
@@ -360,4 +374,546 @@ void main() {
     final afterDelete = await fixture.repository.listTrackPresets('practice');
     expect(afterDelete, isEmpty);
   });
+
+  test(
+    'guarda preset offline, sincroniza al reconectar sin perderlo y aísla por usuario (PRESET-01)',
+    () async {
+      const serverRemoteId = '11111111-1111-4111-8111-111111111111';
+      const serverCreatedId = '22222222-2222-4222-8222-222222222222';
+      final fixtureA = _RenderFixture([
+        // 1. Offline save fails with network error.
+        () async => throw const SocketException('Network unreachable'),
+        // 2. Reconnect listTrackPresets flushes pending create (POST without presetId).
+        () async => _Response(
+          HttpStatus.created,
+          jsonEncode({
+            'preset': {
+              'id': serverCreatedId,
+              'name': 'Creado offline',
+              'isLastUsed': true,
+              'config': {
+                'selectedParts': [
+                  {
+                    'id': 'refugio',
+                    'enabled': true,
+                    'variant': 'short',
+                    'pauseAfterSeconds': 20,
+                  },
+                  {
+                    'id': 'shamatha',
+                    'enabled': true,
+                    'variant': 'full',
+                    'pauseAfterSeconds': 30,
+                  },
+                ],
+              },
+            },
+          }),
+        ),
+        // 3. listTrackPresets fetches remote list containing both remote + newly synced preset.
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': serverRemoteId,
+                'name': 'Remoto existente',
+                'isLastUsed': false,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 10,
+                    },
+                    {
+                      'id': 'shamatha',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 30,
+                    },
+                  ],
+                },
+              },
+              {
+                'id': serverCreatedId,
+                'name': 'Creado offline',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 20,
+                    },
+                    {
+                      'id': 'shamatha',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 30,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+        // 4. Subsequent listTrackPresets makes only GET (pending queue was cleared after sync).
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': serverRemoteId,
+                'name': 'Remoto existente',
+                'isLastUsed': false,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 10,
+                    },
+                    {
+                      'id': 'shamatha',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 30,
+                    },
+                  ],
+                },
+              },
+              {
+                'id': serverCreatedId,
+                'name': 'Creado offline',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 20,
+                    },
+                    {
+                      'id': 'shamatha',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 30,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      ], userId: 'user-a');
+
+      const offlinePreset = TrackPreset(
+        id: '',
+        name: 'Creado offline',
+        isLastUsed: true,
+        selectedParts: [
+          SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+          SelectedPartChoice(partId: 'shamatha'),
+        ],
+        pausesMs: [20000, 30000],
+      );
+
+      final localSaved = await fixtureA.repository.saveTrackPreset(
+        'practice',
+        offlinePreset,
+      );
+      expect(localSaved.id, isNotEmpty);
+
+      // Account B must not see Account A's offline cached/pending preset.
+      final fixtureB = _RenderFixture([
+        () async => throw const SocketException('Network unreachable'),
+      ], userId: 'user-b');
+      expect(await fixtureB.repository.listTrackPresets('practice'), isEmpty);
+
+      // Account A reconnects: flushes pending create (without presetId) and fetches remote.
+      final synced = await fixtureA.repository.listTrackPresets('practice');
+      expect(synced.map((p) => p.id).toList(), [
+        serverRemoteId,
+        serverCreatedId,
+      ]);
+      expect(synced.last.pausesMs, [20000, 30000]);
+
+      // The flushed POST body must NOT include a non-server presetId (Platform would 404).
+      final flushPostBody = fixtureA.bodies[1]! as Map<String, dynamic>;
+      expect(flushPostBody.containsKey('presetId'), isFalse);
+      expect(flushPostBody['name'], 'Creado offline');
+
+      // Pending queue is cleared once server confirmed; next list makes only 1 GET.
+      final pathsBefore = fixtureA.paths.length;
+      final listedAgain = await fixtureA.repository.listTrackPresets(
+        'practice',
+      );
+      expect(listedAgain, hasLength(2));
+      expect(fixtureA.paths.length - pathsBefore, 1);
+    },
+  );
+
+  test(
+    'conserva preset offline fusionado si el GET remoto responde antes de poder vaciar el POST pendiente (PRESET-01)',
+    () async {
+      const serverRemoteId = '33333333-3333-4333-8333-333333333333';
+      final fixture = _RenderFixture([
+        // 1. Offline save fails.
+        () async => throw const SocketException('Network unreachable'),
+        // 2. Flush POST still fails with 503/network error.
+        () async => throw const SocketException('POST temporarily down'),
+        // 3. Remote GET succeeds with only the pre-existing remote preset.
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': serverRemoteId,
+                'name': 'Remoto',
+                'isLastUsed': false,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 10,
+                    },
+                    {
+                      'id': 'shamatha',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 30,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      ], userId: 'user-merge');
+
+      final localSaved = await fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: '',
+          name: 'Pendiente local',
+          isLastUsed: true,
+          selectedParts: [
+            SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+            SelectedPartChoice(partId: 'shamatha'),
+          ],
+          pausesMs: [20000, 30000],
+        ),
+      );
+
+      final merged = await fixture.repository.listTrackPresets('practice');
+      expect(merged.map((p) => p.id).toList(), [serverRemoteId, localSaved.id]);
+    },
+  );
+
+  test(
+    'preserva edición offline agregada mientras otro flush está en vuelo (PRESET-01)',
+    () async {
+      const serverFirstId = '44444444-4444-4444-8444-444444444444';
+      const serverSecondId = '55555555-5555-4555-8555-555555555555';
+      final flushPostStarted = Completer<void>();
+      final releaseFlushPost = Completer<void>();
+
+      final fixture = _RenderFixture([
+        // 1. Offline save #1 fails.
+        () async => throw const SocketException('Network unreachable'),
+        // 2. listTrackPresets starts flushing #1 (held mid-flight).
+        () async {
+          if (!flushPostStarted.isCompleted) flushPostStarted.complete();
+          await releaseFlushPost.future;
+          return _Response(
+            HttpStatus.created,
+            jsonEncode({
+              'preset': {
+                'id': serverFirstId,
+                'name': 'Primero offline',
+                'isLastUsed': false,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 10,
+                    },
+                  ],
+                },
+              },
+            }),
+          );
+        },
+        // 3. Concurrent offline save #2 fails while flush #1 is in flight.
+        () async => throw const SocketException('Network unreachable'),
+        // 4. GET after flush #1 returns serverFirstId only (#2 still pending).
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': serverFirstId,
+                'name': 'Primero offline',
+                'isLastUsed': false,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 10,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+        // 5. Next listTrackPresets flushes #2 (preserved in queue!).
+        () async => _Response(
+          HttpStatus.created,
+          jsonEncode({
+            'preset': {
+              'id': serverSecondId,
+              'name': 'Segundo durante flush',
+              'isLastUsed': true,
+              'config': {
+                'selectedParts': [
+                  {
+                    'id': 'shamatha',
+                    'enabled': true,
+                    'variant': 'full',
+                    'pauseAfterSeconds': 20,
+                  },
+                ],
+              },
+            },
+          }),
+        ),
+        // 6. Final GET returns both presets.
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': serverFirstId,
+                'name': 'Primero offline',
+                'isLastUsed': false,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 10,
+                    },
+                  ],
+                },
+              },
+              {
+                'id': serverSecondId,
+                'name': 'Segundo durante flush',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'shamatha',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 20,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      ], userId: 'user-concurrent-edit');
+
+      // Queue first offline preset.
+      await fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: '',
+          name: 'Primero offline',
+          isLastUsed: false,
+          selectedParts: [
+            SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+          ],
+          pausesMs: [10000],
+        ),
+      );
+
+      // Start flushing #1 via listTrackPresets and pause while POST is in flight.
+      final listFuture = fixture.repository.listTrackPresets('practice');
+      await flushPostStarted.future;
+
+      // Add a second offline edit while #1's flush POST is still in flight!
+      final secondLocal = await fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: '',
+          name: 'Segundo durante flush',
+          isLastUsed: true,
+          selectedParts: [
+            SelectedPartChoice(partId: 'shamatha', variantId: 'full'),
+          ],
+          pausesMs: [20000],
+        ),
+      );
+
+      // Release flush #1 -> must remove ONLY #1 and keep #2 intact!
+      releaseFlushPost.complete();
+      final afterFirstList = await listFuture;
+      expect(afterFirstList.map((p) => p.id).toList(), [
+        serverFirstId,
+        secondLocal.id,
+      ]);
+
+      // Next listTrackPresets must flush #2 to the server (zero lost edits!).
+      final afterSecondList = await fixture.repository.listTrackPresets(
+        'practice',
+      );
+      expect(afterSecondList.map((p) => p.id).toList(), [
+        serverFirstId,
+        serverSecondId,
+      ]);
+      expect(
+        fixture.bodies
+            .whereType<Map<String, dynamic>>()
+            .map((b) => b['name'])
+            .toList(),
+        [
+          'Primero offline',
+          'Primero offline',
+          'Segundo durante flush',
+          'Segundo durante flush',
+        ],
+      );
+    },
+  );
+
+  test(
+    'serializa flushes concurrentes de listTrackPresets para evitar duplicar POST create (PRESET-01)',
+    () async {
+      const serverCreatedId = '66666666-6666-4666-8666-666666666666';
+      final flushPostStarted = Completer<void>();
+      final releaseFlushPost = Completer<void>();
+      var flushPostCount = 0;
+
+      final fixture = _RenderFixture([
+        // 1. Offline create fails.
+        () async => throw const SocketException('Network unreachable'),
+        // 2. Single serialized flush POST create (held while second listTrackPresets starts).
+        () async {
+          flushPostCount++;
+          if (!flushPostStarted.isCompleted) flushPostStarted.complete();
+          await releaseFlushPost.future;
+          return _Response(
+            HttpStatus.created,
+            jsonEncode({
+              'preset': {
+                'id': serverCreatedId,
+                'name': 'Único',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 15,
+                    },
+                  ],
+                },
+              },
+            }),
+          );
+        },
+        // 3. GET for first listTrackPresets.
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': serverCreatedId,
+                'name': 'Único',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 15,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+        // 4. GET for second listTrackPresets.
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': serverCreatedId,
+                'name': 'Único',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 15,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      ], userId: 'user-concurrent-list');
+
+      await fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: '',
+          name: 'Único',
+          isLastUsed: true,
+          selectedParts: [
+            SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+          ],
+          pausesMs: [15000],
+        ),
+      );
+
+      // Fire two concurrent listTrackPresets calls triggering flush simultaneously.
+      final list1 = fixture.repository.listTrackPresets('practice');
+      await flushPostStarted.future;
+      final list2 = fixture.repository.listTrackPresets('practice');
+      await Future<void>.delayed(Duration.zero);
+
+      releaseFlushPost.complete();
+      final results = await Future.wait([list1, list2]);
+
+      expect(flushPostCount, 1);
+      expect(results[0].map((p) => p.id).toList(), [serverCreatedId]);
+      expect(results[1].map((p) => p.id).toList(), [serverCreatedId]);
+      // Total POST bodies: 1 initial failed offline save + 1 serialized flush create (NOT 2).
+      expect(fixture.bodies, hasLength(2));
+    },
+  );
 }

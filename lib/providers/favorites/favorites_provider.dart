@@ -22,7 +22,10 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   int _editRevision = 0;
   ({List<FavoriteItem> favorites, int generation, Future<void> saved})?
   _pendingPost;
+  ({List<FavoriteItem> favorites, int generation, Future<void> saved})?
+  _activePost;
   Future<void>? _postInFlight;
+  final Set<String> _pendingRemovedIds = <String>{};
 
   @override
   Future<List<FavoriteItem>> build() async {
@@ -77,8 +80,10 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
 
       // Save the potentially updated merged list locally
       await _repository.saveFavorites(mergedFavorites);
+      if (_isStale(generation)) return;
 
       await _forgetConfirmedRemovals(removed, serverFavorites, fetchStartedAt);
+      if (_isStale(generation)) return;
 
       // The server is behind (a removal or add never reached it) — push the
       // merged list so it catches up instead of resurrecting items next time.
@@ -129,6 +134,8 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   void pauseForSessionRecovery() {
     _generation++;
     _pendingPost = null;
+    _activePost = null;
+    _pendingRemovedIds.clear();
   }
 
   /// Drops the local favourites (sign-out, or signing in as a different
@@ -138,9 +145,44 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   Future<void> clearLocal() async {
     _generation++;
     _pendingPost = null;
+    _activePost = null;
+    _pendingRemovedIds.clear();
     state = const AsyncValue.data([]);
     // Read directly: build() may not have run (or finished) yet.
     await ref.read(favoritesRepositoryProvider).clearLocal();
+  }
+
+  /// Applies a server-reconciled favorite list after a 409 version conflict
+  /// without discarding newer local edits that arrived while syncing.
+  void applyReconciledFavorites(List<FavoriteItem> reconciled) {
+    if (!ref.mounted) return;
+    if (_pendingPost != null && !identical(_pendingPost, _activePost)) {
+      final current = state.value ?? const <FavoriteItem>[];
+      final currentById = <String, FavoriteItem>{
+        for (final item in current) item.id: item,
+      };
+      for (final remoteItem in reconciled) {
+        if (_pendingRemovedIds.contains(remoteItem.id)) continue;
+        final localItem = currentById[remoteItem.id];
+        if (localItem == null || remoteItem.timestamp > localItem.timestamp) {
+          currentById[remoteItem.id] = remoteItem;
+        }
+      }
+      final merged = currentById.values.toList()
+        ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+      if (!listEquals(state.value, merged)) {
+        state = AsyncValue.data(merged);
+      }
+      _pendingPost = (
+        favorites: List.of(merged),
+        generation: _pendingPost!.generation,
+        saved: _pendingPost!.saved,
+      );
+      return;
+    }
+    if (!listEquals(state.value, reconciled)) {
+      state = AsyncValue.data(List.of(reconciled));
+    }
   }
 
   /// Pushes the current local list up to the server. Best-effort; merge logic
@@ -178,6 +220,7 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
     while (_pendingPost != null) {
       final pending = _pendingPost!;
       final repository = _repository;
+      _activePost = pending;
       try {
         await pending.saved;
         if (!identical(_pendingPost, pending)) continue;
@@ -185,11 +228,16 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
         await repository.syncWithServer(pending.favorites);
         if (!_isStale(pending.generation) && identical(_pendingPost, pending)) {
           _pendingPost = null;
+          _pendingRemovedIds.clear();
           await repository.setPendingSync(false);
         }
       } catch (e) {
         AppLogger.e('FAVORITES', 'Failed to sync favorites with server', e);
         if (identical(_pendingPost, pending)) return;
+      } finally {
+        if (identical(_activePost, pending)) {
+          _activePost = null;
+        }
       }
     }
   }
@@ -219,6 +267,9 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
       return;
     }
 
+    if (_isStale(generation)) return;
+    _pendingRemovedIds.remove(item.id);
+    await _updatePendingAdded((added) => added[item.id] = item);
     if (_isStale(generation)) return;
     await _updateRemoved((removed) => removed.remove(item.id));
 
@@ -255,11 +306,26 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
     }
 
     if (_isStale(generation)) return;
+    _pendingRemovedIds.add(id);
+    await _updatePendingAdded((added) => added.remove(id));
+    if (_isStale(generation)) return;
     await _updateRemoved(
       (removed) => removed[id] = DateTime.now().millisecondsSinceEpoch,
     );
 
     if (!_isStale(generation)) await syncWithServer(allowEmpty: true);
+  }
+
+  Future<void> _updatePendingAdded(
+    void Function(Map<String, FavoriteItem>) change,
+  ) async {
+    try {
+      final added = await _repository.loadPendingAddedFavorites();
+      change(added);
+      await _repository.savePendingAddedFavorites(added);
+    } catch (e) {
+      AppLogger.e('FAVORITES', 'Failed to update pending added favorites: $e');
+    }
   }
 
   Future<void> _updateRemoved(void Function(Map<String, int>) change) async {

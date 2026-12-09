@@ -47,7 +47,7 @@ class HttpApiService {
   // — a "fix" here could regress these users in unexpected ways.
   var _retryCount = 0;
 
-  final AuthApiService _authService;
+  late final AuthApiService _authService;
 
   /// Solo pruebas: servidor local en lugar de `contentBaseUrl`.
   final String? _baseUrlForTesting;
@@ -56,6 +56,7 @@ class HttpApiService {
 
   // Add a lock to prevent concurrent token refresh attempts
   Future<void>? _refreshInFlight;
+  int? _refreshInFlightEpoch;
 
   // List of callbacks to notify on auth events
   final List<AuthStateCallback> _authCallbacks = [];
@@ -71,6 +72,7 @@ class HttpApiService {
   // failure (offline, auth host down) requests stop waiting for a while
   // instead of each re-running the full refresh-with-retries.
   Future<void>? _pendingTokenSupply;
+  int? _pendingTokenSupplyEpoch;
   DateTime? _tokenSupplyFailedAt;
   static const _tokenSupplyTimeout = Duration(seconds: 10);
   static const _tokenSupplyCooldown = Duration(seconds: 30);
@@ -118,8 +120,9 @@ class HttpApiService {
   HttpApiService._internal({
     AuthApiService? authService,
     String? baseUrlForTesting,
-  }) : _authService = authService ?? AuthApiService(),
-       _baseUrlForTesting = baseUrlForTesting {
+  }) : _baseUrlForTesting = baseUrlForTesting {
+    _authService =
+        authService ?? AuthApiService(sessionEpochProvider: () => _authEpoch);
     AppLogger.d('HTTP', 'Creating new HttpApiService instance #$_instanceId');
     _client.connectionTimeout = kTimeoutDuration;
     _initializeHeaders();
@@ -148,7 +151,12 @@ class HttpApiService {
     _authEpoch++;
     clearAuthHeader();
     _retryCount = 0;
-    AuthApiService.clearRefreshCache();
+    _tokenSupplyFailedAt = null;
+    _pendingTokenSupply = null;
+    _pendingTokenSupplyEpoch = null;
+    _refreshInFlight = null;
+    _refreshInFlightEpoch = null;
+    AuthApiService.bumpSessionEpoch();
 
     final prefs = await SharedPreferences.getInstance();
     if (prefs.getBool(SharedPreferenceConstants.isLoggedIn) != true) return;
@@ -178,6 +186,37 @@ class HttpApiService {
     _tokenSupplyFailedAt = null;
   }
 
+  /// Sets the auth header only if [expectedEpoch] still matches [_authEpoch].
+  void setAuthHeaderForEpoch(String accessToken, int expectedEpoch) {
+    if (expectedEpoch != _authEpoch) {
+      AppLogger.w(
+        'HTTP',
+        'Ignoring stale setAuthHeader for epoch $expectedEpoch (current: $_authEpoch)',
+      );
+      return;
+    }
+    setAuthHeader(accessToken);
+  }
+
+  /// Replaces the active session token and increments [_authEpoch] so every
+  /// in-flight request, retry, or token refresh from the previous session is
+  /// discarded cleanly instead of leaking responses or overwriting headers.
+  void replaceSessionAuthHeader(String? accessToken) {
+    _authEpoch++;
+    _retryCount = 0;
+    _tokenSupplyFailedAt = null;
+    _pendingTokenSupply = null;
+    _pendingTokenSupplyEpoch = null;
+    _refreshInFlight = null;
+    _refreshInFlightEpoch = null;
+    AuthApiService.bumpSessionEpoch();
+    if (accessToken != null && accessToken.isNotEmpty) {
+      setAuthHeader(accessToken);
+    } else {
+      clearAuthHeader();
+    }
+  }
+
   void setTokenSupplier(Future<void> Function() supplier) {
     _tokenSupplier = supplier;
   }
@@ -185,7 +224,9 @@ class HttpApiService {
   /// Waits for an access token if the request would otherwise be sent
   /// without one. Failures are swallowed: the request then goes out as
   /// before and the 401 handling takes over.
-  Future<void> _awaitAuthHeader() async {
+  Future<void> _awaitAuthHeader({int? expectedEpoch}) async {
+    final epoch = expectedEpoch ?? _authEpoch;
+    if (epoch != _authEpoch) throw const UnauthorizedError();
     final supplier = _tokenSupplier;
     if (supplier == null || _headers.containsKey(kAuthorizationHeader)) return;
     final failedAt = _tokenSupplyFailedAt;
@@ -193,15 +234,30 @@ class HttpApiService {
         DateTime.now().difference(failedAt) < _tokenSupplyCooldown) {
       return;
     }
-    final pending = _pendingTokenSupply ??= supplier()
-        .timeout(_tokenSupplyTimeout)
-        .whenComplete(() => _pendingTokenSupply = null);
+    Future<void> pending;
+    if (_pendingTokenSupply != null && _pendingTokenSupplyEpoch == epoch) {
+      pending = _pendingTokenSupply!;
+    } else {
+      late final Future<void> created;
+      created = supplier().timeout(_tokenSupplyTimeout).whenComplete(() {
+        if (identical(_pendingTokenSupply, created)) {
+          _pendingTokenSupply = null;
+          _pendingTokenSupplyEpoch = null;
+        }
+      });
+      _pendingTokenSupplyEpoch = epoch;
+      _pendingTokenSupply = created;
+      pending = created;
+    }
     try {
       await pending;
     } catch (e) {
-      _tokenSupplyFailedAt = DateTime.now();
+      if (epoch == _authEpoch) {
+        _tokenSupplyFailedAt = DateTime.now();
+      }
       AppLogger.w('HTTP', 'No access token before request: $e');
     }
+    if (epoch != _authEpoch) throw const UnauthorizedError();
   }
 
   void clearAuthHeader() {
@@ -215,8 +271,14 @@ class HttpApiService {
   /// afterwards can pick the old session back up.
   Future<void> clearLocalAuth() async {
     _authEpoch++;
+    _retryCount = 0;
     clearAuthHeader();
     _tokenSupplyFailedAt = null;
+    _pendingTokenSupply = null;
+    _pendingTokenSupplyEpoch = null;
+    _refreshInFlight = null;
+    _refreshInFlightEpoch = null;
+    AuthApiService.bumpSessionEpoch();
     await _authService.clearAuthTokens();
   }
 
@@ -332,7 +394,7 @@ class HttpApiService {
   }) async {
     final epoch = _authEpoch;
     try {
-      await _awaitAuthHeader();
+      await _awaitAuthHeader(expectedEpoch: epoch);
       if (epoch != _authEpoch) throw const UnauthorizedError();
       final request = await requestBuilder();
       if (epoch != _authEpoch) {
@@ -369,7 +431,7 @@ class HttpApiService {
           epoch,
           timeout,
         );
-        if (timeout != null && epoch != _authEpoch) {
+        if (epoch != _authEpoch) {
           throw const UnauthorizedError();
         }
         return result;
@@ -410,7 +472,7 @@ class HttpApiService {
       AppLogger.e('HTTP', 'HTTP exception', e, stackTrace);
       throw Exception('HTTP exception');
     } catch (e, stackTrace) {
-      if (e is ConflictError || (timeout != null && e is UnauthorizedError)) {
+      if (e is ConflictError || e is UnauthorizedError) {
         rethrow;
       }
       AppLogger.e('HTTP', 'Unexpected error in _handleRequest', e, stackTrace);
@@ -557,12 +619,13 @@ class HttpApiService {
 
       // Use the refreshTokenThroughAuthService method
       if (epoch != _authEpoch) throw const UnauthorizedError();
-      await _refreshTokenThroughAuthService();
+      await _refreshTokenThroughAuthService(expectedEpoch: epoch);
       if (epoch != _authEpoch) throw const UnauthorizedError();
 
       await _addHttpDebugLog(
         'Token refresh successful - attempt ${_retryCount + 1}',
       );
+      if (epoch != _authEpoch) throw const UnauthorizedError();
 
       // Increment retry count and retry the original request with new token
       _retryCount++;
@@ -584,7 +647,7 @@ class HttpApiService {
       }
 
       final (response, content) = await _readResponse(request, timeout);
-      if (timeout != null && epoch != _authEpoch) {
+      if (epoch != _authEpoch) {
         throw const UnauthorizedError();
       }
 
@@ -594,13 +657,22 @@ class HttpApiService {
             'Request still failing after token refresh: ${response.statusCode}';
         AppLogger.w('HTTP', errorMsg);
         await _addHttpDebugLog(errorMsg);
+        if (epoch != _authEpoch) {
+          throw const UnauthorizedError();
+        }
         throw _errorFor(response.statusCode, content, request.uri);
       }
 
       // Successfully completed the request after token refresh, reset retry counter
+      if (epoch != _authEpoch) {
+        throw const UnauthorizedError();
+      }
       _retryCount = 0;
       AppLogger.i('HTTP', 'Request successful after token refresh');
       await _addHttpDebugLog('Request successful after token refresh');
+      if (epoch != _authEpoch) {
+        throw const UnauthorizedError();
+      }
       return content.isEmpty ? {} : _parseResponseContent(content);
     } on NetworkConnectionError {
       // Don't log out on connection issues - let the user retry when connection is available
@@ -679,14 +751,30 @@ class HttpApiService {
     return diagnosticInfo;
   }
 
-  Future<void> _refreshTokenThroughAuthService() {
-    return _refreshInFlight ??= _refreshToken(_authEpoch).whenComplete(() {
-      _refreshInFlight = null;
+  Future<void> _refreshTokenThroughAuthService({int? expectedEpoch}) {
+    final targetEpoch = expectedEpoch ?? _authEpoch;
+    if (targetEpoch != _authEpoch) {
+      return Future<void>.error(const UnauthorizedError());
+    }
+    if (_refreshInFlight != null && _refreshInFlightEpoch == targetEpoch) {
+      return _refreshInFlight!;
+    }
+    late final Future<void> created;
+    created = _refreshToken(targetEpoch).whenComplete(() {
+      if (identical(_refreshInFlight, created)) {
+        _refreshInFlight = null;
+        _refreshInFlightEpoch = null;
+      }
     });
+    _refreshInFlightEpoch = targetEpoch;
+    _refreshInFlight = created;
+    return created;
   }
 
   Future<void> _refreshToken(int epoch) async {
+    if (epoch != _authEpoch) throw const UnauthorizedError();
     final prefs = await SharedPreferences.getInstance();
+    if (epoch != _authEpoch) throw const UnauthorizedError();
     if (prefs.getBool(SharedPreferenceConstants.isLoggedIn) != true) {
       throw const UnauthorizedError();
     }
@@ -697,7 +785,7 @@ class HttpApiService {
 
       final tokens = await _authService.refreshToken(refreshToken);
       if (epoch != _authEpoch) throw const UnauthorizedError();
-      setAuthHeader(tokens.accessToken);
+      setAuthHeaderForEpoch(tokens.accessToken, epoch);
     } on RefreshTokenError {
       await recoverRejectedSession(epoch);
       rethrow;

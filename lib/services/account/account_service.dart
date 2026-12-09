@@ -278,6 +278,14 @@ class AccountService {
         SharedPreferenceConstants.serverUserId,
       );
       await _setAccountFlag(_replacementPendingKey, true);
+      try {
+        await _revokePushToken?.call();
+      } catch (e) {
+        dev.log(
+          '[ACCOUNT_SERVICE] Push revoke on local deletion failed: $e',
+          level: 800,
+        );
+      }
       _httpApiService.clearAuthHeader();
       await _clearSocial?.call();
       await _authRepository.signOutLocally();

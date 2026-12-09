@@ -4,6 +4,7 @@ import 'package:medito/constants/constants.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/bardo/bardo_entry.dart';
 import 'package:medito/providers/bardo/bardo_provider.dart';
+import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/utils/bardo_cycle.dart';
 import 'package:medito/utils/utils.dart';
 import 'package:medito/views/bardo/bardo_create_sheet.dart';
@@ -35,6 +36,41 @@ class BardoListView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final bardoEnabled = ref.watch(featuresProvider.select((f) => f.bardo));
+    if (!bardoEnabled) {
+      return Scaffold(
+        appBar: AppBar(title: Text(l10n.bardoTitle)),
+        body: AdaptivePageBody(
+          maxWidth: 760,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(padding24),
+              child: Column(
+                key: const ValueKey('bardo_feature_disabled'),
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.wb_twilight_outlined,
+                    size: 48,
+                    color: context.brandAccent,
+                  ),
+                  const SizedBox(height: padding16),
+                  Text(
+                    l10n.bardoEmpty,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: 18,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     final entriesAsync = ref.watch(bardoEntriesProvider);
     final now = ref.watch(bardoClockProvider)();
 
@@ -42,8 +78,10 @@ class BardoListView extends ConsumerWidget {
       appBar: AppBar(title: Text(l10n.bardoTitle)),
       floatingActionButton: FloatingActionButton.extended(
         key: const ValueKey('bardo_add_button'),
-        onPressed: () =>
-            showBardoCreateSheet(context, initialTimezone: initialTimezone),
+        onPressed: () {
+          if (!ref.read(featuresProvider).bardo) return;
+          showBardoCreateSheet(context, initialTimezone: initialTimezone);
+        },
         icon: const Icon(Icons.add),
         label: Text(l10n.bardoAddButton),
       ),
@@ -158,6 +196,7 @@ class BardoEntryCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context)!;
     final theme = Theme.of(context);
+    final bardoEnabled = ref.watch(featuresProvider.select((f) => f.bardo));
     final stage = entry.stageAt(now);
     final isTransitionDay = stage?.isTransitionDay ?? false;
     final accent = context.brandAccent;
@@ -292,17 +331,20 @@ class BardoEntryCard extends ConsumerWidget {
                     style: FilledButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
-                    onPressed: () async {
-                      try {
-                        await ref
-                            .read(bardoEntriesProvider.notifier)
-                            .dedicateMerit(entry.id);
-                      } catch (_) {
-                        if (context.mounted) {
-                          showSnackBar(context, l10n.socialTryAgain);
-                        }
-                      }
-                    },
+                    onPressed: !bardoEnabled
+                        ? null
+                        : () async {
+                            if (!ref.read(featuresProvider).bardo) return;
+                            try {
+                              await ref
+                                  .read(bardoEntriesProvider.notifier)
+                                  .dedicateMerit(entry.id);
+                            } catch (_) {
+                              if (context.mounted) {
+                                showSnackBar(context, l10n.socialTryAgain);
+                              }
+                            }
+                          },
                     icon: const Icon(Icons.volunteer_activism_outlined),
                     label: Text(
                       l10n.bardoDedicateButton,

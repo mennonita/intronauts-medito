@@ -35,17 +35,32 @@ final subscriptionPurchaseClientProvider = Provider<SubscriptionPurchaseClient>(
   },
 );
 
+/// Reloj inyectable para expiración de compras/restauraciones pendientes.
+final subscriptionClockProvider = Provider<DateTime Function()>(
+  (_) => DateTime.now,
+);
+
+class _EntitlementSyncSignal {
+  int count = 0;
+}
+
+final _entitlementSyncSignalProvider = Provider<_EntitlementSyncSignal>(
+  (_) => _EntitlementSyncSignal(),
+);
+
 /// Servicio principal de suscripciones con refresco obligatorio contra backend.
 final subscriptionServiceProvider = Provider<SubscriptionService>((ref) {
   final brand = ref.watch(subscriptionBrandProvider);
   final httpClient = ref.watch(httpApiServiceProvider);
   final purchaseClient = ref.watch(subscriptionPurchaseClientProvider);
+  final syncSignal = ref.watch(_entitlementSyncSignalProvider);
 
   return SubscriptionService(
     httpClient: httpClient,
     purchaseClient: purchaseClient,
     brand: brand,
     onEntitlementsChanged: () {
+      syncSignal.count++;
       if (!ref.mounted) return;
       ref.invalidate(meProvider);
       ref.invalidate(tracksProvider);
@@ -62,6 +77,7 @@ class SubscriptionState extends Equatable {
     this.isSandbox = false,
     this.errorMessage,
     this.selectedProductId,
+    this.pendingUserId,
     this.restoreFoundNone = false,
     this.actionSequence = 0,
   });
@@ -72,6 +88,7 @@ class SubscriptionState extends Equatable {
       actionState = PurchaseActionState.idle,
       errorMessage = null,
       selectedProductId = null,
+      pendingUserId = null,
       restoreFoundNone = false,
       actionSequence = 0;
 
@@ -82,6 +99,9 @@ class SubscriptionState extends Equatable {
   final String? errorMessage;
   final String? selectedProductId;
 
+  /// Identificador de cuenta al que pertenece un estado [PurchaseActionState.pending].
+  final String? pendingUserId;
+
   /// `true` cuando la última restauración terminó correctamente pero la tienda
   /// y el servidor no reportaron compras activas.
   final bool restoreFoundNone;
@@ -91,6 +111,13 @@ class SubscriptionState extends Equatable {
   final int actionSequence;
 
   bool get isEntitled => status.isEntitled;
+
+  bool hasPendingFor(String userId) {
+    final normalized = userId.trim();
+    return actionState == PurchaseActionState.pending &&
+        normalized.isNotEmpty &&
+        pendingUserId == normalized;
+  }
 
   bool get isBusy =>
       actionState == PurchaseActionState.loading ||
@@ -115,6 +142,8 @@ class SubscriptionState extends Equatable {
     bool clearErrorMessage = false,
     String? selectedProductId,
     bool clearSelectedProductId = false,
+    String? pendingUserId,
+    bool clearPendingUserId = false,
     bool? restoreFoundNone,
     int? actionSequence,
   }) {
@@ -129,6 +158,9 @@ class SubscriptionState extends Equatable {
       selectedProductId: clearSelectedProductId
           ? null
           : (selectedProductId ?? this.selectedProductId),
+      pendingUserId: clearPendingUserId
+          ? null
+          : (pendingUserId ?? this.pendingUserId),
       restoreFoundNone: restoreFoundNone ?? this.restoreFoundNone,
       actionSequence: actionSequence ?? this.actionSequence,
     );
@@ -142,6 +174,7 @@ class SubscriptionState extends Equatable {
     isSandbox,
     errorMessage,
     selectedProductId,
+    pendingUserId,
     restoreFoundNone,
     actionSequence,
   ];
@@ -149,6 +182,66 @@ class SubscriptionState extends Equatable {
 
 /// Controlador Riverpod de suscripciones, compras y restauración.
 class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
+  static const Duration pendingTimeout = Duration(minutes: 15);
+
+  String? _pendingUserId;
+  bool _pendingFromRestore = false;
+  DateTime? _pendingStartedAt;
+  String? _lastConfiguredUserId;
+  int _pendingEpoch = 0;
+  int _refreshSeq = 0;
+  int _lastCompletedRefreshSeq = 0;
+
+  static bool _isTerminalFailureStatus(SubscriptionStatus status) {
+    if (status.isEntitled) return false;
+    final normalized = status.status.trim().toLowerCase();
+    return normalized == 'expired' ||
+        normalized == 'revoked' ||
+        normalized == 'cancelled' ||
+        normalized == 'canceled' ||
+        normalized == 'billing_issue' ||
+        normalized == 'failed' ||
+        normalized == 'refunded';
+  }
+
+  void _clearPendingTracking() {
+    _pendingEpoch++;
+    _pendingUserId = null;
+    _pendingFromRestore = false;
+    _pendingStartedAt = null;
+  }
+
+  void _setPendingTracking(String userId, {required bool fromRestore}) {
+    _pendingEpoch++;
+    _pendingUserId = userId;
+    _pendingFromRestore = fromRestore;
+    _pendingStartedAt = ref.read(subscriptionClockProvider)();
+  }
+
+  bool _isPendingActiveFor(String userId) {
+    final normalized = userId.trim();
+    return normalized.isNotEmpty && _pendingUserId == normalized;
+  }
+
+  bool _isPendingExpired() {
+    final startedAt = _pendingStartedAt;
+    if (startedAt == null) return false;
+    return ref.read(subscriptionClockProvider)().difference(startedAt) >=
+        pendingTimeout;
+  }
+
+  bool _isStoreIdentityVerified(
+    SubscriptionPurchaseClient purchaseClient,
+    String expectedUserId,
+  ) {
+    final normalized = expectedUserId.trim();
+    if (normalized.isEmpty) return false;
+    if (purchaseClient is RevenueCatPurchaseClient) {
+      return purchaseClient.isIdentityVerifiedFor(normalized);
+    }
+    return true;
+  }
+
   @override
   Future<SubscriptionState> build() async {
     // Vincula el estado de suscripción al usuario activo (limpia al cambiar/borrar cuenta).
@@ -157,22 +250,81 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     );
     final service = ref.watch(subscriptionServiceProvider);
     if (service.isBlockedByBrand) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
       return const SubscriptionState.inactive(isSandbox: false);
     }
 
-    if (watchedUserId.isNotEmpty) {
-      await service.configure(appUserId: watchedUserId);
+    if (_lastConfiguredUserId != null &&
+        _lastConfiguredUserId != watchedUserId) {
+      _clearPendingTracking();
     }
+
+    if (watchedUserId.isEmpty) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      await service.logOut();
+      final products = await service.fetchProducts();
+      return SubscriptionState(
+        status: SubscriptionStatus.inactive,
+        products: products,
+        actionState: PurchaseActionState.idle,
+        isSandbox: service.isSandbox,
+        selectedProductId: products.isNotEmpty ? products.first.id : null,
+      );
+    }
+
+    if (_pendingUserId != null && _pendingUserId != watchedUserId) {
+      _clearPendingTracking();
+    }
+
+    await service.configure(appUserId: watchedUserId);
+    _lastConfiguredUserId = watchedUserId;
 
     final status = await service.fetchStatus();
     final products = await service.fetchProducts();
+    _lastCompletedRefreshSeq = ++_refreshSeq;
+
+    final previous = state.value;
+    final previousSequence = previous?.actionSequence ?? 0;
+    final wasPendingForUser = _isPendingActiveFor(watchedUserId);
+
+    PurchaseActionState actionState = PurchaseActionState.idle;
+    String? pendingUserId;
+    String? errorMessage;
+    var actionSequence = previousSequence;
+
+    if (status.isEntitled) {
+      if (wasPendingForUser) {
+        actionState = _pendingFromRestore
+            ? PurchaseActionState.restored
+            : PurchaseActionState.purchased;
+        actionSequence = previousSequence + 1;
+      }
+      _clearPendingTracking();
+    } else if (wasPendingForUser) {
+      if (_isTerminalFailureStatus(status) || _isPendingExpired()) {
+        _clearPendingTracking();
+        actionState = PurchaseActionState.error;
+        errorMessage = _isTerminalFailureStatus(status)
+            ? status.status
+            : 'pending_expired';
+        actionSequence = previousSequence + 1;
+      } else {
+        actionState = PurchaseActionState.pending;
+        pendingUserId = watchedUserId;
+      }
+    }
 
     return SubscriptionState(
       status: status,
       products: products,
-      actionState: PurchaseActionState.idle,
+      actionState: actionState,
       isSandbox: service.isSandbox,
+      errorMessage: errorMessage,
       selectedProductId: products.isNotEmpty ? products.first.id : null,
+      pendingUserId: pendingUserId,
+      actionSequence: actionSequence,
     );
   }
 
@@ -182,6 +334,23 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     } catch (_) {
       return '';
     }
+  }
+
+  /// Permite al usuario descartar o cancelar explícitamente el estado pendiente.
+  void dismissPending() {
+    _clearPendingTracking();
+    final current = state.value;
+    if (current == null || current.actionState != PurchaseActionState.pending) {
+      return;
+    }
+    state = AsyncData(
+      current.copyWith(
+        actionState: PurchaseActionState.idle,
+        clearPendingUserId: true,
+        clearErrorMessage: true,
+        restoreFoundNone: false,
+      ),
+    );
   }
 
   void selectProduct(String productId) {
@@ -200,14 +369,69 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
   }
 
   Future<void> refresh() async {
+    final refreshSeq = ++_refreshSeq;
     final service = ref.read(subscriptionServiceProvider);
     if (service.isBlockedByBrand) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      _lastCompletedRefreshSeq = refreshSeq;
       state = const AsyncData(SubscriptionState.inactive(isSandbox: false));
       return;
     }
 
     final previous = state.value;
-    if (previous != null) {
+    final userId = _readCurrentUserId();
+
+    if (_lastConfiguredUserId != null && _lastConfiguredUserId != userId) {
+      _clearPendingTracking();
+    }
+
+    if (userId.isEmpty) {
+      _clearPendingTracking();
+      final startEpoch = _pendingEpoch;
+      _lastConfiguredUserId = null;
+      await service.logOut();
+      if (!ref.mounted) return;
+      final products = await service.fetchProducts();
+      if (!ref.mounted) return;
+      if (_readCurrentUserId().isNotEmpty ||
+          startEpoch != _pendingEpoch ||
+          refreshSeq < _lastCompletedRefreshSeq) {
+        return;
+      }
+      _lastCompletedRefreshSeq = refreshSeq;
+      final latestBase = state.value ?? previous ?? const SubscriptionState();
+      final selectedStillValid =
+          latestBase.selectedProductId != null &&
+          products.any((p) => p.id == latestBase.selectedProductId);
+      final selectedId = selectedStillValid
+          ? latestBase.selectedProductId
+          : (products.isNotEmpty ? products.first.id : null);
+      state = AsyncData(
+        latestBase.copyWith(
+          status: SubscriptionStatus.inactive,
+          products: products,
+          actionState: PurchaseActionState.idle,
+          isSandbox: service.isSandbox,
+          selectedProductId: selectedId,
+          clearSelectedProductId: selectedId == null,
+          clearPendingUserId: true,
+          clearErrorMessage: true,
+          restoreFoundNone: false,
+        ),
+      );
+      return;
+    }
+
+    final wasPendingForUser =
+        _isPendingActiveFor(userId) || (previous?.hasPendingFor(userId) ?? false);
+    if (wasPendingForUser && _pendingUserId != userId) {
+      _pendingUserId = userId;
+      _pendingStartedAt ??= ref.read(subscriptionClockProvider)();
+    }
+    final startEpoch = _pendingEpoch;
+
+    if (previous != null && !wasPendingForUser) {
       state = AsyncData(
         previous.copyWith(
           actionState: PurchaseActionState.loading,
@@ -218,43 +442,116 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     }
 
     try {
-      final userId = _readCurrentUserId();
-      if (userId.isNotEmpty) {
-        await service.configure(appUserId: userId);
+      await service.configure(appUserId: userId);
+      if (!ref.mounted) return;
+      if (_readCurrentUserId() != userId ||
+          startEpoch != _pendingEpoch ||
+          refreshSeq < _lastCompletedRefreshSeq) {
+        return;
       }
+      _lastConfiguredUserId = userId;
 
       final status = await service.fetchStatus();
       final products = await service.fetchProducts();
       if (!ref.mounted) return;
 
+      // Descarta resultados rezagados si cambió la cuenta, avanzó la época
+      // de estado pendiente (p.ej. dismissPending o confirmación activa) o un
+      // refresco más reciente ya completó.
+      if (_readCurrentUserId() != userId ||
+          startEpoch != _pendingEpoch ||
+          refreshSeq < _lastCompletedRefreshSeq) {
+        return;
+      }
+
+      final base = state.value ?? previous ?? const SubscriptionState();
       final selectedStillValid =
-          previous?.selectedProductId != null &&
-          products.any((p) => p.id == previous!.selectedProductId);
+          base.selectedProductId != null &&
+          products.any((p) => p.id == base.selectedProductId);
       final selectedId = selectedStillValid
-          ? previous!.selectedProductId
+          ? base.selectedProductId
           : (products.isNotEmpty ? products.first.id : null);
 
+      PurchaseActionState nextActionState = PurchaseActionState.idle;
+      String? nextPendingUserId;
+      bool clearPending = true;
+      String? nextError;
+      bool clearError = true;
+      var nextSequence = base.actionSequence;
+
+      if (status.isEntitled) {
+        if (wasPendingForUser) {
+          final fromRestore = _pendingFromRestore;
+          _clearPendingTracking();
+          ref.invalidate(meProvider);
+          ref.invalidate(tracksProvider);
+          nextActionState = fromRestore
+              ? PurchaseActionState.restored
+              : PurchaseActionState.purchased;
+          nextSequence = base.actionSequence + 1;
+        } else {
+          _clearPendingTracking();
+        }
+      } else if (wasPendingForUser) {
+        if (_isTerminalFailureStatus(status) || _isPendingExpired()) {
+          _clearPendingTracking();
+          nextActionState = PurchaseActionState.error;
+          nextError = _isTerminalFailureStatus(status)
+              ? status.status
+              : 'pending_expired';
+          clearError = false;
+          nextSequence = base.actionSequence + 1;
+        } else {
+          // Mantiene estado pendiente entre múltiples reanudaciones hasta
+          // confirmación del webhook, fallo terminal/expiración o cancelación.
+          nextActionState = PurchaseActionState.pending;
+          nextPendingUserId = userId;
+          clearPending = false;
+        }
+      }
+
+      _lastCompletedRefreshSeq = refreshSeq;
       state = AsyncData(
-        (previous ?? const SubscriptionState()).copyWith(
+        base.copyWith(
           status: status,
           products: products,
-          actionState: PurchaseActionState.idle,
+          actionState: nextActionState,
           isSandbox: service.isSandbox,
           selectedProductId: selectedId,
           clearSelectedProductId: selectedId == null,
-          clearErrorMessage: true,
+          pendingUserId: nextPendingUserId,
+          clearPendingUserId: clearPending,
+          errorMessage: nextError,
+          clearErrorMessage: clearError,
           restoreFoundNone: false,
+          actionSequence: nextSequence,
         ),
       );
     } catch (e, stackTrace) {
       AppLogger.w('SUBSCRIPTION', 'Error refreshing subscription state: $e');
       if (!ref.mounted) return;
-      if (previous != null) {
+      if (_readCurrentUserId() != userId ||
+          startEpoch != _pendingEpoch ||
+          refreshSeq < _lastCompletedRefreshSeq) {
+        return;
+      }
+      _lastCompletedRefreshSeq = refreshSeq;
+      final base = state.value ?? previous;
+      if (wasPendingForUser && base != null) {
         state = AsyncData(
-          previous.copyWith(
+          base.copyWith(
+            actionState: PurchaseActionState.pending,
+            pendingUserId: userId,
+            clearErrorMessage: true,
+            restoreFoundNone: false,
+          ),
+        );
+      } else if (base != null) {
+        state = AsyncData(
+          base.copyWith(
             actionState: PurchaseActionState.error,
             errorMessage: 'refresh_failed',
-            actionSequence: previous.actionSequence + 1,
+            actionSequence: base.actionSequence + 1,
           ),
         );
       } else {
@@ -287,6 +584,28 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       return const PurchaseOutcome.failed('no_product_selected');
     }
 
+    // Exige una cuenta activa y autenticada antes de tocar la tienda.
+    final activeUserId = _readCurrentUserId();
+    if (activeUserId.isEmpty) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      await service.logOut();
+      if (!ref.mounted) {
+        return const PurchaseOutcome.failed('unauthenticated_user');
+      }
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'unauthenticated_user',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return const PurchaseOutcome.failed('unauthenticated_user');
+    }
+
+    _pendingEpoch++;
     state = AsyncData(
       current.copyWith(
         actionState: PurchaseActionState.purchasing,
@@ -295,58 +614,93 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       ),
     );
 
-    // Confirma identidad activa en la tienda antes de comprar (evita atribución a cuenta anterior).
-    final activeUserId = _readCurrentUserId();
-    if (activeUserId.isNotEmpty) {
-      await service.configure(appUserId: activeUserId);
+    // Confirma identidad activa y verificada en tienda antes de comprar.
+    await service.configure(appUserId: activeUserId);
+    if (!ref.mounted) return PurchaseOutcome.cancelled;
+
+    final purchaseClient = ref.read(subscriptionPurchaseClientProvider);
+    if (_readCurrentUserId() != activeUserId ||
+        !_isStoreIdentityVerified(purchaseClient, activeUserId)) {
+      _clearPendingTracking();
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'store_identity_unverified',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return const PurchaseOutcome.failed('store_identity_unverified');
     }
+    _lastConfiguredUserId = activeUserId;
 
     final outcome = await service.purchase(product);
     if (!ref.mounted) return outcome;
+    if (_readCurrentUserId() != activeUserId) {
+      _clearPendingTracking();
+      return PurchaseOutcome.cancelled;
+    }
 
     final refreshedStatus = service.currentStatus;
     final nextSequence = current.actionSequence + 1;
 
     switch (outcome) {
       case PurchaseOutcomePurchased():
-        ref.invalidate(meProvider);
-        ref.invalidate(tracksProvider);
-        // Si el webhook aún no confirma el acceso en el servidor, mostramos estado pendiente.
+        // Si el webhook aún no confirma el acceso en el servidor, mostramos estado pendiente
+        // ligado al usuario activo (sobrevive a la invalidación de meProvider).
         final effectiveAction = refreshedStatus.isEntitled
             ? PurchaseActionState.purchased
             : PurchaseActionState.pending;
+        if (effectiveAction == PurchaseActionState.pending) {
+          _setPendingTracking(activeUserId, fromRestore: false);
+        } else {
+          _clearPendingTracking();
+        }
         state = AsyncData(
           current.copyWith(
             status: refreshedStatus,
             actionState: effectiveAction,
+            pendingUserId: effectiveAction == PurchaseActionState.pending
+                ? activeUserId
+                : null,
+            clearPendingUserId: effectiveAction != PurchaseActionState.pending,
             clearErrorMessage: true,
             restoreFoundNone: false,
             actionSequence: nextSequence,
           ),
         );
+        ref.invalidate(meProvider);
+        ref.invalidate(tracksProvider);
       case PurchaseOutcomeCancelled():
+        _clearPendingTracking();
         state = AsyncData(
           current.copyWith(
             actionState: PurchaseActionState.cancelled,
+            clearPendingUserId: true,
             clearErrorMessage: true,
             restoreFoundNone: false,
             actionSequence: nextSequence,
           ),
         );
       case PurchaseOutcomePending():
+        _setPendingTracking(activeUserId, fromRestore: false);
         state = AsyncData(
           current.copyWith(
             actionState: PurchaseActionState.pending,
+            pendingUserId: activeUserId,
             clearErrorMessage: true,
             restoreFoundNone: false,
             actionSequence: nextSequence,
           ),
         );
       case PurchaseOutcomeFailed(:final message):
+        _clearPendingTracking();
         state = AsyncData(
           current.copyWith(
             actionState: PurchaseActionState.error,
             errorMessage: message,
+            clearPendingUserId: true,
             restoreFoundNone: false,
             actionSequence: nextSequence,
           ),
@@ -367,6 +721,26 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       return false;
     }
 
+    // Exige cuenta activa y autenticada antes de restaurar compras.
+    final activeUserId = _readCurrentUserId();
+    if (activeUserId.isEmpty) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      await service.logOut();
+      if (!ref.mounted) return false;
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'unauthenticated_user',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return false;
+    }
+
+    _pendingEpoch++;
     state = AsyncData(
       current.copyWith(
         actionState: PurchaseActionState.restoring,
@@ -375,37 +749,83 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       ),
     );
 
-    final activeUserId = _readCurrentUserId();
-    if (activeUserId.isNotEmpty) {
-      await service.configure(appUserId: activeUserId);
+    await service.configure(appUserId: activeUserId);
+    if (!ref.mounted) return false;
+
+    final purchaseClient = ref.read(subscriptionPurchaseClientProvider);
+    if (_readCurrentUserId() != activeUserId ||
+        !_isStoreIdentityVerified(purchaseClient, activeUserId)) {
+      _clearPendingTracking();
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'store_identity_unverified',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return false;
     }
+    _lastConfiguredUserId = activeUserId;
+
+    final syncSignal = ref.read(_entitlementSyncSignalProvider);
+    final syncCountBefore = syncSignal.count;
 
     try {
       final restored = await service.restore();
       if (!ref.mounted) return restored;
+      if (_readCurrentUserId() != activeUserId) {
+        _clearPendingTracking();
+        return false;
+      }
 
       final refreshedStatus = service.currentStatus;
       final nextSequence = current.actionSequence + 1;
+      final storeReportedActive =
+          syncSignal.count > syncCountBefore ||
+          (purchaseClient is RevenueCatPurchaseClient &&
+              purchaseClient.lastRestoreFoundActiveEntitlement);
 
       if (restored || refreshedStatus.isEntitled) {
-        ref.invalidate(meProvider);
-        ref.invalidate(tracksProvider);
+        _clearPendingTracking();
         state = AsyncData(
           current.copyWith(
             status: refreshedStatus,
             actionState: PurchaseActionState.restored,
+            clearPendingUserId: true,
             clearErrorMessage: true,
             restoreFoundNone: false,
             actionSequence: nextSequence,
           ),
         );
+        ref.invalidate(meProvider);
+        ref.invalidate(tracksProvider);
         return true;
       }
 
+      if (storeReportedActive) {
+        // La tienda reportó derechos activos pero el webhook aún no actualiza el servidor.
+        _setPendingTracking(activeUserId, fromRestore: true);
+        state = AsyncData(
+          current.copyWith(
+            status: refreshedStatus,
+            actionState: PurchaseActionState.pending,
+            pendingUserId: activeUserId,
+            clearErrorMessage: true,
+            restoreFoundNone: false,
+            actionSequence: nextSequence,
+          ),
+        );
+        return false;
+      }
+
+      _clearPendingTracking();
       state = AsyncData(
         current.copyWith(
           status: refreshedStatus,
           actionState: PurchaseActionState.idle,
+          clearPendingUserId: true,
           clearErrorMessage: true,
           restoreFoundNone: true,
           actionSequence: nextSequence,
@@ -415,10 +835,12 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     } catch (e) {
       AppLogger.w('SUBSCRIPTION', 'Restore purchases failed: $e');
       if (!ref.mounted) return false;
+      _clearPendingTracking();
       state = AsyncData(
         current.copyWith(
           actionState: PurchaseActionState.error,
           errorMessage: 'restore_failed',
+          clearPendingUserId: true,
           restoreFoundNone: false,
           actionSequence: current.actionSequence + 1,
         ),

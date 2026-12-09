@@ -202,4 +202,53 @@ void main() {
     expect(fromServer.selectedParts.first.variantId, 'silence');
     expect(fromServer.pausesMs, [20000]);
   });
+
+  test(
+    'conserva pausa final positiva al serializar y deserializar TrackPreset (AUDIO-01)',
+    () {
+      const withTrailing = TrackPreset(
+        id: 'preset-trailing',
+        name: 'Con silencio final',
+        isLastUsed: false,
+        selectedParts: [
+          SelectedPartChoice(partId: 'refugio', variantId: 'full'),
+          SelectedPartChoice(partId: 'shamatha'),
+          SelectedPartChoice(partId: 'dedicatoria'),
+        ],
+        pausesMs: [10000, 30000, 15000],
+      );
+
+      final serverConfig = withTrailing.toServerConfigJson();
+      expect(serverConfig, {
+        'selectedParts': [
+          {
+            'id': 'refugio',
+            'enabled': true,
+            'variant': 'full',
+            'pauseAfterSeconds': 10,
+          },
+          {
+            'id': 'shamatha',
+            'enabled': true,
+            'variant': 'full',
+            'pauseAfterSeconds': 30,
+          },
+          {
+            'id': 'dedicatoria',
+            'enabled': true,
+            'variant': 'full',
+            'pauseAfterSeconds': 15,
+          },
+        ],
+      });
+
+      final roundTripped = TrackPreset.fromJson({
+        'id': 'preset-trailing',
+        'name': 'Con silencio final',
+        'isLastUsed': false,
+        'config': serverConfig,
+      });
+      expect(roundTripped.pausesMs, [10000, 30000, 15000]);
+    },
+  );
 }

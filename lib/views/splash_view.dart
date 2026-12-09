@@ -5,6 +5,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/svg.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/config/brand_firebase_options.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
@@ -100,6 +101,19 @@ class SplashViewState extends ConsumerState<SplashView>
               'SPLASH',
               'User email after resume: ${auth.getUserEmail()}',
             );
+            final activeUserId =
+                ref.read(meProvider).value?.id.trim() ??
+                ref
+                    .read(sharedPreferencesProvider)
+                    .getString(SharedPreferenceConstants.serverUserId)
+                    ?.trim() ??
+                '';
+            final pushRegistrar = ref.read(pushTokenRegistrarProvider);
+            if (activeUserId.isNotEmpty) {
+              unawaited(pushRegistrar.onSessionReady(activeUserId));
+            } else {
+              unawaited(pushRegistrar.flushPendingRevoke());
+            }
           } catch (e, stackTrace) {
             AppLogger.e(
               'SPLASH',
@@ -534,7 +548,9 @@ class SplashViewState extends ConsumerState<SplashView>
 
       // Kick off payment config fetch in the background so it is ready before
       // the donation screen opens. Errors are handled inside the provider.
-      if (donationsEnabled) ref.read(paymentConfigProvider.future).ignore();
+      if (donationsEnabled && !isCasaTibet) {
+        ref.read(paymentConfigProvider.future).ignore();
+      }
 
       // Initialize user data (don't fail if network is unavailable)
       try {

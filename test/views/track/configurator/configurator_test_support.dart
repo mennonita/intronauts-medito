@@ -220,6 +220,7 @@ Widget configuratorTestApp({
   MemoryPrefs? prefs,
   GlobalKey<NavigatorState>? navigatorKey,
   List<NavigatorObserver> observers = const [],
+  Override? meOverride,
   List<Override> overrides = const [],
 }) => ProviderScope(
   overrides: [
@@ -228,7 +229,8 @@ Widget configuratorTestApp({
     playerProvider.overrideWith(() => player),
     favoritesNotifierProvider.overrideWith(_EmptyFavorites.new),
     tagCatalogProvider.overrideWithValue(TagCatalog.empty),
-    meProvider.overrideWith((ref) async => const MeModel(id: 'signed-in')),
+    meOverride ??
+        meProvider.overrideWith((ref) async => const MeModel(id: 'signed-in')),
     backgroundSoundCatalogProvider.overrideWithValue(
       const BackgroundSoundCatalog(
         sounds: [rain],

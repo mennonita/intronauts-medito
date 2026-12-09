@@ -4,6 +4,8 @@ import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/favorites/favorite_item.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
+import 'package:medito/providers/me/me_provider.dart';
+import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/constants/http/http_constants.dart';
@@ -25,7 +27,12 @@ abstract class FavoritesRepository {
   Future<Map<String, int>> loadRemovedFavorites();
   Future<void> saveRemovedFavorites(Map<String, int> removed);
 
-  /// Forgets this device's copy (favourites and pending removals) without
+  /// Items added on this device that the server has not confirmed yet,
+  /// keyed by item id.
+  Future<Map<String, FavoriteItem>> loadPendingAddedFavorites();
+  Future<void> savePendingAddedFavorites(Map<String, FavoriteItem> added);
+
+  /// Forgets this device's copy (favourites and pending mutations) without
   /// touching the server. Used on sign-out and account switches.
   Future<void> clearLocal();
 }
@@ -33,31 +40,143 @@ abstract class FavoritesRepository {
 class FavoritesRepositoryImpl implements FavoritesRepository {
   final HttpApiService _httpApiService;
   final SharedPreferences _prefs;
+  final String? Function()? _activeUserIdProvider;
   final void Function(List<FavoriteItem> reloaded)? _onStateVersionConflict;
 
   static const stateVersionKey = 'favorites_state_version';
+  static const pendingAddedKey = 'favorites_pending_added';
+  static const scopedKeyPrefix = 'favorites_u_';
+  static const legacyOwnerKey = 'favorites_legacy_owner_user_id';
+  static const _legacySealedSentinel = '__legacy_sealed__';
+  static const _maxConflictRetries = 3;
+
+  static const _baseKeys = <String>[
+    SharedPreferenceConstants.favorites,
+    SharedPreferenceConstants.removedFavorites,
+    pendingAddedKey,
+    SharedPreferenceConstants.favoritesPendingSync,
+    stateVersionKey,
+  ];
 
   FavoritesRepositoryImpl({
     required HttpApiService httpApiService,
     required SharedPreferences prefs,
+    String? Function()? activeUserIdProvider,
     void Function(List<FavoriteItem> reloaded)? onStateVersionConflict,
   }) : _httpApiService = httpApiService,
        _prefs = prefs,
+       _activeUserIdProvider = activeUserIdProvider,
        _onStateVersionConflict = onStateVersionConflict;
 
-  /// Última `stateVersion` confirmada por el servidor para favoritos.
-  int? get stateVersion => _prefs.getInt(stateVersionKey);
+  /// Identificador de la cuenta activa que aísla las claves en SharedPreferences.
+  String? get activeUserId {
+    final provided = _activeUserIdProvider?.call()?.trim();
+    if (provided != null && provided.isNotEmpty) return provided;
+    final serverId = _prefs
+        .getString(SharedPreferenceConstants.serverUserId)
+        ?.trim();
+    if (serverId != null && serverId.isNotEmpty) return serverId;
+    final localId = _prefs.getString(SharedPreferenceConstants.userId)?.trim();
+    if (localId != null && localId.isNotEmpty) return localId;
+    return null;
+  }
 
-  Future<void> _persistStateVersion(Map<String, dynamic> response) async {
+  static String scopedKeyFor(String baseKey, String userId) =>
+      '$scopedKeyPrefix${userId}_$baseKey';
+
+  /// Impide que una cuenta recuperada o cambiada herede claves heredadas sin ámbito
+  /// pertenecientes a la cuenta anónima previa.
+  static Future<void> sealLegacyFavoritesForAccountSwitch(
+    SharedPreferences prefs, {
+    String? previousUserId,
+  }) async {
+    if (prefs.containsKey(legacyOwnerKey)) return;
+    final trimmed = previousUserId?.trim();
+    await prefs.setString(
+      legacyOwnerKey,
+      (trimmed != null && trimmed.isNotEmpty) ? trimmed : _legacySealedSentinel,
+    );
+  }
+
+  bool _hasScopedKeysForOtherUser(String userId) {
+    final ownPrefix = '$scopedKeyPrefix${userId}_';
+    for (final key in _prefs.getKeys()) {
+      if (key.startsWith(scopedKeyPrefix) && !key.startsWith(ownPrefix)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  bool _canFallbackToLegacyFor(String userId) {
+    final owner = _prefs.getString(legacyOwnerKey)?.trim();
+    if (owner != null && owner.isNotEmpty) {
+      return owner == userId;
+    }
+    if (_hasScopedKeysForOtherUser(userId)) {
+      return false;
+    }
+    final localId = _prefs.getString(SharedPreferenceConstants.userId)?.trim();
+    if (localId != null && localId.isNotEmpty && userId != localId) {
+      return false;
+    }
+    return true;
+  }
+
+  String? _resolveReadKey(String baseKey, {String? userId}) {
+    final resolvedUser = userId ?? activeUserId;
+    if (resolvedUser == null) return baseKey;
+    final scoped = scopedKeyFor(baseKey, resolvedUser);
+    if (_prefs.containsKey(scoped)) return scoped;
+    if (_canFallbackToLegacyFor(resolvedUser) && _prefs.containsKey(baseKey)) {
+      return baseKey;
+    }
+    return null;
+  }
+
+  String _writeKeyFor(String baseKey, {String? userId}) {
+    final resolvedUser = userId ?? activeUserId;
+    if (resolvedUser == null) return baseKey;
+    return scopedKeyFor(baseKey, resolvedUser);
+  }
+
+  Future<void> _claimLegacyOwnerIfUnset(String? userId) async {
+    if (userId == null || _prefs.containsKey(legacyOwnerKey)) return;
+    final owner = _canFallbackToLegacyFor(userId)
+        ? userId
+        : _legacySealedSentinel;
+    await _prefs.setString(legacyOwnerKey, owner);
+  }
+
+  /// Última `stateVersion` confirmada por el servidor para favoritos.
+  int? get stateVersion => _stateVersionFor(activeUserId);
+
+  int? _stateVersionFor(String? userId) {
+    final key = _resolveReadKey(stateVersionKey, userId: userId);
+    if (key == null) return null;
+    return _prefs.getInt(key);
+  }
+
+  Future<void> _persistStateVersion(
+    Map<String, dynamic> response, {
+    String? userId,
+  }) async {
     final raw = response['stateVersion'] ?? response['state_version'];
     if (raw is num && raw.toInt() >= 0) {
-      await _prefs.setInt(stateVersionKey, raw.toInt());
+      final resolvedUser = userId ?? activeUserId;
+      await _claimLegacyOwnerIfUnset(resolvedUser);
+      await _prefs.setInt(
+        _writeKeyFor(stateVersionKey, userId: resolvedUser),
+        raw.toInt(),
+      );
     }
   }
 
   @override
   Future<List<FavoriteItem>> loadFavorites() async {
-    final favoritesJson = _prefs.getString(SharedPreferenceConstants.favorites);
+    final key = _resolveReadKey(SharedPreferenceConstants.favorites);
+    if (key == null) return [];
+    final favoritesJson = _prefs.getString(key);
     if (favoritesJson == null) return [];
 
     final List<dynamic> jsonList = json.decode(favoritesJson);
@@ -66,18 +185,20 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
 
   @override
   Future<void> saveFavorites(List<FavoriteItem> favorites) async {
+    final resolvedUser = activeUserId;
+    await _claimLegacyOwnerIfUnset(resolvedUser);
     final jsonList = favorites.map((item) => item.toJson()).toList();
     await _prefs.setString(
-      SharedPreferenceConstants.favorites,
+      _writeKeyFor(SharedPreferenceConstants.favorites, userId: resolvedUser),
       json.encode(jsonList),
     );
   }
 
   @override
   Future<Map<String, int>> loadRemovedFavorites() async {
-    final removedJson = _prefs.getString(
-      SharedPreferenceConstants.removedFavorites,
-    );
+    final key = _resolveReadKey(SharedPreferenceConstants.removedFavorites);
+    if (key == null) return {};
+    final removedJson = _prefs.getString(key);
     if (removedJson == null) return {};
 
     final Map<String, dynamic> decoded = json.decode(removedJson);
@@ -86,46 +207,123 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
 
   @override
   Future<void> saveRemovedFavorites(Map<String, int> removed) async {
+    final resolvedUser = activeUserId;
+    await _claimLegacyOwnerIfUnset(resolvedUser);
+    final key = _writeKeyFor(
+      SharedPreferenceConstants.removedFavorites,
+      userId: resolvedUser,
+    );
     if (removed.isEmpty) {
-      await _prefs.remove(SharedPreferenceConstants.removedFavorites);
+      if (resolvedUser != null &&
+          _canFallbackToLegacyFor(resolvedUser) &&
+          _prefs.containsKey(SharedPreferenceConstants.removedFavorites)) {
+        await _prefs.setString(key, '{}');
+        return;
+      }
+      await _prefs.remove(key);
       return;
     }
-    await _prefs.setString(
-      SharedPreferenceConstants.removedFavorites,
-      json.encode(removed),
-    );
+    await _prefs.setString(key, json.encode(removed));
   }
 
   @override
-  bool get hasPendingSync =>
-      _prefs.getBool(SharedPreferenceConstants.favoritesPendingSync) == true;
+  Future<Map<String, FavoriteItem>> loadPendingAddedFavorites() async {
+    final key = _resolveReadKey(pendingAddedKey);
+    if (key == null) return {};
+    final addedJson = _prefs.getString(key);
+    if (addedJson == null) return {};
+
+    final decoded = json.decode(addedJson);
+    if (decoded is! Map<String, dynamic>) return {};
+    final result = <String, FavoriteItem>{};
+    for (final entry in decoded.entries) {
+      if (entry.value is Map) {
+        result[entry.key] = FavoriteItem.fromJson(
+          (entry.value as Map).cast<String, dynamic>(),
+        );
+      }
+    }
+    return result;
+  }
+
+  @override
+  Future<void> savePendingAddedFavorites(
+    Map<String, FavoriteItem> added,
+  ) async {
+    final resolvedUser = activeUserId;
+    await _claimLegacyOwnerIfUnset(resolvedUser);
+    final key = _writeKeyFor(pendingAddedKey, userId: resolvedUser);
+    if (added.isEmpty) {
+      if (resolvedUser != null &&
+          _canFallbackToLegacyFor(resolvedUser) &&
+          _prefs.containsKey(pendingAddedKey)) {
+        await _prefs.setString(key, '{}');
+        return;
+      }
+      await _prefs.remove(key);
+      return;
+    }
+    final encoded = <String, dynamic>{
+      for (final entry in added.entries) entry.key: entry.value.toJson(),
+    };
+    await _prefs.setString(key, json.encode(encoded));
+  }
+
+  @override
+  bool get hasPendingSync {
+    final key = _resolveReadKey(SharedPreferenceConstants.favoritesPendingSync);
+    if (key == null) return false;
+    return _prefs.getBool(key) == true;
+  }
 
   @override
   Future<void> setPendingSync(bool pending) async {
-    final saved = pending
-        ? await _prefs.setBool(
-            SharedPreferenceConstants.favoritesPendingSync,
-            true,
-          )
-        : await _prefs.remove(SharedPreferenceConstants.favoritesPendingSync);
+    final resolvedUser = activeUserId;
+    await _claimLegacyOwnerIfUnset(resolvedUser);
+    final key = _writeKeyFor(
+      SharedPreferenceConstants.favoritesPendingSync,
+      userId: resolvedUser,
+    );
+    final bool saved;
+    if (pending) {
+      saved = await _prefs.setBool(key, true);
+    } else if (resolvedUser != null &&
+        _canFallbackToLegacyFor(resolvedUser) &&
+        _prefs.containsKey(SharedPreferenceConstants.favoritesPendingSync)) {
+      saved = await _prefs.setBool(key, false);
+    } else {
+      saved = await _prefs.remove(key);
+    }
     if (!saved) throw StateError('Could not save favorites sync status');
   }
 
   @override
   Future<void> clearLocal() async {
-    await _prefs.remove(SharedPreferenceConstants.favorites);
-    await _prefs.remove(SharedPreferenceConstants.removedFavorites);
-    await _prefs.remove(stateVersionKey);
+    final resolvedUser = activeUserId;
+    if (resolvedUser != null) {
+      for (final base in _baseKeys) {
+        await _prefs.remove(scopedKeyFor(base, resolvedUser));
+      }
+    }
+    if (resolvedUser == null || _canFallbackToLegacyFor(resolvedUser)) {
+      for (final base in _baseKeys) {
+        await _prefs.remove(base);
+      }
+    }
     await setPendingSync(false);
   }
 
   @override
   Future<List<FavoriteItem>> loadFavoritesFromServer() async {
+    final startUserId = activeUserId;
     try {
       final response = await _httpApiService.getRequest(
         HTTPConstants.favorites,
       );
-      await _persistStateVersion(response);
+      if (activeUserId != startUserId) {
+        throw const UnauthorizedError();
+      }
+      await _persistStateVersion(response, userId: startUserId);
       final List<dynamic> jsonList = response['results'] as List<dynamic>;
       final List<FavoriteItemDto> dtos = jsonList
           .map((json) => FavoriteItemDto.fromJson(json))
@@ -137,9 +335,8 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
     }
   }
 
-  @override
-  Future<void> syncWithServer(List<FavoriteItem> favorites) async {
-    final itemsPayload = favorites
+  List<Map<String, dynamic>> _encodeItemsPayload(List<FavoriteItem> favorites) {
+    return favorites
         .map(
           (item) => {
             'id': item.id,
@@ -148,59 +345,190 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
           },
         )
         .toList();
-    final expectedVersion = stateVersion;
-    final dynamic requestBody = expectedVersion == null
-        ? itemsPayload
-        : {'items': itemsPayload, 'stateVersion': expectedVersion};
-
-    try {
-      // The server stores only id/type/timestamp and looks titles up from
-      // content itself, so display text is never sent.
-      final response = await _httpApiService.postRequest(
-        HTTPConstants.favorites,
-        body: requestBody,
-      );
-      await _persistStateVersion(response);
-    } on ApiRejectedError catch (e) {
-      if (e.statusCode == 409 && e.code == 'state_version_conflict') {
-        AppLogger.w(
-          'FAVORITES',
-          'state_version_conflict al sincronizar favoritos; recargando estado del servidor',
-        );
-        await _reloadAfterVersionConflict();
-        return;
-      }
-      AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
-      rethrow;
-    } on ConflictError {
-      AppLogger.w(
-        'FAVORITES',
-        'Conflicto 409 al sincronizar favoritos; recargando estado del servidor',
-      );
-      await _reloadAfterVersionConflict();
-      return;
-    } catch (e) {
-      AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
-      rethrow;
-    }
   }
 
-  Future<void> _reloadAfterVersionConflict() async {
-    final reloaded = await loadFavoritesFromServer();
-    await saveFavorites(reloaded);
-    await setPendingSync(false);
-    _onStateVersionConflict?.call(reloaded);
+  List<FavoriteItem> _reapplyPendingMutations({
+    required List<FavoriteItem> remote,
+    required Map<String, FavoriteItem> pendingAdded,
+    required Map<String, int> pendingRemoved,
+  }) {
+    final merged = <String, FavoriteItem>{
+      for (final item in remote) item.id: item,
+    };
+    for (final removedId in pendingRemoved.keys) {
+      if (!pendingAdded.containsKey(removedId)) {
+        merged.remove(removedId);
+      }
+    }
+    for (final entry in pendingAdded.entries) {
+      final existing = merged[entry.key];
+      if (existing == null || entry.value.timestamp >= existing.timestamp) {
+        merged[entry.key] = entry.value;
+      }
+    }
+    final result = merged.values.toList()
+      ..sort((a, b) => b.timestamp.compareTo(a.timestamp));
+    return result;
+  }
+
+  Future<bool> _clearConfirmedPendingMutations({
+    required Map<String, FavoriteItem> confirmedAdded,
+    required Map<String, int> confirmedRemoved,
+  }) async {
+    final latestAdded = await loadPendingAddedFavorites();
+    if (confirmedAdded.isNotEmpty && latestAdded.isNotEmpty) {
+      final remainingAdded = Map<String, FavoriteItem>.from(latestAdded)
+        ..removeWhere((id, item) {
+          final confirmed = confirmedAdded[id];
+          return confirmed != null && item.timestamp <= confirmed.timestamp;
+        });
+      if (remainingAdded.length != latestAdded.length) {
+        await savePendingAddedFavorites(remainingAdded);
+      }
+    }
+
+    final latestRemoved = await loadRemovedFavorites();
+    if (confirmedRemoved.isNotEmpty && latestRemoved.isNotEmpty) {
+      final remainingRemoved = Map<String, int>.from(latestRemoved)
+        ..removeWhere((id, removedAt) {
+          final confirmedAt = confirmedRemoved[id];
+          return confirmedAt != null && removedAt <= confirmedAt;
+        });
+      if (remainingRemoved.length != latestRemoved.length) {
+        await saveRemovedFavorites(remainingRemoved);
+      }
+    }
+
+    final afterAdded = await loadPendingAddedFavorites();
+    final afterRemoved = await loadRemovedFavorites();
+    return afterAdded.isNotEmpty || afterRemoved.isNotEmpty;
+  }
+
+  @override
+  Future<void> syncWithServer(List<FavoriteItem> favorites) async {
+    final startUserId = activeUserId;
+    final snapshotAdded = Map<String, FavoriteItem>.from(
+      await loadPendingAddedFavorites(),
+    );
+    final snapshotRemoved = Map<String, int>.from(await loadRemovedFavorites());
+    var candidate = List<FavoriteItem>.of(favorites);
+    var resolvedConflict = false;
+
+    for (var attempt = 0; attempt <= _maxConflictRetries; attempt++) {
+      if (activeUserId != startUserId) return;
+      final itemsPayload = _encodeItemsPayload(candidate);
+      final expectedVersion = _stateVersionFor(startUserId);
+      final dynamic requestBody = expectedVersion == null
+          ? itemsPayload
+          : {'items': itemsPayload, 'stateVersion': expectedVersion};
+
+      try {
+        // The server stores only id/type/timestamp and looks titles up from
+        // content itself, so display text is never sent.
+        final response = await _httpApiService.postRequest(
+          HTTPConstants.favorites,
+          body: requestBody,
+        );
+        if (activeUserId != startUserId) return;
+        await _persistStateVersion(response, userId: startUserId);
+        final hasRemaining = await _clearConfirmedPendingMutations(
+          confirmedAdded: snapshotAdded,
+          confirmedRemoved: snapshotRemoved,
+        );
+        if (activeUserId != startUserId) return;
+        if (resolvedConflict) {
+          await saveFavorites(candidate);
+        }
+        if (!hasRemaining) {
+          await setPendingSync(false);
+        }
+        if (resolvedConflict) {
+          _onStateVersionConflict?.call(candidate);
+        }
+        return;
+      } on ApiRejectedError catch (e) {
+        if (e.statusCode != 409 || e.code != 'state_version_conflict') {
+          AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
+          rethrow;
+        }
+        AppLogger.w(
+          'FAVORITES',
+          'state_version_conflict al sincronizar favoritos; fusionando cambios locales pendientes',
+        );
+      } on ConflictError {
+        AppLogger.w(
+          'FAVORITES',
+          'Conflicto 409 al sincronizar favoritos; fusionando cambios locales pendientes',
+        );
+      } catch (e) {
+        AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
+        rethrow;
+      }
+
+      if (activeUserId != startUserId) return;
+      final remote = await loadFavoritesFromServer();
+      if (activeUserId != startUserId) return;
+      final latestAdded = await loadPendingAddedFavorites();
+      final latestRemoved = await loadRemovedFavorites();
+      if (activeUserId != startUserId) return;
+
+      if (latestAdded.isEmpty && latestRemoved.isEmpty) {
+        await saveFavorites(remote);
+        await setPendingSync(false);
+        _onStateVersionConflict?.call(remote);
+        return;
+      }
+
+      candidate = _reapplyPendingMutations(
+        remote: remote,
+        pendingAdded: latestAdded,
+        pendingRemoved: latestRemoved,
+      );
+      snapshotAdded
+        ..clear()
+        ..addAll(latestAdded);
+      snapshotRemoved
+        ..clear()
+        ..addAll(latestRemoved);
+      resolvedConflict = true;
+      await saveFavorites(candidate);
+      await setPendingSync(true);
+
+      if (attempt == _maxConflictRetries) {
+        throw const ApiRejectedError(
+          statusCode: 409,
+          code: 'state_version_conflict',
+        );
+      }
+    }
   }
 }
 
 @riverpod
 FavoritesRepository favoritesRepository(Ref ref) {
+  String? resolveActiveUserId() {
+    if (!ref.mounted) return null;
+    try {
+      final meAsync = ref.read(meProvider);
+      if (!meAsync.isLoading) {
+        final meId = meAsync.value?.id.trim();
+        if (meId != null && meId.isNotEmpty) return meId;
+      }
+    } catch (_) {
+      // meProvider may not be available in isolated unit tests.
+    }
+    return null;
+  }
+
   return FavoritesRepositoryImpl(
-    httpApiService: HttpApiService(),
+    httpApiService: ref.watch(httpApiServiceProvider),
     prefs: ref.read(sharedPreferencesProvider),
-    onStateVersionConflict: (_) {
+    activeUserIdProvider: resolveActiveUserId,
+    onStateVersionConflict: (reconciled) {
       if (ref.mounted) {
-        ref.invalidate(favoritesNotifierProvider);
+        ref
+            .read(favoritesNotifierProvider.notifier)
+            .applyReconciledFavorites(reconciled);
       }
     },
   );

@@ -49,7 +49,7 @@ jobs:
   # Console's promote button isn't available.
   android-promote:
     name: Android – Promote internal to production
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     environment: prod
     if: github.event_name == 'workflow_dispatch' && inputs.android_promote_to_production
 
@@ -70,7 +70,7 @@ jobs:
 
   android-build:
     name: Android – Build
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     environment: prod
     if: github.event_name != 'workflow_dispatch' || inputs.android_internal || inputs.android_production
 
@@ -194,19 +194,20 @@ jobs:
 
       - name: Build APK
         run: |
-          flutter build apk --flavor prod --release \
+          flutter build apk --flavor intronautsProd --release \
+            --dart-define=BRAND=intronauts \
             --dart-define-from-file=.prod.json \
             --dart-define=MOCK_MODE=false \
             --obfuscate --split-debug-info=./symbols
           # Sanity check: confirm the APK landed where the downstream
           # "Upload APK artifact" + Play upload steps expect it.
-          ls -lh build/app/outputs/apk/prod/release/app-prod-release.apk
+          ls -lh build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: app-prod-release
-          path: build/app/outputs/apk/prod/release/app-prod-release.apk
+          path: build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk
           # 90 days so the next release's upgrade test can pull the
           # previously-shipped APK as its "old version" baseline.
           retention-days: 90
@@ -214,7 +215,7 @@ jobs:
   android-smoke-test:
     name: Android – Smoke Test
     needs: [android-build]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
 
     steps:
       - uses: actions/checkout@v4
@@ -223,7 +224,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: app-prod-release
-          path: build/app/outputs/apk/prod/release/
+          path: build/app/outputs/apk/intronautsProd/release/
 
       - name: Enable KVM
         run: |
@@ -251,11 +252,11 @@ jobs:
           disable-animations: true
           script: |
             curl -Ls "https://get.maestro.mobile.dev" | bash
-            adb install build/app/outputs/apk/prod/release/app-prod-release.apk
-            adb shell pm grant meditofoundation.medito android.permission.POST_NOTIFICATIONS || true
+            adb install build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk
+            adb shell pm grant app.intronauts.mobile android.permission.POST_NOTIFICATIONS || true
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
             mkdir -p /tmp/maestro-debug
-            .maestro/run_flow.sh /tmp/maestro-debug -e APP_ID=meditofoundation.medito .maestro/smoke.yaml
+            .maestro/run_flow.sh /tmp/maestro-debug -e APP_ID=app.intronauts.mobile .maestro/smoke.yaml
 
       - name: Signed-in stats test on emulator
         # Its own emulator boot: the emulator has crashed outright (adb
@@ -290,7 +291,7 @@ jobs:
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
             mkdir -p /tmp/maestro-debug
             sh -c 'nohup adb logcat -b all -v threadtime > /tmp/maestro-debug/signed-in-logcat.txt 2>&1 &'
-            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=meditofoundation.medito -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
+            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=app.intronauts.mobile -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
 
       - name: Signed-in stats test on emulator (retry on a fresh boot)
         if: ${{ !inputs.skip_android_signed_in_test && steps.signed_in.outcome == 'failure' }}
@@ -319,7 +320,7 @@ jobs:
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
             mkdir -p /tmp/maestro-debug
             sh -c 'nohup adb logcat -b all -v threadtime > /tmp/maestro-debug/signed-in-retry-logcat.txt 2>&1 &'
-            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=meditofoundation.medito -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
+            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=app.intronauts.mobile -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
 
       - name: Host diagnostics (emulator crash)
         # The emulator has vanished mid-flow with no output of its own (adb
@@ -366,7 +367,7 @@ jobs:
   android-upgrade-test:
     name: Android – Upgrade Test
     needs: [android-smoke-test]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     # Non-blocking: a failed upgrade test won't gate the deploy. Useful when
     # there's no baseline yet, or to avoid blocking ship on a flaky test.
     continue-on-error: true
@@ -484,9 +485,9 @@ jobs:
             curl -Ls "https://get.maestro.mobile.dev" | bash
             mkdir -p /tmp/maestro-debug/seed /tmp/maestro-debug/upgrade
             adb install /tmp/old/app-prod-release.apk
-            adb shell pm grant meditofoundation.medito android.permission.POST_NOTIFICATIONS || true
+            adb shell pm grant app.intronauts.mobile android.permission.POST_NOTIFICATIONS || true
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
-            $HOME/.maestro/bin/maestro test -e APP_ID=meditofoundation.medito /tmp/old-maestro/.maestro/smoke.yaml --no-ansi --debug-output /tmp/maestro-debug/seed || (echo "Seed failed once (usually the donation webview not loading in time); clearing app data and retrying" && adb shell pm clear meditofoundation.medito && adb shell pm grant meditofoundation.medito android.permission.POST_NOTIFICATIONS && $HOME/.maestro/bin/maestro test -e APP_ID=meditofoundation.medito /tmp/old-maestro/.maestro/smoke.yaml --no-ansi --debug-output /tmp/maestro-debug/seed-retry)
+            $HOME/.maestro/bin/maestro test -e APP_ID=app.intronauts.mobile /tmp/old-maestro/.maestro/smoke.yaml --no-ansi --debug-output /tmp/maestro-debug/seed || (echo "Seed failed once (usually the donation webview not loading in time); clearing app data and retrying" && adb shell pm clear app.intronauts.mobile && adb shell pm grant app.intronauts.mobile android.permission.POST_NOTIFICATIONS && $HOME/.maestro/bin/maestro test -e APP_ID=app.intronauts.mobile /tmp/old-maestro/.maestro/smoke.yaml --no-ansi --debug-output /tmp/maestro-debug/seed-retry)
 
       - name: Install new version and verify on a fresh boot
         if: steps.gate.outputs.run == 'true'
@@ -508,11 +509,11 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
           disable-animations: true
           script: |
-            adb shell pm list packages | grep -q meditofoundation.medito || (echo "Seeded install did not survive the emulator restart" && exit 1)
+            adb shell pm list packages | grep -q app.intronauts.mobile || (echo "Seeded install did not survive the emulator restart" && exit 1)
             adb shell 'sleep 20'   # let SystemUI and the launcher finish their cold-boot work before the app competes with them
-            adb install -r /tmp/new/app-prod-release.apk
+            adb install -r /tmp/new/app-intronautsProd-release.apk
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
-            $HOME/.maestro/bin/maestro test -e APP_ID=meditofoundation.medito .maestro/upgrade.yaml --no-ansi --debug-output /tmp/maestro-debug/upgrade
+            $HOME/.maestro/bin/maestro test -e APP_ID=app.intronauts.mobile .maestro/upgrade.yaml --no-ansi --debug-output /tmp/maestro-debug/upgrade
 
       - name: Upload upgrade-test debug output
         if: failure()
@@ -536,7 +537,7 @@ jobs:
   android-deploy:
     name: Android – Deploy
     needs: [android-smoke-test, android-upgrade-test]
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     environment: prod
 
     steps:
@@ -546,7 +547,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           name: app-prod-release
-          path: build/app/outputs/apk/prod/release/
+          path: build/app/outputs/apk/intronautsProd/release/
 
       - uses: ruby/setup-ruby@v1
         with:
@@ -574,7 +575,7 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" != "workflow_dispatch" ]; then
             bundle exec fastlane android upload_apk \
-              apk_path:"../build/app/outputs/apk/prod/release/app-prod-release.apk" \
+              apk_path:"../build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk" \
               track:"production"
           else
             # An APK can't be uploaded to two tracks in separate edits — Google
@@ -583,18 +584,18 @@ jobs:
             # and promote to production in the same edit.
             if [ "${{ inputs.android_internal }}" = "true" ] && [ "${{ inputs.android_production }}" = "true" ]; then
               bundle exec fastlane android upload_apk \
-                apk_path:"../build/app/outputs/apk/prod/release/app-prod-release.apk" \
+                apk_path:"../build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk" \
                 track:"internal" \
                 promote_to:"production" \
                 submit_review:"${{ inputs.submit_for_review }}"
             elif [ "${{ inputs.android_production }}" = "true" ]; then
               bundle exec fastlane android upload_apk \
-                apk_path:"../build/app/outputs/apk/prod/release/app-prod-release.apk" \
+                apk_path:"../build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk" \
                 track:"production" \
                 submit_review:"${{ inputs.submit_for_review }}"
             elif [ "${{ inputs.android_internal }}" = "true" ]; then
               bundle exec fastlane android upload_apk \
-                apk_path:"../build/app/outputs/apk/prod/release/app-prod-release.apk" \
+                apk_path:"../build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk" \
                 track:"internal"
             fi
           fi
@@ -602,7 +603,7 @@ jobs:
   ios-smoke-test:
     name: iOS – Smoke Test
     if: github.event_name != 'workflow_dispatch' || inputs.ios_testflight || inputs.ios_appstore
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS]
     environment: prod
     # The XCTest driver Maestro installs can take well over its default
     # startup timeout on a cold CI simulator ("iOS driver not ready in time",
@@ -868,7 +869,7 @@ jobs:
   ios-upgrade-test:
     name: iOS – Upgrade Test
     needs: [ios-smoke-test]
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS]
     if: github.event_name != 'workflow_dispatch' || inputs.ios_testflight || inputs.ios_appstore
     # The XCTest driver Maestro installs can take well over its default
     # startup timeout on a cold CI simulator ("iOS driver not ready in time",
@@ -1018,7 +1019,7 @@ jobs:
   ios-deploy:
     name: iOS – Build & Deploy
     needs: [ios-smoke-test, ios-upgrade-test]
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS]
     environment: prod
     if: github.event_name != 'workflow_dispatch' || inputs.ios_testflight || inputs.ios_appstore
 
@@ -1132,14 +1133,20 @@ jobs:
           FIREBASE_OPTIONS_DART: ${{ secrets.FIREBASE_OPTIONS_DART }}
         run: printf '%s' "$FIREBASE_OPTIONS_DART" > lib/firebase_options.dart
 
-      - name: Write GoogleService-Info.plist
+      - name: Write GoogleService-Info-Intronauts.plist
         env:
           GOOGLE_SERVICE_INFO_PLIST: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST }}
-        run: printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" | base64 -d > ios/Runner/GoogleService-Info.plist
+        run: |
+          printf '%s' "$GOOGLE_SERVICE_INFO_PLIST" | base64 -d > ios/Runner/GoogleService-Info-Intronauts.plist
 
       - name: Validate plist files
         run: |
-          plutil -lint ios/Runner/GoogleService-Info.plist
+          plutil -lint ios/Runner/GoogleService-Info-Intronauts.plist
+          PLIST_BUNDLE_ID="$(/usr/libexec/PlistBuddy -c 'Print :BUNDLE_ID' ios/Runner/GoogleService-Info-Intronauts.plist)"
+          if [ "$PLIST_BUNDLE_ID" != "app.intronauts.mobile" ]; then
+            echo "Error: GoogleService-Info-Intronauts.plist BUNDLE_ID ($PLIST_BUNDLE_ID) != app.intronauts.mobile" >&2
+            exit 1
+          fi
           plutil -lint ios/Runner/Info.plist
           plutil -lint ios/Runner/Runner.entitlements
           plutil -lint ios/Runner/RunnerRelease.entitlements
@@ -1274,7 +1281,7 @@ jobs:
   # exists, so re-runs and manual tags don't conflict.
   tag-release:
     name: Tag release
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     needs: [android-deploy, ios-deploy]
     if: >-
       !failure() && !cancelled() &&

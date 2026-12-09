@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/journeys/journey_models.dart';
+import 'package:medito/models/me/me_model.dart';
+import 'package:medito/providers/journeys/journeys_provider.dart';
+import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/repositories/journeys/journeys_repository.dart';
 import 'package:medito/views/journeys/journey_detail_screen.dart';
 import 'package:medito/views/journeys/journeys_list_screen.dart';
@@ -24,6 +27,9 @@ class _FakeJourneysRepository implements JourneysRepository {
   bool failList = false;
   bool failDetail = false;
   Completer<List<JourneySummary>>? listCompleter;
+  Completer<JourneyDetail>? detailCompleter;
+  Completer<JourneyEnrollmentResult>? enrollCompleter;
+  Completer<JourneyStepCompletionResult>? completeStepCompleter;
   final List<String> enrolledIds = [];
   final List<({String journeyId, String stepId})> completedSteps = [];
 
@@ -36,6 +42,7 @@ class _FakeJourneysRepository implements JourneysRepository {
 
   @override
   Future<JourneyDetail> fetchJourneyDetail(String id) async {
+    if (detailCompleter != null) return detailCompleter!.future;
     if (failDetail) throw Exception('detail error');
     final detail = details[id];
     if (detail == null) throw Exception('not found');
@@ -45,6 +52,7 @@ class _FakeJourneysRepository implements JourneysRepository {
   @override
   Future<JourneyEnrollmentResult> enroll(String id) async {
     enrolledIds.add(id);
+    if (enrollCompleter != null) return enrollCompleter!.future;
     final existing = details[id];
     if (existing != null) {
       details[id] = existing.copyWith(enrolled: true, status: 'active');
@@ -58,6 +66,7 @@ class _FakeJourneysRepository implements JourneysRepository {
     required String stepId,
   }) async {
     completedSteps.add((journeyId: journeyId, stepId: stepId));
+    if (completeStepCompleter != null) return completeStepCompleter!.future;
     final existing = details[journeyId];
     if (existing != null) {
       final merged = {...existing.completedStepIds, stepId}.toList();
@@ -297,6 +306,151 @@ void main() {
           findsOneWidget,
         );
         expect(find.text(_l10n.journeysProgressLabel(1, 2)), findsOneWidget);
+      },
+    );
+  });
+
+  group('Journeys providers account isolation (AUTH-02)', () {
+    test(
+      'discards in-flight list refresh, detail refresh, enroll, and completeStep after account switch',
+      () async {
+        var activeUserId = 'user-a';
+        const summaryA = JourneySummary(
+          id: 'j-1',
+          slug: 'calm',
+          title: 'Ruta A',
+          stepCount: 2,
+          enrolled: true,
+          completedStepsCount: 1,
+          status: 'active',
+        );
+        const summaryB = JourneySummary(
+          id: 'j-1',
+          slug: 'calm',
+          title: 'Ruta B',
+          stepCount: 2,
+          enrolled: false,
+          completedStepsCount: 0,
+          status: 'not_started',
+        );
+        const detailA = JourneyDetail(
+          id: 'j-1',
+          slug: 'calm',
+          title: 'Ruta A',
+          enrolled: true,
+          status: 'active',
+          completedStepIds: ['s-1'],
+          steps: [
+            JourneyStep(id: 's-1', order: 1, title: 'Paso 1', completed: true),
+            JourneyStep(id: 's-2', order: 2, title: 'Paso 2', completed: false),
+          ],
+        );
+        const detailB = JourneyDetail(
+          id: 'j-1',
+          slug: 'calm',
+          title: 'Ruta B',
+          enrolled: false,
+          status: 'not_started',
+          steps: [
+            JourneyStep(id: 's-1', order: 1, title: 'Paso 1', completed: false),
+            JourneyStep(id: 's-2', order: 2, title: 'Paso 2', completed: false),
+          ],
+        );
+
+        final repo = _FakeJourneysRepository(
+          journeys: const [summaryA],
+          details: const {'j-1': detailA},
+        );
+        final container = ProviderContainer(
+          overrides: [
+            meProvider.overrideWith((_) async => MeModel(id: activeUserId)),
+            journeysRepositoryProvider.overrideWithValue(repo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final listSub = container.listen(journeysListProvider, (_, _) {});
+        final detailSub = container.listen(
+          journeyDetailProvider('j-1'),
+          (_, _) {},
+        );
+        addTearDown(listSub.close);
+        addTearDown(detailSub.close);
+
+        await container.read(meProvider.future);
+        await container.read(journeysListProvider.future);
+        await container.read(journeyDetailProvider('j-1').future);
+
+        final listGate = Completer<List<JourneySummary>>();
+        final detailGate = Completer<JourneyDetail>();
+        final enrollGate = Completer<JourneyEnrollmentResult>();
+        final stepGate = Completer<JourneyStepCompletionResult>();
+        repo
+          ..listCompleter = listGate
+          ..detailCompleter = detailGate
+          ..enrollCompleter = enrollGate
+          ..completeStepCompleter = stepGate;
+
+        final listNotifier = container.read(journeysListProvider.notifier);
+        final detailNotifier = container.read(
+          journeyDetailProvider('j-1').notifier,
+        );
+        final listRefreshFuture = listNotifier.refresh();
+        final detailRefreshFuture = detailNotifier.refresh();
+        final enrollFuture = detailNotifier.enroll();
+        final stepFuture = detailNotifier.completeStep('s-2');
+
+        // Switch account to B while Account A operations are in flight.
+        activeUserId = 'user-b';
+        repo
+          ..listCompleter = null
+          ..detailCompleter = null
+          ..enrollCompleter = null
+          ..completeStepCompleter = null
+          ..journeys = const [summaryB]
+          ..details['j-1'] = detailB;
+        container.invalidate(meProvider);
+        await container.read(meProvider.future);
+        await container.read(journeysListProvider.future);
+        await container.read(journeyDetailProvider('j-1').future);
+
+        // Resolve stale Account A operations.
+        listGate.complete(const [summaryA]);
+        detailGate.complete(detailA);
+        enrollGate.complete(
+          const JourneyEnrollmentResult(enrolled: true, status: 'active'),
+        );
+        stepGate.complete(
+          const JourneyStepCompletionResult(
+            stepId: 's-2',
+            completed: true,
+            journeyCompleted: true,
+            journeyStatus: 'completed',
+            completedStepIds: ['s-1', 's-2'],
+            completedStepsCount: 2,
+          ),
+        );
+        await Future.wait([
+          listRefreshFuture,
+          detailRefreshFuture,
+          enrollFuture,
+          stepFuture,
+        ]);
+
+        final listAfter = container.read(journeysListProvider).value!;
+        final detailAfter = container.read(journeyDetailProvider('j-1')).value!;
+        expect(listAfter.single.title, 'Ruta B');
+        expect(listAfter.single.enrolled, isFalse);
+        expect(listAfter.single.completedStepsCount, 0);
+        expect(detailAfter.title, 'Ruta B');
+        expect(detailAfter.enrolled, isFalse);
+        expect(detailAfter.completedStepIds, isEmpty);
+
+        // User B must not be blocked from enrolling or completing s-2.
+        final bEnroll = await container
+            .read(journeyDetailProvider('j-1').notifier)
+            .enroll();
+        expect(bEnroll?.enrolled, isTrue);
       },
     );
   });

@@ -2,13 +2,16 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/background_sounds/background_sounds_model.dart';
+import 'package:medito/models/me/me_model.dart';
 import 'package:medito/models/track/track.dart';
 import 'package:medito/models/track/track_preset.dart';
 import 'package:medito/providers/auth/auth_state_provider.dart';
+import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/repositories/track/track_repository.dart';
 import 'package:medito/views/player/player_view.dart';
 import 'package:medito/views/previews/preview_support.dart';
@@ -16,7 +19,7 @@ import 'package:medito/views/track/track_view.dart';
 
 import 'configurator_test_support.dart';
 
-const _pausesKey = 'track_part_pauses_practice';
+const _pausesKey = 'track_part_pauses_signed-in_practice';
 const _soundKey = SharedPreferenceConstants.bgSound;
 const _screen = TrackView(trackId: 'practice');
 
@@ -153,6 +156,7 @@ void main() {
             prefs: prefs,
           ),
         );
+        await tester.pump();
         await tester.pump();
         expect(
           tester.widget<Slider>(find.byType(Slider)).value,
@@ -502,11 +506,19 @@ void main() {
 
         final (_, _, partIds, pausesMs) = repository.requests.single;
         expect(partIds, ['refugio', 'shamatha']);
-        expect(pausesMs, [10000]);
+        expect(pausesMs, [10000, 30000]);
         expect(repository.selectedPartsRequests.single, [
           {'partId': 'refugio', 'variantId': 'silence'},
           {'partId': 'shamatha'},
         ]);
+        final savedNamed = repository.savedPresets.firstWhere(
+          (p) => p.name == 'Mi práctica matutina',
+        );
+        expect(savedNamed.pausesMs, [10000, 30000]);
+        expect(
+          (savedNamed.toServerConfigJson()['selectedParts']! as List)[1],
+          containsPair('pauseAfterSeconds', 30),
+        );
         await tester.pumpWidget(const SizedBox());
       },
     );
@@ -527,7 +539,7 @@ void main() {
                 SelectedPartChoice(partId: 'shamatha'),
                 SelectedPartChoice(partId: 'dedicatoria', enabled: false),
               ],
-              pausesMs: [10000],
+              pausesMs: [10000, 30000],
             ),
           ],
         },
@@ -542,14 +554,17 @@ void main() {
       await tester.pump();
       await tester.pump();
 
-      // 30s (refugio corta) + 120s (shamatha) + 10s pausa = 160s = 2:40.
-      expect(find.text('2:40'), findsOneWidget);
+      // 30s (refugio corta) + 120s (shamatha) + 10s pausa + 30s pausa final de shamatha = 190s = 3:10.
+      expect(find.text('3:10'), findsOneWidget);
 
       final start = find.text('Comenzar');
       await tester.ensureVisible(start);
       await tester.tap(start);
       await tester.idle();
 
+      final (_, _, partIds, pausesMs) = repository.requests.single;
+      expect(partIds, ['refugio', 'shamatha']);
+      expect(pausesMs, [10000, 30000]);
       expect(repository.selectedPartsRequests.single, [
         {'partId': 'refugio', 'variantId': 'short'},
         {'partId': 'shamatha'},
@@ -633,6 +648,124 @@ void main() {
         );
         expect(tester.widget<Slider>(find.byType(Slider)).onChanged, isNull);
         expect(player.prepared, isEmpty);
+      },
+    );
+
+    testWidgets(
+      'preserva pausa final positiva en duración, render y preset (compatible con no-miembros) (AUDIO-01)',
+      (tester) async {
+        final trailingModular = modularPractice.copyWith(
+          modularEntitled: false,
+          parts: [
+            modularPractice.parts![0],
+            modularPractice.parts![1],
+            const TrackPart(
+              id: 'dedicatoria',
+              title: 'Dedicatoria de mérito',
+              durationMs: 40000,
+              defaultPauseAfterMs: 15000,
+              sectionGroup: 'dedicatoria',
+              optional: true,
+              defaultEnabled: true,
+              minPauseAfterMs: 15000,
+              allowExtraSilence: false,
+              silenceWeight: 0,
+            ),
+          ],
+        );
+        final repository = ConfiguratorTestRepository({
+          'practice': trailingModular,
+        });
+        final player = ConfiguratorTestPlayer();
+        await tester.pumpWidget(
+          configuratorTestApp(
+            home: _screen,
+            repository: repository,
+            player: player,
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // 60+120+40 = 220s voz + 10+30+15 = 55s pausas = 275s (4:35).
+        expect(find.text('4:35'), findsOneWidget);
+        expect(tester.widget<Slider>(find.byType(Slider)).min, 275);
+        expect(tester.widget<Slider>(find.byType(Slider)).value, 275);
+
+        final start = find.text('Comenzar');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.idle();
+
+        final (_, _, partIds, pausesMs) = repository.requests.single;
+        expect(partIds, ['refugio', 'shamatha', 'dedicatoria']);
+        expect(pausesMs, [10000, 30000, 15000]);
+        expect(player.prepared, hasLength(1));
+        await tester.pumpWidget(const SizedBox());
+      },
+    );
+
+    testWidgets(
+      'reinicia preset, partes y pausas locales al cambiar de cuenta (AUTH-02)',
+      (tester) async {
+        var activeUserId = 'user-a';
+        final repository = ConfiguratorTestRepository(
+          {'practice': modularPractice},
+          initialPresets: {
+            'practice': const [
+              TrackPreset(
+                id: 'preset-user-a',
+                name: 'Última elección',
+                isLastUsed: true,
+                selectedParts: [
+                  SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+                  SelectedPartChoice(partId: 'shamatha'),
+                  SelectedPartChoice(partId: 'dedicatoria', enabled: false),
+                ],
+                pausesMs: [10000, 30000],
+              ),
+            ],
+          },
+        );
+        final player = ConfiguratorTestPlayer();
+        await tester.pumpWidget(
+          configuratorTestApp(
+            home: _screen,
+            repository: repository,
+            player: player,
+            meOverride: meProvider.overrideWith(
+              (_) async => MeModel(id: activeUserId),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        // Account A loaded its custom last-used preset (3:10, without dedicatoria).
+        expect(find.text('3:10'), findsOneWidget);
+
+        // Switch active account to Account B (which has no saved presets).
+        activeUserId = 'user-b';
+        repository.presetsByTrack['practice'] = const <TrackPreset>[];
+        final container = ProviderScope.containerOf(
+          tester.element(find.byType(TrackView)),
+        );
+        container.invalidate(meProvider);
+        await tester.pump();
+        await tester.pump();
+
+        // Local state reset to recommended defaults (4:20 with all 3 parts).
+        expect(find.text('4:20'), findsOneWidget);
+
+        final start = find.text('Comenzar');
+        await tester.ensureVisible(start);
+        await tester.tap(start);
+        await tester.idle();
+
+        final (_, _, partIds, pausesMs) = repository.requests.single;
+        expect(partIds, ['refugio', 'shamatha', 'dedicatoria']);
+        expect(pausesMs, [10000, 30000]);
+        await tester.pumpWidget(const SizedBox());
       },
     );
   });

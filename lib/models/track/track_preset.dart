@@ -143,17 +143,22 @@ class TrackPreset {
       ];
     } else {
       // Deriva las pausas desde `config.selectedParts` cuando el servidor
-      // guarda cada pausa en la parte activa correspondiente.
+      // guarda cada pausa en la parte activa correspondiente, conservando
+      // una pausa final positiva cuando exista.
       final active = [
         for (final part in selectedParts)
           if (part.enabled) part,
       ];
-      pausesMs = active.length <= 1
-          ? const <int>[]
-          : [
-              for (var index = 0; index < active.length - 1; index++)
-                active[index].pauseAfterMs ?? 0,
-            ];
+      if (active.isEmpty) {
+        pausesMs = const <int>[];
+      } else {
+        final allPauses = [
+          for (final part in active) part.pauseAfterMs ?? 0,
+        ];
+        pausesMs = allPauses.last > 0
+            ? allPauses
+            : allPauses.sublist(0, allPauses.length - 1);
+      }
     }
 
     return TrackPreset(
@@ -176,19 +181,14 @@ class TrackPreset {
   /// Construye `config` compatible con `ModularMeditationConfigSchema`.
   Map<String, Object?> toServerConfigJson() {
     var activeIndex = 0;
-    final activeCount = selectedParts.where((part) => part.enabled).length;
     final encodedParts = <Map<String, Object?>>[];
     for (final part in selectedParts) {
       int? pauseAfterSeconds;
       if (part.enabled) {
-        if (activeIndex < activeCount - 1) {
-          final pauseMs = activeIndex < pausesMs.length
-              ? pausesMs[activeIndex]
-              : (part.pauseAfterMs ?? 0);
-          pauseAfterSeconds = (pauseMs / 1000).round().clamp(0, 600);
-        } else {
-          pauseAfterSeconds = 0;
-        }
+        final pauseMs = activeIndex < pausesMs.length
+            ? pausesMs[activeIndex]
+            : (part.pauseAfterMs ?? 0);
+        pauseAfterSeconds = (pauseMs / 1000).round().clamp(0, 600);
         activeIndex++;
       }
       encodedParts.add(

@@ -5,6 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/journal/practice_journal_models.dart';
+import 'package:medito/models/me/me_model.dart';
+import 'package:medito/providers/journal/practice_journal_provider.dart';
+import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/repositories/journal/practice_journal_repository.dart';
 import 'package:medito/views/journal/practice_journal_screen.dart';
 
@@ -22,6 +25,8 @@ class _FakeJournalRepository implements PracticeJournalRepository {
   final PracticeJournalSummary? _summary;
   bool failLoad = false;
   Completer<List<PracticeJournalEntry>>? entriesCompleter;
+  Completer<PracticeJournalEntry>? createCompleter;
+  Completer<PracticeJournalEntry>? updateCompleter;
   final List<CreateJournalEntryInput> createdInputs = [];
   final List<({String id, UpdateJournalEntryInput input})> updatedInputs = [];
 
@@ -42,6 +47,7 @@ class _FakeJournalRepository implements PracticeJournalRepository {
     CreateJournalEntryInput input,
   ) async {
     createdInputs.add(input);
+    if (createCompleter != null) return createCompleter!.future;
     final created = PracticeJournalEntry(
       id: 'new-${createdInputs.length}',
       entryType: input.entryType,
@@ -60,6 +66,7 @@ class _FakeJournalRepository implements PracticeJournalRepository {
     UpdateJournalEntryInput input,
   ) async {
     updatedInputs.add((id: entryId, input: input));
+    if (updateCompleter != null) return updateCompleter!.future;
     final idx = entries.indexWhere((e) => e.id == entryId);
     final updated = entries[idx].copyWith(
       entryType: input.entryType,
@@ -233,5 +240,90 @@ void main() {
         findsOneWidget,
       );
     });
+  });
+
+  group('PracticeJournalNotifier account isolation (AUTH-02)', () {
+    test(
+      'discards in-flight refresh, create, and update responses after switching account',
+      () async {
+        var activeUserId = 'user-a';
+        const entryA = PracticeJournalEntry(
+          id: 'a-1',
+          entryType: JournalEntryType.practice,
+          title: 'Diario A',
+          body: 'Nota privada de cuenta A',
+        );
+        const entryB = PracticeJournalEntry(
+          id: 'b-1',
+          entryType: JournalEntryType.practice,
+          title: 'Diario B',
+          body: 'Nota privada de cuenta B',
+        );
+
+        final repo = _FakeJournalRepository(initialEntries: [entryA]);
+        final container = ProviderContainer(
+          overrides: [
+            meProvider.overrideWith((_) async => MeModel(id: activeUserId)),
+            practiceJournalRepositoryProvider.overrideWithValue(repo),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final sub = container.listen(practiceJournalProvider, (_, _) {});
+        addTearDown(sub.close);
+        await container.read(meProvider.future);
+        await container.read(practiceJournalProvider.future);
+
+        // Start in-flight refresh, create, and update for Account A.
+        final refreshGate = Completer<List<PracticeJournalEntry>>();
+        final createGate = Completer<PracticeJournalEntry>();
+        final updateGate = Completer<PracticeJournalEntry>();
+        repo.entriesCompleter = refreshGate;
+        repo.createCompleter = createGate;
+        repo.updateCompleter = updateGate;
+
+        final notifier = container.read(practiceJournalProvider.notifier);
+        final refreshFuture = notifier.refresh();
+        final createFuture = notifier.createEntry(
+          const CreateJournalEntryInput(
+            entryType: JournalEntryType.dream,
+            title: 'Sueño A',
+            body: 'Solo para cuenta A',
+          ),
+        );
+        final updateFuture = notifier.updateEntry(
+          'a-1',
+          const UpdateJournalEntryInput(body: 'Actualización A'),
+        );
+
+        // Switch active account to Account B while A's requests are in flight.
+        activeUserId = 'user-b';
+        repo.entriesCompleter = null;
+        repo.entries
+          ..clear()
+          ..add(entryB);
+        container.invalidate(meProvider);
+        await container.read(meProvider.future);
+        final stateB = await container.read(practiceJournalProvider.future);
+        expect(stateB.entries.map((e) => e.id), ['b-1']);
+
+        // Complete Account A's stale requests after switching to Account B.
+        refreshGate.complete([entryA]);
+        createGate.complete(
+          const PracticeJournalEntry(
+            id: 'a-created',
+            entryType: JournalEntryType.dream,
+            title: 'Sueño A',
+            body: 'Solo para cuenta A',
+          ),
+        );
+        updateGate.complete(entryA.copyWith(body: 'Actualización A'));
+        await Future.wait([refreshFuture, createFuture, updateFuture]);
+
+        final afterState = container.read(practiceJournalProvider).value!;
+        expect(afterState.entries.map((e) => e.id), ['b-1']);
+        expect(afterState.summary.totalEntries, 1);
+      },
+    );
   });
 }

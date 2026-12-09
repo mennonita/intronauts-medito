@@ -17,7 +17,13 @@ final bardoEntriesProvider =
     );
 
 class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
-  final Set<String> _dedicatingIds = <String>{};
+  int _accountGeneration = 0;
+  final Map<String, Object> _dedicatingTokens = <String, Object>{};
+
+  bool _isStale(int generation, String? expectedUserId) =>
+      !ref.mounted ||
+      generation != _accountGeneration ||
+      ref.read(meProvider).value?.id != expectedUserId;
 
   @override
   Future<List<BardoEntry>> build() async {
@@ -25,6 +31,8 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
     // descartar entradas previas al cambiar de cuenta o quedar pausada.
     final me = ref.watch(meProvider).value;
     final sanghaAccess = ref.watch(sanghaAccessProvider);
+    _accountGeneration++;
+    _dedicatingTokens.clear();
     if (sanghaAccess?.isPaused == true) {
       return const <BardoEntry>[];
     }
@@ -36,10 +44,12 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
 
   /// Vuelve a cargar las plegarias desde el servidor.
   Future<void> refresh() async {
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final repository = ref.read(bardoRepositoryProvider);
     final now = ref.read(bardoClockProvider)();
     final entries = await repository.fetchEntries(now: now);
-    if (!ref.mounted) return;
+    if (_isStale(generation, userId)) return;
     state = AsyncData(entries);
   }
 
@@ -56,10 +66,12 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
       throw ArgumentError('${validation.reason.wire}: ${validation.message}');
     }
 
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final created = await ref
         .read(bardoRepositoryProvider)
         .createEntry(input, now: now);
-    if (!ref.mounted) return created;
+    if (_isStale(generation, userId)) return created;
 
     final current = state.value ?? const <BardoEntry>[];
     final next = <BardoEntry>[
@@ -75,11 +87,13 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
     String entryId,
     UpdateBardoEntryInput input,
   ) async {
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final now = ref.read(bardoClockProvider)();
     final updated = await ref
         .read(bardoRepositoryProvider)
         .updateEntry(entryId, input, now: now);
-    if (!ref.mounted) return updated;
+    if (_isStale(generation, userId)) return updated;
 
     final current = state.value ?? const <BardoEntry>[];
     final next = current
@@ -95,7 +109,7 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
     String? sessionId,
     String? note,
   }) async {
-    if (_dedicatingIds.contains(entryId)) return;
+    if (_dedicatingTokens.containsKey(entryId)) return;
 
     final previous = state.value;
     if (previous == null) return;
@@ -106,7 +120,10 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
     final original = previous[index];
     if (original.userDedicated) return;
 
-    _dedicatingIds.add(entryId);
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
+    final token = Object();
+    _dedicatingTokens[entryId] = token;
     final optimistic = original.copyWith(
       meritCount: original.meritCount + 1,
       userDedicated: true,
@@ -124,7 +141,7 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
             note: note,
             now: now,
           );
-      if (!ref.mounted) return;
+      if (_isStale(generation, userId)) return;
 
       final current = state.value ?? optimisticList;
       final reconciled = current.map((item) {
@@ -141,7 +158,7 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
       }).toList();
       state = AsyncData(reconciled);
     } catch (_) {
-      if (ref.mounted) {
+      if (!_isStale(generation, userId)) {
         final current = state.value;
         if (current != null) {
           final rolledBack = current
@@ -152,7 +169,9 @@ class BardoEntriesNotifier extends AsyncNotifier<List<BardoEntry>> {
       }
       rethrow;
     } finally {
-      _dedicatingIds.remove(entryId);
+      if (identical(_dedicatingTokens[entryId], token)) {
+        _dedicatingTokens.remove(entryId);
+      }
     }
   }
 }

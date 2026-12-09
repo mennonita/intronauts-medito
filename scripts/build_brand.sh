@@ -215,9 +215,9 @@ if [ "${PLATFORM_ARG}" = "android" ]; then
   CMD+=(--flavor "${FLAVOR}" "${BUILD_MODE_FLAG}")
 else
   if [ "${BUNDLE}" = true ]; then
-    CMD+=(ipa "${BUILD_MODE_FLAG}" --export-options-plist=ios/exportOptions.plist)
+    CMD+=(ipa --flavor "${IOS_SCHEME}" "${BUILD_MODE_FLAG}" --export-options-plist=ios/exportOptions.plist)
   else
-    CMD+=(ios "${BUILD_MODE_FLAG}")
+    CMD+=(ios --flavor "${IOS_SCHEME}" "${BUILD_MODE_FLAG}")
     if [ "${IOS_CODESIGN_VALUE}" != "true" ]; then
       CMD+=(--no-codesign)
     fi
@@ -252,7 +252,7 @@ fi
 printf '\n'
 if [ "${PLATFORM_ARG}" = "ios" ]; then
   printf 'iOS Scheme:     %s\n' "${IOS_SCHEME}"
-  printf 'iOS xcconfig:   ios/Flutter/%s (via ios/Flutter/BrandActive.xcconfig)\n' "${IOS_XCCONFIG}"
+  printf 'iOS Config:     %s-%s (ios/Flutter/%s)\n' "$([ "${ENV_ARG}" = "dev" ] && echo Debug || echo Release)" "${IOS_SCHEME}" "${IOS_XCCONFIG}"
 fi
 printf 'Command:        '
 printf '%q ' "${CMD[@]}"
@@ -264,23 +264,5 @@ if [ "${DRY_RUN}" = true ]; then
 fi
 
 cd "${REPO_ROOT}"
-
-if [ "${PLATFORM_ARG}" = "ios" ]; then
-  BRAND_ACTIVE_FILE="${REPO_ROOT}/ios/Flutter/BrandActive.xcconfig"
-  BRAND_ACTIVE_BACKUP="$(mktemp)"
-  cp "${BRAND_ACTIVE_FILE}" "${BRAND_ACTIVE_BACKUP}"
-  restore_brand_active() {
-    if [ -f "${BRAND_ACTIVE_BACKUP}" ]; then
-      cp "${BRAND_ACTIVE_BACKUP}" "${BRAND_ACTIVE_FILE}"
-      rm -f "${BRAND_ACTIVE_BACKUP}"
-    fi
-  }
-  trap restore_brand_active EXIT
-
-  cat > "${BRAND_ACTIVE_FILE}" <<EOF
-// Activado temporalmente por scripts/build_brand.sh para ${BRAND_DISPLAY}.
-#include "${IOS_XCCONFIG}"
-EOF
-fi
 
 "${CMD[@]}"

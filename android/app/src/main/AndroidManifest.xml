@@ -150,7 +150,7 @@
                 <data android:pathPrefix="/donation" />
             </intent-filter>
 
-            <!-- Intent filter for HTTPS links without path (for UTM-only links) -->
+            <!-- Intent filter for HTTPS root links only (for UTM-only links; never intercepts /public/account-deletion) -->
             <intent-filter android:autoVerify="true">
                 <action android:name="android.intent.action.VIEW" />
 
@@ -159,6 +159,7 @@
 
                 <data android:scheme="https" />
                 <data android:host="${hostName}" />
+                <data android:path="/" />
             </intent-filter>
 
             <!-- Health Connect: shown when the user taps "About this permission" -->

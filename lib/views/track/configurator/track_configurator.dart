@@ -54,6 +54,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
   bool _userModified = false;
   bool _serverRejectedEntitlement = false;
   int _presetLoadEpoch = 0;
+  String? _activeUserId;
 
   BackgroundSoundsModel? _backgroundSound;
   Object? _startToken;
@@ -61,12 +62,40 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
   bool get _starting => _startToken != null;
   bool get _canCustomize =>
       widget.track.modularEntitled && !_serverRejectedEntitlement;
+  bool get _supportsTrailingPause {
+    final parts = widget.track.parts;
+    if (parts == null || parts.isEmpty) return false;
+    return widget.track.hasModularOptions ||
+        parts.any(
+          (part) =>
+              part.sectionGroup != null ||
+              part.optional ||
+              !part.defaultEnabled ||
+              part.minPauseAfterMs > 0 ||
+              !part.allowExtraSilence ||
+              part.silenceWeight != 1.0 ||
+              part.variants.isNotEmpty,
+        );
+  }
+
+  String get _accountScope {
+    final meId = ref.read(meProvider).value?.id;
+    if (meId != null && meId.isNotEmpty) return meId;
+    final prefs = ref.read(sharedPreferencesProvider);
+    final serverId = prefs.getString(SharedPreferenceConstants.serverUserId);
+    if (serverId != null && serverId.isNotEmpty) return serverId;
+    final localId = prefs.getString(SharedPreferenceConstants.userId);
+    if (localId != null && localId.isNotEmpty) return localId;
+    return 'anon';
+  }
+
   String get _preferenceKey =>
-      '${SharedPreferenceConstants.trackPartPausesPrefix}${widget.track.id}';
+      '${SharedPreferenceConstants.trackPartPausesPrefix}${_accountScope}_${widget.track.id}';
 
   @override
   void initState() {
     super.initState();
+    _activeUserId = ref.read(meProvider).value?.id;
     _loadConfiguration();
     final savedSound = ref
         .read(backgroundSoundsRepositoryProvider)
@@ -85,6 +114,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
         track.partsRevision != oldWidget.track.partsRevision ||
         track.modularEntitled != oldWidget.track.modularEntitled ||
         !listEquals(track.parts, oldWidget.track.parts)) {
+      _presetLoadEpoch++;
       _startToken = null;
       _userModified = false;
       _serverRejectedEntitlement = false;
@@ -114,12 +144,57 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     return choices;
   }
 
-  void _loadConfiguration() {
+  void _loadConfiguration({bool restoreLegacyPauses = true}) {
     final parts = widget.track.parts!;
     _choices = _defaultChoicesFor(parts);
     _recomputeDerivedState(
-      restoreLegacyPauses: _canCustomize && !widget.track.hasModularOptions,
+      restoreLegacyPauses:
+          restoreLegacyPauses &&
+          _canCustomize &&
+          !widget.track.hasModularOptions,
     );
+  }
+
+  List<({TrackPart part, SelectedPartChoice choice})> _gapEntriesFor(
+    List<({TrackPart part, SelectedPartChoice choice})> active,
+  ) {
+    if (active.isEmpty) {
+      return const <({TrackPart part, SelectedPartChoice choice})>[];
+    }
+    if (_supportsTrailingPause) return active;
+    return active.length <= 1
+        ? const <({TrackPart part, SelectedPartChoice choice})>[]
+        : active.sublist(0, active.length - 1);
+  }
+
+  List<int> _serializePausesMs(List<int> pausesSeconds) {
+    if (pausesSeconds.isEmpty) return const <int>[];
+    if (_supportsTrailingPause && pausesSeconds.last == 0) {
+      return [
+        for (var i = 0; i < pausesSeconds.length - 1; i++)
+          pausesSeconds[i] * 1000,
+      ];
+    }
+    return [for (final pause in pausesSeconds) pause * 1000];
+  }
+
+  List<int>? _preferredPausesFromPreset(
+    TrackPreset preset,
+    List<SelectedPartChoice> choices,
+  ) {
+    final activeCount = choices.where((choice) => choice.enabled).length;
+    final expectedCount = _supportsTrailingPause
+        ? activeCount
+        : math.max(0, activeCount - 1);
+    if (preset.pausesMs.length == expectedCount) {
+      return [for (final ms in preset.pausesMs) ms ~/ 1000];
+    }
+    if (_supportsTrailingPause &&
+        activeCount > 0 &&
+        preset.pausesMs.length == activeCount - 1) {
+      return [for (final ms in preset.pausesMs) ms ~/ 1000, 0];
+    }
+    return null;
   }
 
   void _recomputeDerivedState({
@@ -145,9 +220,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
 
     _activeEntries = activeEntries;
     _partIds = [for (final entry in activeEntries) entry.part.id];
-    final gapEntries = activeEntries.length <= 1
-        ? const <({TrackPart part, SelectedPartChoice choice})>[]
-        : activeEntries.sublist(0, activeEntries.length - 1);
+    final gapEntries = _gapEntriesFor(activeEntries);
 
     _specs = [
       for (final entry in gapEntries)
@@ -195,11 +268,15 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     if (!widget.track.hasModularOptions || !_canCustomize) return;
     final epoch = ++_presetLoadEpoch;
     final trackId = widget.track.id;
+    final userId = ref.read(meProvider).value?.id;
     try {
       final loaded = await ref
           .read(trackRepositoryProvider)
           .listTrackPresets(trackId);
-      if (!mounted || epoch != _presetLoadEpoch || widget.track.id != trackId) {
+      if (!mounted ||
+          epoch != _presetLoadEpoch ||
+          widget.track.id != trackId ||
+          (userId != null && ref.read(meProvider).value?.id != userId)) {
         return;
       }
       TrackPreset? lastUsed;
@@ -233,11 +310,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
       nextChoices[0] = nextChoices[0].copyWith(enabled: true);
     }
     _choices = nextChoices;
-    final activeCount = nextChoices.where((choice) => choice.enabled).length;
-    final expectedGaps = math.max(0, activeCount - 1);
-    final preferredPauses = preset.pausesMs.length == expectedGaps
-        ? [for (final ms in preset.pausesMs) ms ~/ 1000]
-        : null;
+    final preferredPauses = _preferredPausesFromPreset(preset, nextChoices);
     _recomputeDerivedState(preferredPausesSeconds: preferredPauses);
   }
 
@@ -350,9 +423,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     if (sameSelection) {
       return (voiceMs / 1000).floor() + pauseTotal(_pauses);
     }
-    final gapEntries = active.length <= 1
-        ? const <({TrackPart part, SelectedPartChoice choice})>[]
-        : active.sublist(0, active.length - 1);
+    final gapEntries = _gapEntriesFor(active);
     final specs = [
       for (final entry in gapEntries)
         PauseGapSpec(
@@ -377,7 +448,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
 
   List<int> _pausesMsForChoices(List<SelectedPartChoice> choices) {
     if (listEquals(choices, _choices)) {
-      return [for (final pause in _pauses) pause * 1000];
+      return _serializePausesMs(_pauses);
     }
     final parts = widget.track.parts!;
     final byId = {for (final choice in choices) choice.partId: choice};
@@ -389,14 +460,15 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
             choice: byId[part.id] ?? SelectedPartChoice(partId: part.id),
           ),
     ];
-    if (active.length <= 1) return const <int>[];
+    final gapEntries = _gapEntriesFor(active);
+    if (gapEntries.isEmpty) return const <int>[];
     final voiceMs = active.fold(
       0,
       (sum, entry) =>
           sum + entry.part.effectiveDurationMs(entry.choice.variantId),
     );
     final specs = [
-      for (final entry in active.sublist(0, active.length - 1))
+      for (final entry in gapEntries)
         PauseGapSpec(
           minPauseSeconds: (entry.part.minPauseAfterMs + 999) ~/ 1000,
           allowExtraSilence: entry.part.allowExtraSilence,
@@ -414,13 +486,15 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     final pauses = weighted
         ? clampWeightedPauses(defaults, specs, budget)
         : clampPauses(defaults, budget);
-    return [for (final pause in pauses) pause * 1000];
+    return _serializePausesMs(pauses);
   }
 
   Future<TrackPreset?> _saveNamedPreset(
     String name,
     List<SelectedPartChoice> choices,
   ) async {
+    final epoch = _presetLoadEpoch;
+    final userId = ref.read(meProvider).value?.id;
     final preset = TrackPreset(
       id: '',
       name: name,
@@ -432,18 +506,23 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
       final saved = await ref
           .read(trackRepositoryProvider)
           .saveTrackPreset(widget.track.id, preset);
-      if (mounted) {
-        setState(() {
-          _presets = [
-            for (final item in _presets)
-              if (item.id != saved.id) item,
-            saved,
-          ];
-        });
+      if (!mounted ||
+          epoch != _presetLoadEpoch ||
+          (userId != null && ref.read(meProvider).value?.id != userId)) {
+        return null;
       }
+      setState(() {
+        _presets = [
+          for (final item in _presets)
+            if (item.id != saved.id) item,
+          saved,
+        ];
+      });
       return saved;
     } on ApiRejectedError catch (error) {
-      if (error.code == 'modular_entitlement_required') {
+      if (mounted &&
+          epoch == _presetLoadEpoch &&
+          error.code == 'modular_entitlement_required') {
         _handleEntitlementRejection();
       }
       return null;
@@ -453,18 +532,23 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
   }
 
   Future<void> _deleteNamedPreset(String presetId) async {
+    final epoch = _presetLoadEpoch;
+    final userId = ref.read(meProvider).value?.id;
     try {
       await ref
           .read(trackRepositoryProvider)
           .deleteTrackPreset(widget.track.id, presetId);
-      if (mounted) {
-        setState(() {
-          _presets = [
-            for (final item in _presets)
-              if (item.id != presetId) item,
-          ];
-        });
+      if (!mounted ||
+          epoch != _presetLoadEpoch ||
+          (userId != null && ref.read(meProvider).value?.id != userId)) {
+        return;
       }
+      setState(() {
+        _presets = [
+          for (final item in _presets)
+            if (item.id != presetId) item,
+        ];
+      });
     } catch (_) {
       // Ignora fallos silenciosos al borrar si el usuario ya cerró la vista.
     }
@@ -476,6 +560,8 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
         !_rememberLastChoice) {
       return;
     }
+    final epoch = _presetLoadEpoch;
+    final userId = ref.read(meProvider).value?.id;
     String existingId = '';
     for (final preset in _presets) {
       if (preset.isLastUsed) {
@@ -488,13 +574,17 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
       name: 'Última elección',
       isLastUsed: true,
       selectedParts: _choices,
-      pausesMs: [for (final pause in _pauses) pause * 1000],
+      pausesMs: _serializePausesMs(_pauses),
     );
     try {
       final saved = await ref
           .read(trackRepositoryProvider)
           .saveTrackPreset(widget.track.id, preset);
-      if (!mounted) return;
+      if (!mounted ||
+          epoch != _presetLoadEpoch ||
+          (userId != null && ref.read(meProvider).value?.id != userId)) {
+        return;
+      }
       setState(() {
         _presets = [
           for (final item in _presets)
@@ -546,6 +636,8 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
       return;
     }
 
+    final epoch = _presetLoadEpoch;
+    final userId = ref.read(meProvider).value?.id;
     final result = await showModalBottomSheet<ModularPartsSheetResult>(
       context: context,
       isScrollControlled: true,
@@ -563,21 +655,20 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
         ),
       ),
     );
-    if (!mounted || result == null) return;
+    if (!mounted ||
+        result == null ||
+        epoch != _presetLoadEpoch ||
+        (userId != null && ref.read(meProvider).value?.id != userId)) {
+      return;
+    }
 
     setState(() {
       _userModified = true;
       _rememberLastChoice = result.rememberLastChoice;
       _choices = result.choices;
-      final activeCount = _choices.where((choice) => choice.enabled).length;
-      final expectedGaps = math.max(0, activeCount - 1);
-      List<int>? preferredPauses;
-      if (result.appliedPreset != null &&
-          result.appliedPreset!.pausesMs.length == expectedGaps) {
-        preferredPauses = [
-          for (final ms in result.appliedPreset!.pausesMs) ms ~/ 1000,
-        ];
-      }
+      final preferredPauses = result.appliedPreset != null
+          ? _preferredPausesFromPreset(result.appliedPreset!, _choices)
+          : null;
       _recomputeDerivedState(preferredPausesSeconds: preferredPauses);
     });
     if (_rememberLastChoice) {
@@ -591,6 +682,8 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     if (_starting || revision == null) return;
     final http = ref.read(httpApiServiceProvider);
     final authEpoch = http.authEpoch;
+    final epoch = _presetLoadEpoch;
+    final userId = ref.read(meProvider).value?.id;
     final token = Object();
     final sound = _backgroundSound;
     setState(() => _startToken = token);
@@ -598,6 +691,8 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     bool canFinish() =>
         identical(_startToken, token) &&
         http.authEpoch == authEpoch &&
+        epoch == _presetLoadEpoch &&
+        (userId == null || ref.read(meProvider).value?.id == userId) &&
         (ModalRoute.of(context)?.isCurrent ?? true);
 
     if (track.hasModularOptions && _canCustomize && _rememberLastChoice) {
@@ -614,7 +709,7 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
             track.id,
             revision,
             _partIds,
-            [for (final pause in _pauses) pause * 1000],
+            _serializePausesMs(_pauses),
             selectedParts: selectedParts,
           );
       if (!mounted || !canFinish()) return;
@@ -668,13 +763,43 @@ class _TrackConfiguratorState extends ConsumerState<TrackConfigurator> {
     if (_starting) setState(() => _startToken = null);
   }
 
+  void _resetForAccountChange({bool reloadPresets = true}) {
+    _presetLoadEpoch++;
+    if (!mounted) return;
+    setState(() {
+      _startToken = null;
+      _userModified = false;
+      _serverRejectedEntitlement = false;
+      _rememberLastChoice = true;
+      _presets = const <TrackPreset>[];
+      _loadConfiguration(restoreLegacyPauses: reloadPresets);
+    });
+    if (reloadPresets) {
+      _loadPresetsIfModular();
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     ref.listen(authStateStreamProvider, (_, next) {
-      if (next.hasValue) _cancelStart();
+      if (next.hasValue) _resetForAccountChange(reloadPresets: false);
     });
     ref.listen(meProvider.select((state) => state.value?.id), (previous, next) {
-      if (previous != null && next != null && previous != next) _cancelStart();
+      if (next == null) {
+        if (previous != null) _cancelStart();
+        return;
+      }
+      final knownPrevious = _activeUserId ?? previous;
+      _activeUserId = next;
+      if (knownPrevious == null) {
+        if (!_userModified && !widget.track.hasModularOptions) {
+          setState(() => _loadConfiguration());
+        }
+        return;
+      }
+      if (knownPrevious != next) {
+        _resetForAccountChange(reloadPresets: next.isNotEmpty);
+      }
     });
 
     final l10n = AppLocalizations.of(context)!;

@@ -108,6 +108,31 @@ class PushTokenRegistrar {
   final Future<String?> Function() _getAppVersion;
   final bool Function() _isPushEnabled;
 
+  Future<bool>? _flushInFlight;
+  int _sessionGeneration = 0;
+  String? _activeSessionUserId;
+  final Set<Future<void>> _inFlightRegistrations = <Future<void>>{};
+
+  @visibleForTesting
+  int get sessionGenerationForTesting => _sessionGeneration;
+
+  @visibleForTesting
+  bool get hasInFlightRegistration => _inFlightRegistrations.isNotEmpty;
+
+  Future<void> _trackRegistration(Future<void> registration) {
+    _inFlightRegistrations.add(registration);
+    return registration.whenComplete(() {
+      _inFlightRegistrations.remove(registration);
+    });
+  }
+
+  /// Espera a que concluyan los registros en vuelo (y sus revocaciones tardías).
+  Future<void> waitForInFlightRegistrations() async {
+    while (_inFlightRegistrations.isNotEmpty) {
+      await Future.wait(List<Future<void>>.of(_inFlightRegistrations));
+    }
+  }
+
   @visibleForTesting
   static const registeredTokenKey = 'push_registered_token';
   @visibleForTesting
@@ -203,45 +228,52 @@ class PushTokenRegistrar {
     return false;
   }
 
-  /// Vacía cualquier revocación pendiente guardada durante un cierre sin conexión.
-  /// Regresa `true` si no había pendiente o si se revocó correctamente.
-  Future<bool> flushPendingRevoke() async {
-    final raw = _prefs.getString(pendingRevokeKey);
-    if (raw == null || raw.isEmpty) return true;
+  /// Vacía todas las revocaciones pendientes guardadas durante cierres o cambios
+  /// de cuenta sin conexión. Mantiene en cola únicamente las entradas cuya
+  /// revocación aún no fue confirmada por el servidor.
+  /// Regresa `true` si la cola quedó vacía tras el intento.
+  Future<bool> flushPendingRevoke() {
+    return _flushInFlight ??= _runFlushPendingRevoke().whenComplete(() {
+      _flushInFlight = null;
+    });
+  }
 
-    Map<String, dynamic>? decoded;
-    try {
-      final parsed = jsonDecode(raw);
-      if (parsed is Map<String, dynamic>) {
-        decoded = parsed;
+  Future<bool> _runFlushPendingRevoke() async {
+    final entries = _readPendingRevokes();
+    if (entries.isEmpty) {
+      if (_prefs.containsKey(pendingRevokeKey)) {
+        await _prefs.remove(pendingRevokeKey);
       }
-    } catch (_) {
-      await _prefs.remove(pendingRevokeKey);
       return true;
     }
 
-    final token = decoded?['token']?.toString().trim() ?? '';
-    final secret = decoded?['revocationSecret']?.toString().trim() ?? '';
-    if (token.isEmpty || secret.isEmpty) {
-      await _prefs.remove(pendingRevokeKey);
-      return true;
+    var allConfirmed = true;
+    for (final entry in entries) {
+      try {
+        await _api.revokeTokenWithSecret(
+          token: entry.token,
+          revocationSecret: entry.revocationSecret,
+        );
+        await _removePendingRevoke(
+          token: entry.token,
+          revocationSecret: entry.revocationSecret,
+        );
+      } on NotFoundError {
+        // El token ya no existe o ya había sido revocado.
+        await _removePendingRevoke(
+          token: entry.token,
+          revocationSecret: entry.revocationSecret,
+        );
+      } catch (e) {
+        allConfirmed = false;
+        AppLogger.w(
+          'PUSH',
+          'No se pudo vaciar una revocación pendiente del token push: $e',
+        );
+      }
     }
 
-    try {
-      await _api.revokeTokenWithSecret(token: token, revocationSecret: secret);
-      await _prefs.remove(pendingRevokeKey);
-      return true;
-    } on NotFoundError {
-      // El token ya no existe o ya había sido revocado.
-      await _prefs.remove(pendingRevokeKey);
-      return true;
-    } catch (e) {
-      AppLogger.w(
-        'PUSH',
-        'No se pudo vaciar la revocación pendiente del token push: $e',
-      );
-      return false;
-    }
+    return allConfirmed && _readPendingRevokes().isEmpty;
   }
 
   /// Ejecuta el ciclo de inicio de sesión: primero vacía revocaciones pendientes,
@@ -251,7 +283,14 @@ class PushTokenRegistrar {
     final trimmedUserId = userId.trim();
     if (trimmedUserId.isEmpty) return;
 
+    if (_activeSessionUserId != trimmedUserId) {
+      _sessionGeneration++;
+      _activeSessionUserId = trimmedUserId;
+    }
+    final generation = _sessionGeneration;
+
     await flushPendingRevoke();
+    if (generation != _sessionGeneration) return;
 
     final previousUserId = _prefs.getString(registeredUserIdKey)?.trim();
     final previousToken = _prefs.getString(registeredTokenKey)?.trim();
@@ -265,14 +304,22 @@ class PushTokenRegistrar {
         token: previousToken,
         revocationSecret: previousSecret,
       );
+      if (generation != _sessionGeneration) return;
     }
 
     if (!_isPushEnabled()) return;
 
     final token = (await _getFcmToken())?.trim();
     if (token == null || token.isEmpty) return;
+    if (generation != _sessionGeneration) return;
 
-    await _registerToken(token: token, userId: trimmedUserId);
+    await _trackRegistration(
+      _registerToken(
+        token: token,
+        userId: trimmedUserId,
+        generation: generation,
+      ),
+    );
   }
 
   /// Rota el token cuando Firebase emite uno nuevo.
@@ -280,7 +327,9 @@ class PushTokenRegistrar {
     final trimmedNew = newToken.trim();
     if (trimmedNew.isEmpty) return;
 
+    final generation = _sessionGeneration;
     await flushPendingRevoke();
+    if (generation != _sessionGeneration) return;
 
     final oldToken = _prefs.getString(registeredTokenKey)?.trim();
     final oldSecret = _prefs.getString(revocationSecretKey)?.trim();
@@ -292,27 +341,42 @@ class PushTokenRegistrar {
         oldToken: oldToken,
         oldSecret: oldSecret,
       );
+      if (generation != _sessionGeneration) return;
     }
 
     if (!_isPushEnabled()) return;
-    await _registerToken(token: trimmedNew, userId: effectiveUserId);
+    await _trackRegistration(
+      _registerToken(
+        token: trimmedNew,
+        userId: effectiveUserId,
+        generation: generation,
+      ),
+    );
   }
 
   /// Revoca el token actual al cerrar sesión o eliminar la cuenta.
   /// Si la red falla, guarda `{ token, revocationSecret }` en
   /// `pending_push_token_revoke` para revocarlo en el siguiente arranque en línea.
+  /// Además avanza la generación de sesión de inmediato para que cualquier
+  /// `registerToken` en vuelo se revoque automáticamente con su
+  /// `revocationSecret` en cuanto responda.
   Future<void> onSignOutOrDelete() async {
+    final signOutGeneration = ++_sessionGeneration;
+    _activeSessionUserId = null;
+
     final token = _prefs.getString(registeredTokenKey)?.trim();
     final secret = _prefs.getString(revocationSecretKey)?.trim();
 
     if (token == null || token.isEmpty) {
-      await _clearActiveTokenPrefs();
+      if (_sessionGeneration == signOutGeneration) {
+        await _clearActiveTokenPrefs();
+      }
       return;
     }
 
     try {
       await _api.revokeTokenAuthenticated(token: token);
-      await _prefs.remove(pendingRevokeKey);
+      await _removePendingRevoke(token: token, revocationSecret: secret);
     } catch (e) {
       AppLogger.w(
         'PUSH',
@@ -322,16 +386,21 @@ class PushTokenRegistrar {
         await _persistPendingRevoke(token: token, revocationSecret: secret);
       }
     } finally {
-      await _clearActiveTokenPrefs();
+      if (_sessionGeneration == signOutGeneration) {
+        await _clearActiveTokenPrefs();
+      }
     }
   }
 
   Future<void> _registerToken({
     required String token,
     required String userId,
+    required int generation,
   }) async {
     try {
       final appVersion = await _getAppVersion();
+      if (generation != _sessionGeneration) return;
+
       final response = await _api.registerToken(
         token: token,
         platform: _getPlatform(),
@@ -339,6 +408,17 @@ class PushTokenRegistrar {
         appVersion: appVersion,
       );
       final revocationSecret = response['revocationSecret']?.toString().trim();
+
+      if (generation != _sessionGeneration) {
+        if (revocationSecret != null && revocationSecret.isNotEmpty) {
+          await _revokeLateRegisteredToken(
+            token: token,
+            revocationSecret: revocationSecret,
+          );
+        }
+        return;
+      }
+
       final tokenObj = response['token'];
       final brandIdFromToken = tokenObj is Map<String, dynamic>
           ? tokenObj['brandId']?.toString().trim()
@@ -356,8 +436,53 @@ class PushTokenRegistrar {
       if (brandId != null && brandId.isNotEmpty) {
         await _prefs.setString(registeredBrandIdKey, brandId);
       }
+
+      if (generation != _sessionGeneration) {
+        if (_prefs.getString(registeredTokenKey) == token &&
+            (revocationSecret == null ||
+                revocationSecret.isEmpty ||
+                _prefs.getString(revocationSecretKey) == revocationSecret)) {
+          await _clearActiveTokenPrefs();
+        }
+        if (revocationSecret != null && revocationSecret.isNotEmpty) {
+          await _revokeLateRegisteredToken(
+            token: token,
+            revocationSecret: revocationSecret,
+          );
+        }
+      }
     } catch (e) {
       AppLogger.w('PUSH', 'No se pudo registrar el token push: $e');
+    }
+  }
+
+  Future<void> _revokeLateRegisteredToken({
+    required String token,
+    required String revocationSecret,
+  }) async {
+    await _persistPendingRevoke(
+      token: token,
+      revocationSecret: revocationSecret,
+    );
+    try {
+      await _api.revokeTokenWithSecret(
+        token: token,
+        revocationSecret: revocationSecret,
+      );
+      await _removePendingRevoke(
+        token: token,
+        revocationSecret: revocationSecret,
+      );
+    } on NotFoundError {
+      await _removePendingRevoke(
+        token: token,
+        revocationSecret: revocationSecret,
+      );
+    } catch (e) {
+      AppLogger.w(
+        'PUSH',
+        'No se pudo revocar token push registrado tardíamente; queda en cola: $e',
+      );
     }
   }
 
@@ -412,14 +537,95 @@ class PushTokenRegistrar {
     }
   }
 
+  List<({String token, String revocationSecret})> _readPendingRevokes() {
+    final raw = _prefs.getString(pendingRevokeKey);
+    if (raw == null || raw.isEmpty) return const [];
+
+    try {
+      final parsed = jsonDecode(raw);
+      final rawItems = switch (parsed) {
+        List<dynamic> list => list,
+        Map<String, dynamic> single => <dynamic>[single],
+        _ => const <dynamic>[],
+      };
+
+      final seen = <String>{};
+      final result = <({String token, String revocationSecret})>[];
+      for (final item in rawItems) {
+        if (item is! Map) continue;
+        final token = item['token']?.toString().trim() ?? '';
+        final secret = item['revocationSecret']?.toString().trim() ?? '';
+        if (token.isEmpty || secret.isEmpty) continue;
+        final dedupeKey = '$token\u0000$secret';
+        if (seen.add(dedupeKey)) {
+          result.add((token: token, revocationSecret: secret));
+        }
+      }
+      return result;
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<void> _writePendingRevokes(
+    List<({String token, String revocationSecret})> entries,
+  ) async {
+    if (entries.isEmpty) {
+      await _prefs.remove(pendingRevokeKey);
+      return;
+    }
+    await _prefs.setString(
+      pendingRevokeKey,
+      jsonEncode([
+        for (final entry in entries)
+          {
+            'token': entry.token,
+            'revocationSecret': entry.revocationSecret,
+          },
+      ]),
+    );
+  }
+
   Future<void> _persistPendingRevoke({
     required String token,
     required String revocationSecret,
   }) async {
-    await _prefs.setString(
-      pendingRevokeKey,
-      jsonEncode({'token': token, 'revocationSecret': revocationSecret}),
+    final trimmedToken = token.trim();
+    final trimmedSecret = revocationSecret.trim();
+    if (trimmedToken.isEmpty || trimmedSecret.isEmpty) return;
+
+    final existing = List<({String token, String revocationSecret})>.of(
+      _readPendingRevokes(),
     );
+    final alreadyQueued = existing.any(
+      (entry) =>
+          entry.token == trimmedToken &&
+          entry.revocationSecret == trimmedSecret,
+    );
+    if (!alreadyQueued) {
+      existing.add((token: trimmedToken, revocationSecret: trimmedSecret));
+    }
+    await _writePendingRevokes(existing);
+  }
+
+  Future<void> _removePendingRevoke({
+    required String token,
+    String? revocationSecret,
+  }) async {
+    final trimmedToken = token.trim();
+    final trimmedSecret = revocationSecret?.trim();
+    final existing = _readPendingRevokes();
+    if (existing.isEmpty) return;
+
+    final remaining = existing.where((entry) {
+      if (entry.token != trimmedToken) return true;
+      if (trimmedSecret != null && trimmedSecret.isNotEmpty) {
+        return entry.revocationSecret != trimmedSecret;
+      }
+      return false;
+    }).toList();
+
+    await _writePendingRevokes(remaining);
   }
 
   Future<void> _clearActiveTokenPrefs() async {

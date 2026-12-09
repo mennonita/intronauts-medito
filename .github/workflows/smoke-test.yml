@@ -17,7 +17,7 @@ jobs:
   android-smoke-test:
     name: Android Smoke Test
     if: inputs.platforms == 'both' || inputs.platforms == 'android'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     environment: prod
 
     steps:
@@ -98,7 +98,7 @@ jobs:
         id: cache-apk
         uses: actions/cache@v4
         with:
-          path: build/app/outputs/apk/prod/release/app-prod-release.apk
+          path: build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk
           key: ${{ runner.os }}-apk-prod-${{ hashFiles('lib/**/*.dart', 'pubspec.lock', 'android/**/*.gradle*', 'android/app/src/**') }}
 
       - name: Write .prod.json
@@ -155,7 +155,8 @@ jobs:
       - name: Build APK
         if: steps.cache-apk.outputs.cache-hit != 'true'
         run: |
-          flutter build apk --flavor prod --release \
+          flutter build apk --flavor intronautsProd --release \
+            --dart-define=BRAND=intronauts \
             --dart-define-from-file=.prod.json \
             --dart-define=MOCK_MODE=false \
             --obfuscate --split-debug-info=./symbols
@@ -186,12 +187,12 @@ jobs:
           disable-animations: true
           script: |
             curl -Ls "https://get.maestro.mobile.dev" | bash
-            adb install build/app/outputs/apk/prod/release/app-prod-release.apk
-            adb shell pm grant meditofoundation.medito android.permission.POST_NOTIFICATIONS || true
+            adb install build/app/outputs/apk/intronautsProd/release/app-intronautsProd-release.apk
+            adb shell pm grant app.intronauts.mobile android.permission.POST_NOTIFICATIONS || true
             # Kill Pixel Launcher before the test so it can't ANR and block the app
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
             mkdir -p /tmp/maestro-debug
-            .maestro/run_flow.sh /tmp/maestro-debug -e APP_ID=meditofoundation.medito .maestro/smoke.yaml
+            .maestro/run_flow.sh /tmp/maestro-debug -e APP_ID=app.intronauts.mobile .maestro/smoke.yaml
 
       - name: Signed-in stats test on emulator
         # Its own emulator boot: the emulator has crashed outright (adb
@@ -225,7 +226,7 @@ jobs:
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
             mkdir -p /tmp/maestro-debug
             sh -c 'nohup adb logcat -b all -v threadtime > /tmp/maestro-debug/signed-in-logcat.txt 2>&1 &'
-            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=meditofoundation.medito -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
+            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=app.intronauts.mobile -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
 
       - name: Signed-in stats test on emulator (retry on a fresh boot)
         if: steps.signed_in.outcome == 'failure'
@@ -254,7 +255,7 @@ jobs:
             adb shell am force-stop com.google.android.apps.nexuslauncher || true
             mkdir -p /tmp/maestro-debug
             sh -c 'nohup adb logcat -b all -v threadtime > /tmp/maestro-debug/signed-in-retry-logcat.txt 2>&1 &'
-            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=meditofoundation.medito -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
+            .maestro/run_flow.sh /tmp/maestro-debug/signed-in -e APP_ID=app.intronauts.mobile -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" .maestro/signed_in_stats.yaml
 
       - name: Host diagnostics (emulator crash)
         # The emulator has vanished mid-flow with no output of its own (adb
@@ -301,7 +302,7 @@ jobs:
   ios-smoke-test:
     name: iOS Smoke Test
     if: inputs.platforms == 'both' || inputs.platforms == 'ios'
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS]
     environment: prod
     # The XCTest driver Maestro installs can take well over its default
     # startup timeout on a cold CI simulator ("iOS driver not ready in time",

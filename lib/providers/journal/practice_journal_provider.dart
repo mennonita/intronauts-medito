@@ -26,18 +26,36 @@ final practiceJournalProvider =
     );
 
 class PracticeJournalNotifier extends AsyncNotifier<PracticeJournalState> {
+  int _accountGeneration = 0;
+
+  bool _isStale(int generation, String? expectedUserId) =>
+      !ref.mounted ||
+      generation != _accountGeneration ||
+      ref.read(meProvider).value?.id != expectedUserId;
+
   @override
   Future<PracticeJournalState> build() async {
     // Vincula el caché privado del diario a la cuenta activa para limpiar al cambiar o borrar cuenta.
-    ref.watch(meProvider.select((state) => state.value?.id));
+    final userId = ref.watch(meProvider.select((state) => state.value?.id));
+    final generation = ++_accountGeneration;
     final repository = ref.watch(practiceJournalRepositoryProvider);
-    return _loadState(repository);
+    return _loadState(repository, generation: generation, userId: userId);
   }
 
   Future<PracticeJournalState> _loadState(
-    PracticeJournalRepository repository,
-  ) async {
+    PracticeJournalRepository repository, {
+    required int generation,
+    required String? userId,
+  }) async {
     final entries = await repository.fetchEntries();
+    if (_isStale(generation, userId)) {
+      return PracticeJournalState(
+        entries: const <PracticeJournalEntry>[],
+        summary: PracticeJournalSummary.derivedFromEntries(
+          const <PracticeJournalEntry>[],
+        ),
+      );
+    }
     PracticeJournalSummary summary;
     try {
       summary = await repository.fetchSummary();
@@ -48,19 +66,27 @@ class PracticeJournalNotifier extends AsyncNotifier<PracticeJournalState> {
   }
 
   Future<void> refresh() async {
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final repository = ref.read(practiceJournalRepositoryProvider);
-    final next = await _loadState(repository);
-    if (!ref.mounted) return;
+    final next = await _loadState(
+      repository,
+      generation: generation,
+      userId: userId,
+    );
+    if (_isStale(generation, userId)) return;
     state = AsyncData(next);
   }
 
   Future<PracticeJournalEntry> createEntry(
     CreateJournalEntryInput input,
   ) async {
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final created = await ref
         .read(practiceJournalRepositoryProvider)
         .createEntry(input);
-    if (!ref.mounted) return created;
+    if (_isStale(generation, userId)) return created;
 
     final current = state.value;
     final currentEntries = current?.entries ?? const <PracticeJournalEntry>[];
@@ -87,10 +113,12 @@ class PracticeJournalNotifier extends AsyncNotifier<PracticeJournalState> {
     String entryId,
     UpdateJournalEntryInput input,
   ) async {
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final updated = await ref
         .read(practiceJournalRepositoryProvider)
         .updateEntry(entryId, input);
-    if (!ref.mounted) return updated;
+    if (_isStale(generation, userId)) return updated;
 
     final current = state.value;
     if (current != null) {

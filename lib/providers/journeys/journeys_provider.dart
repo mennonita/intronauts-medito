@@ -11,17 +11,27 @@ final journeysListProvider =
     );
 
 class JourneysListNotifier extends AsyncNotifier<List<JourneySummary>> {
+  int _accountGeneration = 0;
+
+  bool _isStale(int generation, String? expectedUserId) =>
+      !ref.mounted ||
+      generation != _accountGeneration ||
+      ref.read(meProvider).value?.id != expectedUserId;
+
   @override
   Future<List<JourneySummary>> build() async {
     ref.watch(meProvider.select((state) => state.value?.id));
+    _accountGeneration++;
     final repository = ref.watch(journeysRepositoryProvider);
     return repository.fetchJourneys();
   }
 
   Future<void> refresh() async {
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final repository = ref.read(journeysRepositoryProvider);
     final journeys = await repository.fetchJourneys();
-    if (!ref.mounted) return;
+    if (_isStale(generation, userId)) return;
     state = AsyncData(journeys);
   }
 
@@ -32,7 +42,12 @@ class JourneysListNotifier extends AsyncNotifier<List<JourneySummary>> {
     bool? enrolled,
     int? completedStepsCount,
     String? status,
+    String? expectedUserId,
   }) {
+    if (expectedUserId != null &&
+        ref.read(meProvider).value?.id != expectedUserId) {
+      return;
+    }
     final current = state.value;
     if (current == null) return;
     final updated = current.map((item) {
@@ -58,31 +73,45 @@ class JourneyDetailNotifier extends AsyncNotifier<JourneyDetail> {
   JourneyDetailNotifier(this.journeyId);
 
   final String journeyId;
-  bool _enrolling = false;
-  final Set<String> _completingStepIds = <String>{};
+  int _accountGeneration = 0;
+  Object? _enrollToken;
+  final Map<String, Object> _completingStepTokens = <String, Object>{};
+
+  bool _isStale(int generation, String? expectedUserId) =>
+      !ref.mounted ||
+      generation != _accountGeneration ||
+      ref.read(meProvider).value?.id != expectedUserId;
 
   @override
   Future<JourneyDetail> build() async {
     ref.watch(meProvider.select((state) => state.value?.id));
+    _accountGeneration++;
+    _enrollToken = null;
+    _completingStepTokens.clear();
     final repository = ref.watch(journeysRepositoryProvider);
     return repository.fetchJourneyDetail(journeyId);
   }
 
   Future<void> refresh() async {
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     final repository = ref.read(journeysRepositoryProvider);
     final detail = await repository.fetchJourneyDetail(journeyId);
-    if (!ref.mounted) return;
+    if (_isStale(generation, userId)) return;
     state = AsyncData(detail);
   }
 
   Future<JourneyEnrollmentResult?> enroll() async {
-    if (_enrolling) return null;
-    _enrolling = true;
+    if (_enrollToken != null) return null;
+    final token = Object();
+    _enrollToken = token;
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     try {
       final result = await ref
           .read(journeysRepositoryProvider)
           .enroll(journeyId);
-      if (!ref.mounted) return result;
+      if (_isStale(generation, userId)) return result;
 
       final current = state.value;
       if (current != null) {
@@ -98,22 +127,28 @@ class JourneyDetailNotifier extends AsyncNotifier<JourneyDetail> {
               enrolled: next.enrolled,
               completedStepsCount: next.completedStepsCount,
               status: next.status,
+              expectedUserId: userId,
             );
       }
       return result;
     } finally {
-      _enrolling = false;
+      if (identical(_enrollToken, token)) {
+        _enrollToken = null;
+      }
     }
   }
 
   Future<JourneyStepCompletionResult?> completeStep(String stepId) async {
-    if (_completingStepIds.contains(stepId)) return null;
-    _completingStepIds.add(stepId);
+    if (_completingStepTokens.containsKey(stepId)) return null;
+    final token = Object();
+    _completingStepTokens[stepId] = token;
+    final generation = _accountGeneration;
+    final userId = ref.read(meProvider).value?.id;
     try {
       final result = await ref
           .read(journeysRepositoryProvider)
           .completeStep(journeyId: journeyId, stepId: stepId);
-      if (!ref.mounted) return result;
+      if (_isStale(generation, userId)) return result;
 
       final current = state.value;
       if (current != null) {
@@ -154,11 +189,14 @@ class JourneyDetailNotifier extends AsyncNotifier<JourneyDetail> {
               enrolled: true,
               completedStepsCount: nextCompletedCount,
               status: next.status,
+              expectedUserId: userId,
             );
       }
       return result;
     } finally {
-      _completingStepIds.remove(stepId);
+      if (identical(_completingStepTokens[stepId], token)) {
+        _completingStepTokens.remove(stepId);
+      }
     }
   }
 }

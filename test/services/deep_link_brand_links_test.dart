@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/config/brand.dart';
 import 'package:medito/services/deep_link_service.dart';
@@ -223,5 +225,48 @@ void main() {
         );
       });
     }
+  });
+
+  group('AndroidManifest App Links - nunca intercepta /public/account-deletion', () {
+    test('todo intent-filter HTTPS restringe rutas y excluye /public/account-deletion', () {
+      final manifest = File('android/app/src/main/AndroidManifest.xml').readAsStringSync();
+      final filters = RegExp(
+        r'<intent-filter[^>]*>([\s\S]*?)</intent-filter>',
+      ).allMatches(manifest);
+
+      var httpsFilterCount = 0;
+      for (final match in filters) {
+        final body = match.group(1) ?? '';
+        if (!body.contains('android:scheme="https"')) continue;
+        httpsFilterCount++;
+
+        final paths = RegExp(r'android:path="([^"]+)"')
+            .allMatches(body)
+            .map((m) => m.group(1)!)
+            .toList();
+        final prefixes = RegExp(r'android:pathPrefix="([^"]+)"')
+            .allMatches(body)
+            .map((m) => m.group(1)!)
+            .toList();
+
+        // Ningún filtro HTTPS puede carecer de ruta explícita (atraparía todo el host).
+        expect(
+          paths.isNotEmpty || prefixes.isNotEmpty,
+          isTrue,
+          reason: 'Un intent-filter HTTPS sin path/pathPrefix interceptaría /public/account-deletion',
+        );
+
+        const deletionPath = '/public/account-deletion';
+        final matchesDeletion = paths.contains(deletionPath) ||
+            prefixes.any((prefix) => deletionPath.startsWith(prefix));
+        expect(
+          matchesDeletion,
+          isFalse,
+          reason: 'El filtro HTTPS no debe coincidir con $deletionPath',
+        );
+      }
+
+      expect(httpsFilterCount, greaterThanOrEqualTo(2));
+    });
   });
 }

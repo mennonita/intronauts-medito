@@ -1,12 +1,9 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:medito/constants/constants.dart';
-import 'package:medito/constants/network_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/bardo/bardo_entry.dart';
 import 'package:medito/models/community/community_json.dart';
+import 'package:medito/providers/community/features_provider.dart';
+import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/services/network/http_api_service.dart';
 
 /// Ruta base para las plegarias del Bardo (`/medito/v1/bardo`).
@@ -40,16 +37,33 @@ typedef BardoPatchSender =
     });
 
 class BardoRepositoryImpl implements BardoRepository {
-  BardoRepositoryImpl({required this.client, BardoPatchSender? patchSender})
-    : _patchSender = patchSender;
+  BardoRepositoryImpl({
+    required this.client,
+    BardoPatchSender? patchSender,
+    bool Function()? isBardoEnabled,
+  }) : _patchSender = patchSender,
+       _isBardoEnabled = isBardoEnabled;
 
   final HttpApiService client;
   final BardoPatchSender? _patchSender;
+  final bool Function()? _isBardoEnabled;
 
   static String _id(String id) => Uri.encodeComponent(id);
 
+  void _ensureBardoEnabled() {
+    final check = _isBardoEnabled;
+    if (check != null && !check()) {
+      throw const ApiRejectedError(
+        statusCode: 403,
+        code: 'bardo_disabled',
+        message: 'Bardo feature is disabled',
+      );
+    }
+  }
+
   @override
   Future<List<BardoEntry>> fetchEntries({DateTime? now}) async {
+    _ensureBardoEnabled();
     final response = await client.getRequest(kBardoEndpoint);
     final rawList =
         response['results'] ?? response['entries'] ?? response['items'];
@@ -61,6 +75,7 @@ class BardoRepositoryImpl implements BardoRepository {
     CreateBardoEntryInput input, {
     DateTime? now,
   }) async {
+    _ensureBardoEnabled();
     final response = await client.postRequest(
       kBardoEndpoint,
       body: input.toJson(),
@@ -79,11 +94,12 @@ class BardoRepositoryImpl implements BardoRepository {
     UpdateBardoEntryInput input, {
     DateTime? now,
   }) async {
+    _ensureBardoEnabled();
     final path = '$kBardoEndpoint/${_id(id)}';
     final body = input.toJson();
     final response = _patchSender != null
         ? await _patchSender(path, body: body)
-        : await _sendPatch(path, body: body);
+        : await client.patchRequest(path, body: body);
     final rawEntry = response['entry'] is Map
         ? Map<String, dynamic>.from(response['entry'] as Map)
         : response;
@@ -99,6 +115,7 @@ class BardoRepositoryImpl implements BardoRepository {
     String? note,
     DateTime? now,
   }) async {
+    _ensureBardoEnabled();
     final trimmedSession = sessionId?.trim();
     final trimmedNote = note?.trim();
     final response = await client.postRequest(
@@ -138,67 +155,11 @@ class BardoRepositoryImpl implements BardoRepository {
       entry: entry,
     );
   }
-
-  Future<Map<String, dynamic>> _sendPatch(
-    String path, {
-    required Map<String, dynamic> body,
-  }) async {
-    final httpClient = HttpClient();
-    try {
-      final uri = Uri.parse('$contentBaseUrl$path');
-      final request = await httpClient
-          .patchUrl(uri)
-          .timeout(kTimeoutDuration);
-      request.headers.set(kContentTypeHeader, ContentType.json.toString());
-      final token = client.accessToken;
-      if (token != null && token.isNotEmpty) {
-        request.headers.set(kAuthorizationHeader, 'Bearer $token');
-      }
-      request.write(jsonEncode(body));
-      final response = await request.close().timeout(kTimeoutDuration);
-      final raw = await response.transform(utf8.decoder).join();
-
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        if (raw.trim().isEmpty) return <String, dynamic>{};
-        final decoded = jsonDecode(raw);
-        if (decoded is Map<String, dynamic>) return decoded;
-        throw const UnknownError();
-      }
-
-      if (response.statusCode == HttpStatus.unauthorized) {
-        throw const UnauthorizedError();
-      }
-      if (response.statusCode == HttpStatus.notFound) {
-        throw const NotFoundError();
-      }
-
-      String? code;
-      String? message;
-      try {
-        final decoded = jsonDecode(raw);
-        if (decoded is Map<String, dynamic>) {
-          code = jsonNonEmptyString(decoded['code']);
-          message =
-              jsonNonEmptyString(decoded['message']) ??
-              jsonNonEmptyString(decoded['error']);
-        }
-      } catch (_) {
-        // Sin cuerpo JSON estructurado.
-      }
-      if (code != null) {
-        throw ApiRejectedError(
-          code: code,
-          statusCode: response.statusCode,
-          message: message ?? 'No se pudo completar la operación.',
-        );
-      }
-      throw const UnknownError();
-    } finally {
-      httpClient.close(force: true);
-    }
-  }
 }
 
 final bardoRepositoryProvider = Provider<BardoRepository>((ref) {
-  return BardoRepositoryImpl(client: HttpApiService());
+  return BardoRepositoryImpl(
+    client: ref.watch(httpApiServiceProvider),
+    isBardoEnabled: () => ref.read(featuresProvider).bardo,
+  );
 });

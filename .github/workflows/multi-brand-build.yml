@@ -29,7 +29,7 @@ env:
 jobs:
   test:
     name: Analyze & Unit Tests
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     timeout-minutes: 20
 
     steps:
@@ -50,6 +50,15 @@ jobs:
 
       - name: Install Flutter packages
         run: flutter pub get
+
+      - name: Generate Pigeon bindings
+        run: |
+          for f in pigeon_conf.dart pigeons/*.dart; do
+            flutter pub run pigeon --input "$f" --package_name=medito || exit 1
+          done
+
+      - name: Generate Dart code (build_runner)
+        run: flutter packages pub run build_runner build --delete-conflicting-outputs
 
       - name: Write non-secret test stubs
         run: |
@@ -102,7 +111,7 @@ jobs:
 
   build-android:
     name: Android (${{ matrix.brand }})
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux]
     needs: test
     timeout-minutes: 30
     strategy:
@@ -142,6 +151,15 @@ jobs:
 
       - name: Install Flutter packages
         run: flutter pub get
+
+      - name: Generate Pigeon bindings
+        run: |
+          for f in pigeon_conf.dart pigeons/*.dart; do
+            flutter pub run pigeon --input "$f" --package_name=medito || exit 1
+          done
+
+      - name: Generate Dart code (build_runner)
+        run: flutter packages pub run build_runner build --delete-conflicting-outputs
 
       - name: Configure optional brand-scoped Android signing & Firebase
         env:
@@ -233,7 +251,7 @@ jobs:
 
   build-ios:
     name: iOS (${{ matrix.brand }})
-    runs-on: macos-latest
+    runs-on: [self-hosted, macOS]
     needs: test
     timeout-minutes: 35
     strategy:
@@ -268,6 +286,15 @@ jobs:
       - name: Install Flutter packages
         run: flutter pub get
 
+      - name: Generate Pigeon bindings
+        run: |
+          for f in pigeon_conf.dart pigeons/*.dart; do
+            flutter pub run pigeon --input "$f" --package_name=medito || exit 1
+          done
+
+      - name: Generate Dart code (build_runner)
+        run: flutter packages pub run build_runner build --delete-conflicting-outputs
+
       - name: Decode optional brand-scoped GoogleService-Info plist
         env:
           FIREBASE_PLIST_B64: ${{ secrets[format('{0}_GOOGLE_SERVICE_INFO_PLIST_BASE64', matrix.secret_prefix)] }}
@@ -279,9 +306,8 @@ jobs:
           fi
           if [ -n "${FIREBASE_PLIST_B64}" ]; then
             echo "${FIREBASE_PLIST_B64}" | base64 --decode > "ios/Runner/${{ matrix.firebase_plist }}"
-            cp "ios/Runner/${{ matrix.firebase_plist }}" "ios/Runner/GoogleService-Info.plist"
             echo "FIREBASE_ENABLED=true" >> "$GITHUB_ENV"
-            echo "Brand-scoped ${{ matrix.firebase_plist }} decoded and activated for ${{ matrix.brand }}."
+            echo "Brand-scoped ${{ matrix.firebase_plist }} decoded for ${{ matrix.brand }}."
           else
             echo "FIREBASE_ENABLED=false" >> "$GITHUB_ENV"
             echo "iOS Firebase plist secret not set for ${{ matrix.brand }}; building with FIREBASE_ENABLED=false."
@@ -291,23 +317,97 @@ jobs:
         env:
           FLUTTER_NO_PUB: "true"
         run: |
-          # Activates ios/Flutter/${{ matrix.ios_xcconfig }} via BrandActive.xcconfig
+          # Uses dedicated brand Xcode scheme + build configurations (no shared xcconfig mutation)
           # and builds Release iOS with --no-codesign for PR/branch verification.
           ./scripts/build_brand.sh "${{ matrix.brand_arg }}" ios prod
 
-      - name: Signed IPA archive & TestFlight release note (tags v*)
+      - name: Signed IPA archive (tags v*)
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           APPLE_TEAM_ID: ${{ secrets[format('{0}_APPLE_TEAM_ID', matrix.secret_prefix)] }}
           IOS_DIST_CERT_B64: ${{ secrets[format('{0}_IOS_DIST_CERT_BASE64', matrix.secret_prefix)] }}
+          IOS_DIST_CERT_PASSWORD: ${{ secrets[format('{0}_IOS_DIST_CERT_PASSWORD', matrix.secret_prefix)] }}
+          IOS_PROVISION_PROFILE_B64: ${{ secrets[format('{0}_IOS_PROVISION_PROFILE_BASE64', matrix.secret_prefix)] }}
+          IOS_WIDGET_PROVISION_PROFILE_B64: ${{ secrets[format('{0}_IOS_WIDGET_PROVISION_PROFILE_BASE64', matrix.secret_prefix)] }}
+          IOS_EXPORT_OPTIONS_B64: ${{ secrets[format('{0}_IOS_EXPORT_OPTIONS_PLIST_BASE64', matrix.secret_prefix)] }}
+          FLUTTER_NO_PUB: "true"
+          IOS_CODESIGN: "true"
         run: |
-          if [ -z "${APPLE_TEAM_ID}" ] || [ -z "${IOS_DIST_CERT_B64}" ]; then
-            echo "::notice::Signed TestFlight archive skipped for ${{ matrix.brand }}: configure ${matrix.secret_prefix}_APPLE_TEAM_ID, _IOS_DIST_CERT_BASE64, _IOS_PROVISION_PROFILE_BASE64, and APP_STORE_CONNECT_API_KEY_* secrets (see docs/release/universal-links-and-signing.md)."
+          if [ -z "${APPLE_TEAM_ID}" ] || [ -z "${IOS_DIST_CERT_B64}" ] || [ -z "${IOS_PROVISION_PROFILE_B64}" ]; then
+            echo "::notice::Signed TestFlight archive skipped for ${{ matrix.brand }}: configure ${{ matrix.secret_prefix }}_APPLE_TEAM_ID, _IOS_DIST_CERT_BASE64, _IOS_DIST_CERT_PASSWORD, _IOS_PROVISION_PROFILE_BASE64, and _IOS_EXPORT_OPTIONS_PLIST_BASE64 (see docs/release/universal-links-and-signing.md)."
             exit 0
           fi
-          echo "Signing secrets detected for ${{ matrix.brand }}; invoke Fastlane/exportOptions signed archive flow."
 
-      - name: Cleanup temporary Firebase plist
+          KEYCHAIN_PATH="${RUNNER_TEMP}/ci-signing-${{ matrix.brand }}.keychain-db"
+          KEYCHAIN_PASS="$(openssl rand -hex 16)"
+          CERT_PATH="${RUNNER_TEMP}/dist-${{ matrix.brand }}.p12"
+          PROFILES_DIR="${HOME}/Library/MobileDevice/Provisioning Profiles"
+          mkdir -p "${PROFILES_DIR}"
+
+          security create-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security set-keychain-settings -lut 21600 "${KEYCHAIN_PATH}"
+          security unlock-keychain -p "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          echo "${IOS_DIST_CERT_B64}" | base64 --decode > "${CERT_PATH}"
+          security import "${CERT_PATH}" -P "${IOS_DIST_CERT_PASSWORD:-}" -A -t cert -f pkcs12 -k "${KEYCHAIN_PATH}"
+          security set-key-partition-list -S apple-tool:,apple: -k "${KEYCHAIN_PASS}" "${KEYCHAIN_PATH}"
+          security list-keychain -d user -s "${KEYCHAIN_PATH}"
+
+          install_profile() {
+            local b64="$1"
+            local tmp_profile="$2"
+            echo "${b64}" | base64 --decode > "${tmp_profile}"
+            local uuid
+            uuid="$(/usr/libexec/PlistBuddy -c 'Print :UUID' /dev/stdin <<< "$(security cms -D -i "${tmp_profile}")")"
+            cp "${tmp_profile}" "${PROFILES_DIR}/${uuid}.mobileprovision"
+            echo "${PROFILES_DIR}/${uuid}.mobileprovision" >> "${RUNNER_TEMP}/installed-profiles-${{ matrix.brand }}.txt"
+          }
+
+          install_profile "${IOS_PROVISION_PROFILE_B64}" "${RUNNER_TEMP}/app-${{ matrix.brand }}.mobileprovision"
+          if [ -n "${IOS_WIDGET_PROVISION_PROFILE_B64}" ]; then
+            install_profile "${IOS_WIDGET_PROVISION_PROFILE_B64}" "${RUNNER_TEMP}/widget-${{ matrix.brand }}.mobileprovision"
+          fi
+
+          if [ -n "${IOS_EXPORT_OPTIONS_B64}" ]; then
+            echo "${IOS_EXPORT_OPTIONS_B64}" | base64 --decode > ios/exportOptions.plist
+          else
+            cat > ios/exportOptions.plist <<PLIST
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>teamID</key>
+            <string>${APPLE_TEAM_ID}</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+          </dict>
+          </plist>
+          PLIST
+          fi
+          plutil -lint ios/exportOptions.plist
+
+          # Apply team ID via xcodebuild environment & build signed IPA for this brand.
+          export DEVELOPMENT_TEAM="${APPLE_TEAM_ID}"
+          ./scripts/build_brand.sh "${{ matrix.brand_arg }}" ios prod --bundle
+          ls -lh build/ios/ipa/*.ipa
+
+      - name: Upload iOS IPA artifact (tags v*)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-${{ matrix.brand }}-${{ github.sha }}
+          retention-days: 14
+          if-no-files-found: ignore
+          path: build/ios/ipa/*.ipa
+
+      - name: Cleanup temporary Firebase plist, keychain & export options
         if: always()
         run: |
-          rm -f "ios/Runner/${{ matrix.firebase_plist }}"
+          rm -f "ios/Runner/${{ matrix.firebase_plist }}" ".dart-defines-${{ matrix.brand }}.json" ios/exportOptions.plist
+          rm -f "${RUNNER_TEMP}/dist-${{ matrix.brand }}.p12" "${RUNNER_TEMP}/app-${{ matrix.brand }}.mobileprovision" "${RUNNER_TEMP}/widget-${{ matrix.brand }}.mobileprovision"
+          if [ -f "${RUNNER_TEMP}/installed-profiles-${{ matrix.brand }}.txt" ]; then
+            while IFS= read -r p; do rm -f "$p"; done < "${RUNNER_TEMP}/installed-profiles-${{ matrix.brand }}.txt"
+            rm -f "${RUNNER_TEMP}/installed-profiles-${{ matrix.brand }}.txt"
+          fi
+          security delete-keychain "${RUNNER_TEMP}/ci-signing-${{ matrix.brand }}.keychain-db" >/dev/null 2>&1 || true

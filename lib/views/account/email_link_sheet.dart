@@ -11,7 +11,9 @@ import 'package:medito/providers/shared_preference/shared_preference_provider.da
 import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/stats_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
+import 'package:medito/repositories/favorites/favorites_repository.dart';
 import 'package:medito/services/network/http_api_service.dart';
+import 'package:medito/services/notifications/push_token_registrar.dart';
 import 'package:medito/services/secure_storage_service.dart';
 import 'package:medito/services/stats_service.dart';
 import 'package:medito/utils/logger.dart';
@@ -225,21 +227,67 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
     final http = container.read(httpApiServiceProvider);
     final prefs = container.read(sharedPreferencesProvider);
     final linkedEmail = (result.email ?? fallbackEmail).trim();
+    final hasNewAccessToken =
+        result.accessToken != null && result.accessToken!.isNotEmpty;
+    final hasNewRefreshToken =
+        result.refreshToken != null && result.refreshToken!.isNotEmpty;
+    final shouldRotateSession =
+        result.reloadState || hasNewAccessToken || hasNewRefreshToken;
+
+    final previousUserId = () {
+      try {
+        final id = container.read(meProvider).value?.id.trim();
+        if (id != null && id.isNotEmpty) return id;
+      } catch (_) {}
+      final serverId = prefs
+          .getString(SharedPreferenceConstants.serverUserId)
+          ?.trim();
+      if (serverId != null && serverId.isNotEmpty) return serverId;
+      return prefs.getString(SharedPreferenceConstants.userId)?.trim();
+    }();
 
     if (result.reloadState) {
-      // Pausa envíos locales viejos antes de instalar los nuevos tokens.
-      container.read(favoritesNotifierProvider.notifier).pauseForSessionRecovery();
+      // Pausa envíos locales viejos antes de instalar los nuevos tokens y sella
+      // claves heredadas sin ámbito para que la cuenta recuperada no las herede.
+      container
+          .read(favoritesNotifierProvider.notifier)
+          .pauseForSessionRecovery();
+      await FavoritesRepositoryImpl.sealLegacyFavoritesForAccountSwitch(
+        prefs,
+        previousUserId: previousUserId,
+      );
     }
-    if (result.accessToken != null && result.accessToken!.isNotEmpty) {
-      http.setAuthHeader(result.accessToken!);
+
+    AuthRepository? authRepo;
+    try {
+      authRepo = container.read(authRepositorySyncProvider);
+    } catch (_) {
+      authRepo = null;
     }
-    if (result.refreshToken != null && result.refreshToken!.isNotEmpty) {
+
+    if (shouldRotateSession) {
+      // Invalida la generación previa tanto en AuthRepository como en HttpApiService
+      // para descartar respuestas o refreshes rezagados de la sesión anterior.
+      authRepo?.resetAuthState();
+      http.replaceSessionAuthHeader(
+        hasNewAccessToken ? result.accessToken! : null,
+      );
+    }
+
+    if (hasNewRefreshToken) {
       try {
         await SecureStorageService().storeRefreshToken(result.refreshToken!);
       } catch (e) {
-        AppLogger.w('ACCOUNT', 'No se pudo guardar refresh token tras vincular: $e');
+        AppLogger.w(
+          'ACCOUNT',
+          'No se pudo guardar refresh token tras vincular: $e',
+        );
       }
+      await prefs.setBool(SharedPreferenceConstants.isLoggedIn, true);
+    } else if (hasNewAccessToken) {
+      await prefs.setBool(SharedPreferenceConstants.isLoggedIn, true);
     }
+
     if (linkedEmail.isNotEmpty) {
       await prefs.setString(SharedPreferenceConstants.userEmail, linkedEmail);
       try {
@@ -247,25 +295,59 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       } catch (_) {}
     }
 
+    if (shouldRotateSession && authRepo != null) {
+      try {
+        await authRepo.initializeUser();
+      } catch (e) {
+        AppLogger.w(
+          'ACCOUNT',
+          'No se pudo reinicializar el usuario tras recuperar sesión: $e',
+        );
+      }
+    }
+
     if (result.reloadState) {
       await StatsService(httpApiService: http, prefs: prefs).clearStateVersion();
-      if (result.accessToken == null || result.accessToken!.isEmpty) {
+      if (!hasNewAccessToken && authRepo != null) {
         try {
-          await container.read(authRepositorySyncProvider).getToken();
+          await authRepo.getToken();
         } catch (e) {
-          AppLogger.w('ACCOUNT', 'No se pudo refrescar token tras recuperar: $e');
+          AppLogger.w(
+            'ACCOUNT',
+            'No se pudo refrescar token tras recuperar: $e',
+          );
         }
       }
       container.invalidate(meProvider);
       container.invalidate(statsProvider);
-      container.invalidate(favoritesNotifierProvider);
       container.read(socialGenerationProvider.notifier).bump();
       container.invalidate(featuresProvider);
-      try {
-        await container.read(meProvider.future);
-      } catch (_) {}
     } else {
       container.invalidate(meProvider);
+    }
+
+    String? recoveredUserId;
+    try {
+      final me = await container.read(meProvider.future);
+      if (me.id.isNotEmpty) {
+        recoveredUserId = me.id;
+        if (result.reloadState) {
+          await prefs.setString(SharedPreferenceConstants.serverUserId, me.id);
+        }
+        await container.read(pushTokenRegistrarProvider).onSessionReady(me.id);
+      }
+    } catch (e) {
+      AppLogger.w(
+        'ACCOUNT',
+        'No se pudo sincronizar perfil/push tras confirmar correo: $e',
+      );
+    }
+
+    if (result.reloadState &&
+        recoveredUserId != null &&
+        recoveredUserId.isNotEmpty) {
+      container.invalidate(favoritesRepositoryProvider);
+      container.invalidate(favoritesNotifierProvider);
     }
   }
 

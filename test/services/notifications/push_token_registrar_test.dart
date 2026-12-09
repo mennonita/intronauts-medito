@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -165,13 +166,15 @@ void main() {
 
       await registrar.onSignOutOrDelete();
 
-      // Token activo se limpia de inmediato; revocación pendiente queda en disco.
+      // Token activo se limpia de inmediato; revocación pendiente queda en cola en disco.
       expect(prefs.getString(PushTokenRegistrar.registeredTokenKey), isNull);
       final pendingRaw = prefs.getString(PushTokenRegistrar.pendingRevokeKey);
       expect(pendingRaw, isNotNull);
-      final pending = jsonDecode(pendingRaw!) as Map<String, dynamic>;
-      expect(pending['token'], 'shared-device-token-123456');
-      expect(pending['revocationSecret'], 'secret-1');
+      final pending = jsonDecode(pendingRaw!) as List<dynamic>;
+      expect(pending, hasLength(1));
+      final firstPending = pending.single as Map<String, dynamic>;
+      expect(firstPending['token'], 'shared-device-token-123456');
+      expect(firstPending['revocationSecret'], 'secret-1');
 
       // Al volver la red con user-b, primero revoca user-a y luego registra user-b.
       api.failAuthRevoke = false;
@@ -370,4 +373,338 @@ void main() {
       expect(repo.hasPendingSync, isFalse);
     },
   );
+
+  group('PUSH-01: deduped pending revocation queue across offline account switches', () {
+    test(
+      'preserves multiple offline revocations across consecutive account switches and flushes each until confirmed',
+      () async {
+        final registrar = PushTokenRegistrar(
+          apiClient: api,
+          prefs: prefs,
+          getFcmToken: () async => 'shared-device-token-123456',
+          getPlatform: () => 'ios',
+          getAppVersion: () async => '4.2.0',
+          isPushEnabled: () => true,
+        );
+
+        // User A registers online, then signs out offline -> queued (token, secret-a).
+        api.nextSecret = 'secret-a';
+        await registrar.onSessionReady('user-a');
+        api.failAuthRevoke = true;
+        await registrar.onSignOutOrDelete();
+
+        // User B registers while secret revoke for A is still failing -> A stays queued.
+        api.failSecretRevoke = true;
+        api.nextSecret = 'secret-b';
+        await registrar.onSessionReady('user-b');
+
+        // User B ALSO signs out offline -> queued (token, secret-b) WITHOUT overwriting A!
+        await registrar.onSignOutOrDelete();
+
+        final queuedRaw = prefs.getString(PushTokenRegistrar.pendingRevokeKey);
+        expect(queuedRaw, isNotNull);
+        final queued = (jsonDecode(queuedRaw!) as List<dynamic>)
+            .cast<Map<String, dynamic>>();
+        expect(queued, [
+          {
+            'token': 'shared-device-token-123456',
+            'revocationSecret': 'secret-a',
+          },
+          {
+            'token': 'shared-device-token-123456',
+            'revocationSecret': 'secret-b',
+          },
+        ]);
+
+        // Even if User C signs out ONLINE, User A & B's pending revocations must NOT be wiped.
+        api.nextSecret = 'secret-c';
+        await registrar.onSessionReady('user-c');
+        api.failAuthRevoke = false;
+        await registrar.onSignOutOrDelete();
+
+        final stillQueued = (jsonDecode(
+          prefs.getString(PushTokenRegistrar.pendingRevokeKey)!,
+        ) as List<dynamic>).cast<Map<String, dynamic>>();
+        expect(stillQueued, hasLength(2));
+
+        // Network returns -> flushPendingRevoke confirms BOTH A and B and clears the queue.
+        api.failSecretRevoke = false;
+        api.secretRevokes.clear();
+        final flushed = await registrar.flushPendingRevoke();
+        expect(flushed, isTrue);
+        expect(api.secretRevokes, [
+          (token: 'shared-device-token-123456', secret: 'secret-a'),
+          (token: 'shared-device-token-123456', secret: 'secret-b'),
+        ]);
+        expect(prefs.getString(PushTokenRegistrar.pendingRevokeKey), isNull);
+      },
+    );
+
+    test(
+      'deduplicates identical pending revocations and retains only unconfirmed items on partial flush failure',
+      () async {
+        // Seed queue with a duplicate entry and a second distinct entry.
+        await prefs.setString(
+          PushTokenRegistrar.pendingRevokeKey,
+          jsonEncode([
+            {'token': 'tok-1', 'revocationSecret': 'sec-1'},
+            {'token': 'tok-1', 'revocationSecret': 'sec-1'},
+            {'token': 'tok-2', 'revocationSecret': 'sec-2'},
+          ]),
+        );
+
+        final partialApi = _SelectiveFailurePushApiClient(
+          failingSecrets: {'sec-2'},
+        );
+        final registrar = PushTokenRegistrar(
+          apiClient: partialApi,
+          prefs: prefs,
+          getFcmToken: () async => 'tok-3',
+          getPlatform: () => 'android',
+          getAppVersion: () async => '4.2.0',
+          isPushEnabled: () => true,
+        );
+
+        // First flush: tok-1/sec-1 succeeds (deduped so called once), tok-2/sec-2 fails and stays queued.
+        expect(await registrar.flushPendingRevoke(), isFalse);
+        expect(partialApi.attempted, ['tok-1:sec-1', 'tok-2:sec-2']);
+
+        final remaining = (jsonDecode(
+          prefs.getString(PushTokenRegistrar.pendingRevokeKey)!,
+        ) as List<dynamic>).cast<Map<String, dynamic>>();
+        expect(remaining, [
+          {'token': 'tok-2', 'revocationSecret': 'sec-2'},
+        ]);
+
+        // Second flush after recovery confirms tok-2/sec-2 and empties queue.
+        partialApi.failingSecrets.clear();
+        expect(await registrar.flushPendingRevoke(), isTrue);
+        expect(prefs.getString(PushTokenRegistrar.pendingRevokeKey), isNull);
+      },
+    );
+
+    test(
+      'revokes late revocationSecret automatically when logout occurs while registerToken is in flight',
+      () async {
+        final registerStarted = Completer<void>();
+        final registerCompleter = Completer<Map<String, dynamic>>();
+        final racingApi = _ControllablePushApiClient(
+          onRegister: (token) {
+            if (!registerStarted.isCompleted) registerStarted.complete();
+            return registerCompleter.future;
+          },
+        );
+
+        final registrar = PushTokenRegistrar(
+          apiClient: racingApi,
+          prefs: prefs,
+          getFcmToken: () async => 'fcm-token-in-flight',
+          getPlatform: () => 'ios',
+          getAppVersion: () async => '4.2.0',
+          isPushEnabled: () => true,
+        );
+
+        // Start session registration; registerToken HTTP call stays in flight.
+        final sessionReadyFuture = registrar.onSessionReady('user-a');
+        await registerStarted.future;
+        expect(registrar.hasInFlightRegistration, isTrue);
+
+        // User signs out while registerToken is still in flight (nothing persisted yet).
+        await registrar.onSignOutOrDelete();
+
+        // Now the stale registerToken finally resolves with a server revocationSecret.
+        registerCompleter.complete({
+          'token': {'brandId': 'brand-1', 'token': 'fcm-token-in-flight'},
+          'revocationSecret': 'late-secret-user-a',
+        });
+        await sessionReadyFuture;
+
+        // Active token prefs MUST stay empty and the late secret MUST be revoked immediately.
+        expect(prefs.getString(PushTokenRegistrar.registeredTokenKey), isNull);
+        expect(prefs.getString(PushTokenRegistrar.revocationSecretKey), isNull);
+        expect(prefs.getString(PushTokenRegistrar.registeredUserIdKey), isNull);
+        expect(racingApi.secretRevokes, [
+          (token: 'fcm-token-in-flight', secret: 'late-secret-user-a'),
+        ]);
+        expect(prefs.getString(PushTokenRegistrar.pendingRevokeKey), isNull);
+      },
+    );
+
+    test(
+      'queues late revocationSecret for retry when logout occurs during registerToken and immediate revoke fails offline',
+      () async {
+        final registerStarted = Completer<void>();
+        final registerCompleter = Completer<Map<String, dynamic>>();
+        final racingApi = _ControllablePushApiClient(
+          onRegister: (token) {
+            if (!registerStarted.isCompleted) registerStarted.complete();
+            return registerCompleter.future;
+          },
+        )..failSecretRevoke = true;
+
+        final registrar = PushTokenRegistrar(
+          apiClient: racingApi,
+          prefs: prefs,
+          getFcmToken: () async => 'fcm-token-offline-race',
+          getPlatform: () => 'android',
+          getAppVersion: () async => '4.2.0',
+          isPushEnabled: () => true,
+        );
+
+        final sessionReadyFuture = registrar.onSessionReady('user-a');
+        await registerStarted.future;
+
+        await registrar.onSignOutOrDelete();
+
+        registerCompleter.complete({
+          'token': {'brandId': 'brand-1', 'token': 'fcm-token-offline-race'},
+          'revocationSecret': 'late-offline-secret-a',
+        });
+        await sessionReadyFuture;
+
+        // Immediate revoke failed offline -> persisted in pending_push_token_revoke!
+        final queuedRaw = prefs.getString(PushTokenRegistrar.pendingRevokeKey);
+        expect(queuedRaw, isNotNull);
+        expect(jsonDecode(queuedRaw!), [
+          {
+            'token': 'fcm-token-offline-race',
+            'revocationSecret': 'late-offline-secret-a',
+          },
+        ]);
+
+        // Once back online, flushPendingRevoke revokes it and clears the queue.
+        racingApi.failSecretRevoke = false;
+        expect(await registrar.flushPendingRevoke(), isTrue);
+        expect(racingApi.secretRevokes, [
+          (token: 'fcm-token-offline-race', secret: 'late-offline-secret-a'),
+        ]);
+        expect(prefs.getString(PushTokenRegistrar.pendingRevokeKey), isNull);
+      },
+    );
+
+    test(
+      'revokes stale user-a late registration without clobbering user-b when account switches mid-registerToken',
+      () async {
+        final userARegisterStarted = Completer<void>();
+        final userARegisterCompleter = Completer<Map<String, dynamic>>();
+        var registerCalls = 0;
+
+        final racingApi = _ControllablePushApiClient(
+          onRegister: (token) {
+            registerCalls++;
+            if (registerCalls == 1) {
+              if (!userARegisterStarted.isCompleted) {
+                userARegisterStarted.complete();
+              }
+              return userARegisterCompleter.future;
+            }
+            return Future.value({
+              'token': {'brandId': 'brand-1', 'token': token},
+              'revocationSecret': 'secret-user-b',
+            });
+          },
+        );
+
+        final registrar = PushTokenRegistrar(
+          apiClient: racingApi,
+          prefs: prefs,
+          getFcmToken: () async => 'shared-fcm-token',
+          getPlatform: () => 'ios',
+          getAppVersion: () async => '4.2.0',
+          isPushEnabled: () => true,
+        );
+
+        // User A registration starts and hangs in flight.
+        final userAFuture = registrar.onSessionReady('user-a');
+        await userARegisterStarted.future;
+
+        // Account switches directly to User B (e.g. email recovery).
+        await registrar.onSessionReady('user-b');
+        expect(
+          prefs.getString(PushTokenRegistrar.registeredUserIdKey),
+          'user-b',
+        );
+        expect(
+          prefs.getString(PushTokenRegistrar.revocationSecretKey),
+          'secret-user-b',
+        );
+
+        // Now User A's stale registration resolves late -> revokes A, keeps B intact!
+        userARegisterCompleter.complete({
+          'token': {'brandId': 'brand-1', 'token': 'shared-fcm-token'},
+          'revocationSecret': 'late-secret-user-a',
+        });
+        await userAFuture;
+
+        expect(racingApi.secretRevokes, [
+          (token: 'shared-fcm-token', secret: 'late-secret-user-a'),
+        ]);
+        expect(
+          prefs.getString(PushTokenRegistrar.registeredUserIdKey),
+          'user-b',
+        );
+        expect(
+          prefs.getString(PushTokenRegistrar.revocationSecretKey),
+          'secret-user-b',
+        );
+      },
+    );
+  });
+}
+
+class _ControllablePushApiClient implements PushTokenApiClient {
+  _ControllablePushApiClient({required this.onRegister});
+
+  final Future<Map<String, dynamic>> Function(String token) onRegister;
+  final secretRevokes = <({String token, String secret})>[];
+  bool failSecretRevoke = false;
+
+  @override
+  Future<Map<String, dynamic>> registerToken({
+    required String token,
+    required String platform,
+    required String tokenType,
+    String? appVersion,
+  }) => onRegister(token);
+
+  @override
+  Future<void> revokeTokenAuthenticated({required String token}) async {}
+
+  @override
+  Future<void> revokeTokenWithSecret({
+    required String token,
+    required String revocationSecret,
+  }) async {
+    if (failSecretRevoke) throw const NetworkConnectionError();
+    secretRevokes.add((token: token, secret: revocationSecret));
+  }
+}
+
+class _SelectiveFailurePushApiClient implements PushTokenApiClient {
+  _SelectiveFailurePushApiClient({required this.failingSecrets});
+
+  final Set<String> failingSecrets;
+  final attempted = <String>[];
+
+  @override
+  Future<Map<String, dynamic>> registerToken({
+    required String token,
+    required String platform,
+    required String tokenType,
+    String? appVersion,
+  }) async => {'revocationSecret': 'sec-new'};
+
+  @override
+  Future<void> revokeTokenAuthenticated({required String token}) async {}
+
+  @override
+  Future<void> revokeTokenWithSecret({
+    required String token,
+    required String revocationSecret,
+  }) async {
+    attempted.add('$token:$revocationSecret');
+    if (failingSecrets.contains(revocationSecret)) {
+      throw const NetworkConnectionError();
+    }
+  }
 }

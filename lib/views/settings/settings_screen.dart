@@ -7,10 +7,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/constants/icons/medito_icons.dart';
 import 'package:medito/constants/strings/analytics_event_constants.dart';
+import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/providers/providers.dart';
+import 'package:medito/providers/subscription/subscription_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
 import 'package:medito/routes/routes.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
@@ -62,7 +65,14 @@ class SettingsItem {
 }
 
 class SettingsScreen extends ConsumerStatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen({
+    super.key,
+    this.brandOverride,
+    this.donationsEnabledOverride,
+  });
+
+  final AppBrand? brandOverride;
+  final bool? donationsEnabledOverride;
 
   @override
   ConsumerState<SettingsScreen> createState() => _SettingsScreenState();
@@ -88,19 +98,32 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final effectiveBrand =
+        widget.brandOverride ?? ref.watch(subscriptionBrandProvider);
+    final isCasaTibetBrand = effectiveBrand == AppBrand.casaTibet;
+    final effectiveDonationsEnabled =
+        widget.donationsEnabledOverride ?? donationsEnabled;
+    final features = ref.watch(featuresProvider);
+    final showDonateItem = isCasaTibetBrand
+        ? (effectiveDonationsEnabled || features.donationUri != null)
+        : effectiveDonationsEnabled;
+    final showShopItem = effectiveDonationsEnabled && !isCasaTibetBrand;
+
     final List<SettingsItem> settingsItems = [
-      if (donationsEnabled)
+      if (showDonateItem)
         SettingsItem(
           section: AppLocalizations.of(context)!.supportCommunitySection,
           type: TypeConstants.route,
-          title: AppLocalizations.of(context)!.donateTitle,
+          title: isCasaTibetBrand
+              ? AppLocalizations.of(context)!.moreVoluntarySupportTitle
+              : AppLocalizations.of(context)!.donateTitle,
           icon: MeditoIcon(
             assetName: MeditoIcons.heart,
             color: Theme.of(context).colorScheme.onSurface,
           ),
           path: RouteConstants.donation,
         ),
-      if (donationsEnabled)
+      if (showShopItem)
         SettingsItem(
           section: AppLocalizations.of(context)!.supportCommunitySection,
           type: TypeConstants.route,
@@ -237,6 +260,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       return;
     }
 
+    final effectiveBrand =
+        widget.brandOverride ?? ref.read(subscriptionBrandProvider);
+    final effectiveDonationsEnabled =
+        widget.donationsEnabledOverride ?? donationsEnabled;
+
+    if (item.path == RouteConstants.donation &&
+        effectiveBrand == AppBrand.casaTibet) {
+      await handleDonationNavigation(
+        context,
+        ref,
+        FirebaseAnalyticsService.paywallSourceSettings,
+        navigator: Navigator.maybeOf(context),
+        brandOverride: effectiveBrand,
+        donationsEnabledOverride: effectiveDonationsEnabled,
+      );
+      return;
+    }
+
     await handleNavigation(
       item.type,
       [item.path.toString().getIdFromPath(), item.path],
@@ -248,6 +289,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
         RouteConstants.shop => AnalyticsEventConstants.sourceSettings,
         _ => null,
       },
+      brandOverride: effectiveBrand,
+      donationsEnabledOverride: effectiveDonationsEnabled,
     );
   }
 
