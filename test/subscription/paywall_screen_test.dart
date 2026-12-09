@@ -1058,6 +1058,9 @@ void main() {
         expect(finalState.status.isEntitled, isTrue);
         expect(finalState.actionState, isNot(PurchaseActionState.pending));
         expect(finalState.pendingUserId, isNull);
+        final service = container.read(subscriptionServiceProvider);
+        expect(service.lastStatus.isEntitled, isTrue);
+        expect(service.currentStatus.isEntitled, isTrue);
       },
     );
   });

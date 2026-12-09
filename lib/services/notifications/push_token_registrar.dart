@@ -22,6 +22,7 @@ abstract class PushTokenApiClient {
     required String platform,
     required String tokenType,
     String? appVersion,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
   });
 
   Future<void> revokeTokenAuthenticated({required String token});
@@ -46,8 +47,9 @@ class HttpPushTokenApiClient implements PushTokenApiClient {
     required String platform,
     required String tokenType,
     String? appVersion,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
   }) {
-    return _http.postRequest(
+    return _http.postRequestWithStaleSessionCallback(
       _tokensPath,
       body: {
         'token': token,
@@ -56,6 +58,7 @@ class HttpPushTokenApiClient implements PushTokenApiClient {
         if (appVersion != null && appVersion.trim().isNotEmpty)
           'appVersion': appVersion.trim(),
       },
+      onStaleSessionResponse: onStaleSessionResponse,
     );
   }
 
@@ -397,6 +400,7 @@ class PushTokenRegistrar {
     required String userId,
     required int generation,
   }) async {
+    String? staleRevocationSecret;
     try {
       final appVersion = await _getAppVersion();
       if (generation != _sessionGeneration) return;
@@ -406,6 +410,14 @@ class PushTokenRegistrar {
         platform: _getPlatform(),
         tokenType: 'fcm',
         appVersion: appVersion,
+        onStaleSessionResponse: (staleBody) {
+          if (staleBody is Map) {
+            final secret = staleBody['revocationSecret']?.toString().trim();
+            if (secret != null && secret.isNotEmpty) {
+              staleRevocationSecret = secret;
+            }
+          }
+        },
       );
       final revocationSecret = response['revocationSecret']?.toString().trim();
 
@@ -452,6 +464,14 @@ class PushTokenRegistrar {
         }
       }
     } catch (e) {
+      final lateSecret = staleRevocationSecret;
+      if (lateSecret != null && lateSecret.isNotEmpty) {
+        await _revokeLateRegisteredToken(
+          token: token,
+          revocationSecret: lateSecret,
+        );
+        return;
+      }
       AppLogger.w('PUSH', 'No se pudo registrar el token push: $e');
     }
   }

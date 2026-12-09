@@ -608,5 +608,60 @@ void main() {
         expect(repo.stateVersion, isNull);
       },
     );
+
+    test(
+      'FAV-01: migrates legacy unscoped favorites when client_id and serverUserId differ for the same initial account, and blocks after sealLegacyFavoritesForAccountSwitch',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          SharedPreferenceConstants.userId: 'client-anon-111',
+          SharedPreferenceConstants.serverUserId: 'server-anon-999',
+          SharedPreferenceConstants.favorites:
+              '[{"id":"legacy-migrated","title":"Legacy","type":"track","timestamp":42}]',
+          SharedPreferenceConstants.favoritesPendingSync: true,
+          FavoritesRepositoryImpl.stateVersionKey: 4,
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final mockHttp = _MockHttpApiService();
+
+        var activeUser = 'server-anon-999';
+        final repo = FavoritesRepositoryImpl(
+          httpApiService: mockHttp,
+          prefs: prefs,
+          activeUserIdProvider: () => activeUser,
+        );
+
+        // Same first anonymous account operating under me.id (serverUserId != client_id)
+        // MUST be able to read and migrate its legacy unscoped favorites.
+        expect((await repo.loadFavorites()).map((f) => f.id).toList(), [
+          'legacy-migrated',
+        ]);
+        expect(repo.hasPendingSync, isTrue);
+        expect(repo.stateVersion, 4);
+
+        // Even if client_id wrote/claimed before /me resolved, serverUserId still works pre-seal.
+        await prefs.setString(
+          FavoritesRepositoryImpl.legacyOwnerKey,
+          'client-anon-111',
+        );
+        expect((await repo.loadFavorites()).map((f) => f.id).toList(), [
+          'legacy-migrated',
+        ]);
+
+        // Once sealed for an account switch, a recovered second account MUST NOT read legacy keys.
+        await FavoritesRepositoryImpl.sealLegacyFavoritesForAccountSwitch(
+          prefs,
+          previousUserId: 'server-anon-999',
+        );
+        await prefs.setString(
+          SharedPreferenceConstants.serverUserId,
+          'recovered-account-b',
+        );
+        activeUser = 'recovered-account-b';
+
+        expect(await repo.loadFavorites(), isEmpty);
+        expect(repo.hasPendingSync, isFalse);
+        expect(repo.stateVersion, isNull);
+      },
+    );
   });
 }

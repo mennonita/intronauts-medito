@@ -33,9 +33,18 @@ void main() {
       () => mockSecureStorage.getRefreshToken(),
     ).thenAnswer((_) async => 'test_refresh_token');
     when(
-      () => mockSecureStorage.storeRefreshToken(any()),
+      () => mockSecureStorage.storeRefreshToken(
+        any(),
+        expectedEpoch: any(named: 'expectedEpoch'),
+        currentEpoch: any(named: 'currentEpoch'),
+      ),
     ).thenAnswer((_) async {});
-    when(() => mockSecureStorage.clearRefreshToken()).thenAnswer((_) async {});
+    when(
+      () => mockSecureStorage.clearRefreshToken(
+        expectedEpoch: any(named: 'expectedEpoch'),
+        currentEpoch: any(named: 'currentEpoch'),
+      ),
+    ).thenAnswer((_) async {});
   });
 
   group('AuthApiService.handleErrorResponse', () {

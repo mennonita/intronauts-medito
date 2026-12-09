@@ -25,13 +25,14 @@ final subscriptionPurchaseClientProvider = Provider<SubscriptionPurchaseClient>(
     if (brand == AppBrand.casaTibet) {
       return SandboxPurchaseClient(brand: AppBrand.casaTibet);
     }
+    final httpClient = ref.watch(httpApiServiceProvider);
     if (hasRevenueCatCredentials(brand: brand)) {
-      return RevenueCatPurchaseClient(brand: brand);
+      return RevenueCatPurchaseClient(
+        brand: brand,
+        httpSessionEpochProvider: () => httpClient.authEpoch,
+      );
     }
-    return SandboxPurchaseClient(
-      httpClient: ref.watch(httpApiServiceProvider),
-      brand: brand,
-    );
+    return SandboxPurchaseClient(httpClient: httpClient, brand: brand);
   },
 );
 
@@ -258,6 +259,7 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     if (_lastConfiguredUserId != null &&
         _lastConfiguredUserId != watchedUserId) {
       _clearPendingTracking();
+      service.invalidateForAccountSwitch();
     }
 
     if (watchedUserId.isEmpty) {
@@ -384,6 +386,7 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
 
     if (_lastConfiguredUserId != null && _lastConfiguredUserId != userId) {
       _clearPendingTracking();
+      service.invalidateForAccountSwitch();
     }
 
     if (userId.isEmpty) {

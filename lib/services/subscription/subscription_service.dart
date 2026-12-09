@@ -50,7 +50,10 @@ class SubscriptionService {
   final AppBrand brand;
   final VoidCallback? _onEntitlementsChanged;
 
-  String _lastAppUserId = '';
+  String _activeUserId = '';
+  int _accountEpoch = 0;
+  int _statusFetchSeq = 0;
+  int _lastCommittedStatusSeq = 0;
   SubscriptionStatus _currentStatus = SubscriptionStatus.inactive;
   SubscriptionStatus? _sandboxFallbackStatus;
 
@@ -64,10 +67,35 @@ class SubscriptionService {
   SubscriptionStatus get currentStatus =>
       isBlockedByBrand ? SubscriptionStatus.inactive : _currentStatus;
 
+  /// Alias explícito del último estado confirmado y retenido por el servicio.
+  SubscriptionStatus get lastStatus => currentStatus;
+
+  /// Invalida síncronamente el estado en caché y la secuencia de `fetchStatus`
+  /// cuando cambia la cuenta o la sesión HTTP, impidiendo que respuestas en
+  /// vuelo de la sesión anterior contaminen `_currentStatus`.
+  void invalidateForAccountSwitch() {
+    _accountEpoch++;
+    _activeUserId = '';
+    _lastCommittedStatusSeq = ++_statusFetchSeq;
+    _sandboxFallbackStatus = null;
+    _currentStatus = SubscriptionStatus.inactive;
+    final client = _purchaseClient;
+    if (client is RevenueCatPurchaseClient) {
+      client.invalidateSessionIdentity();
+    }
+  }
+
   Future<void> configure({required String appUserId}) async {
     if (isBlockedByBrand) return;
-    _lastAppUserId = appUserId.trim();
-    await _purchaseClient.configure(appUserId: _lastAppUserId);
+    final normalized = appUserId.trim();
+    if (normalized != _activeUserId) {
+      _accountEpoch++;
+      _activeUserId = normalized;
+      _lastCommittedStatusSeq = ++_statusFetchSeq;
+      _sandboxFallbackStatus = null;
+      _currentStatus = SubscriptionStatus.inactive;
+    }
+    await _purchaseClient.configure(appUserId: normalized);
   }
 
   /// Consulta el estado autoritativo en `GET /medito/v1/billing/subscription`.
@@ -76,6 +104,10 @@ class SubscriptionService {
       _currentStatus = SubscriptionStatus.inactive;
       return SubscriptionStatus.inactive;
     }
+
+    final fetchSeq = ++_statusFetchSeq;
+    final startEpoch = _accountEpoch;
+    final startUserId = _activeUserId;
 
     SubscriptionStatus? serverStatus;
     try {
@@ -90,21 +122,31 @@ class SubscriptionService {
       );
     }
 
-    if (serverStatus != null && serverStatus.isEntitled) {
-      _currentStatus = serverStatus;
-      return serverStatus;
+    // Descarta respuestas fuera de orden o pertenecientes a otra cuenta/sesión
+    // antes de tocar `_currentStatus`.
+    if (startEpoch != _accountEpoch ||
+        startUserId != _activeUserId ||
+        fetchSeq < _lastCommittedStatusSeq) {
+      return currentStatus;
     }
 
-    if (isSandbox) {
+    final SubscriptionStatus resolved;
+    if (serverStatus != null && serverStatus.isEntitled) {
+      resolved = serverStatus;
+    } else if (isSandbox) {
       final localSandbox = _resolveSandboxEntitlement();
       if (localSandbox != null && localSandbox.isEntitled) {
-        _currentStatus = localSandbox;
-        return localSandbox;
+        resolved = localSandbox;
+      } else {
+        resolved = serverStatus ?? SubscriptionStatus.inactive;
       }
+    } else {
+      resolved = serverStatus ?? SubscriptionStatus.inactive;
     }
 
-    _currentStatus = serverStatus ?? SubscriptionStatus.inactive;
-    return _currentStatus;
+    _lastCommittedStatusSeq = fetchSeq;
+    _currentStatus = resolved;
+    return resolved;
   }
 
   /// Obtiene los planes de `GET /medito/v1/billing/products` y los enriquece
@@ -184,6 +226,9 @@ class SubscriptionService {
       return PurchaseOutcome.cancelled;
     }
 
+    final startEpoch = _accountEpoch;
+    final startUserId = _activeUserId;
+
     final PurchaseOutcome outcome;
     try {
       outcome = await _purchaseClient.purchaseProduct(product);
@@ -192,10 +237,14 @@ class SubscriptionService {
       return const PurchaseOutcome.failed('purchase_failed');
     }
 
+    if (startEpoch != _accountEpoch || startUserId != _activeUserId) {
+      return PurchaseOutcome.cancelled;
+    }
+
     if (outcome.isPurchased) {
       if (isSandbox) {
         _sandboxFallbackStatus = SubscriptionStatus(
-          appUserId: _lastAppUserId,
+          appUserId: _activeUserId,
           isEntitled: true,
           activeEntitlements: const ['member'],
           activeProductId: product.storeProductId.isNotEmpty
@@ -209,7 +258,9 @@ class SubscriptionService {
 
       // Fuente de verdad: siempre refrescar estado en servidor tras compra.
       await fetchStatus();
-      _onEntitlementsChanged?.call();
+      if (startEpoch == _accountEpoch && startUserId == _activeUserId) {
+        _onEntitlementsChanged?.call();
+      }
     }
 
     return outcome;
@@ -222,13 +273,19 @@ class SubscriptionService {
       return false;
     }
 
+    final startEpoch = _accountEpoch;
+    final startUserId = _activeUserId;
     final restoredInStore = await _purchaseClient.restorePurchases();
+
+    if (startEpoch != _accountEpoch || startUserId != _activeUserId) {
+      return false;
+    }
 
     if (isSandbox && restoredInStore && _sandboxFallbackStatus == null) {
       _sandboxFallbackStatus =
           _resolveSandboxClientStatus() ??
           SubscriptionStatus(
-            appUserId: _lastAppUserId,
+            appUserId: _activeUserId,
             isEntitled: true,
             activeEntitlements: const ['member'],
             status: 'active',
@@ -239,6 +296,9 @@ class SubscriptionService {
 
     // Fuente de verdad: siempre consultar al servidor tras restaurar.
     final refreshedStatus = await fetchStatus();
+    if (startEpoch != _accountEpoch || startUserId != _activeUserId) {
+      return false;
+    }
 
     if (refreshedStatus.isEntitled || restoredInStore) {
       _onEntitlementsChanged?.call();
@@ -249,9 +309,7 @@ class SubscriptionService {
 
   Future<void> logOut() async {
     if (isBlockedByBrand) return;
-    _lastAppUserId = '';
-    _sandboxFallbackStatus = null;
-    _currentStatus = SubscriptionStatus.inactive;
+    invalidateForAccountSwitch();
     await _purchaseClient.logOut();
   }
 

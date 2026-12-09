@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/constants/http/http_constants.dart';
@@ -8,6 +9,8 @@ import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/models/favorites/favorite_item.dart';
 import 'package:medito/models/local_all_stats.dart';
 import 'package:medito/repositories/favorites/favorites_repository.dart';
+import 'package:medito/services/network/auth_api_service.dart';
+import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/services/notifications/push_token_registrar.dart';
 import 'package:medito/services/stats_service.dart';
 import 'package:mockito/mockito.dart';
@@ -32,6 +35,7 @@ class _RecordingPushApiClient implements PushTokenApiClient {
     required String platform,
     required String tokenType,
     String? appVersion,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
   }) async {
     events.add('register:$token');
     registeredPayloads.add({
@@ -649,6 +653,158 @@ void main() {
         );
       },
     );
+
+    test(
+      'PUSH-01 (real HttpApiService): delivers late revocationSecret and revokes token when logout/recovery bumps authEpoch mid-registerToken',
+      () async {
+        final registerStarted = Completer<void>();
+        final registerResponse = Completer<HttpClientResponse>();
+        final requests = <({String method, String path, Object? body})>[];
+
+        final fakeHttpClient = _ScriptedHttpClient((method, uri, body) {
+          requests.add((method: method, path: uri.path, body: body));
+          if (method == 'POST' && uri.path.endsWith('push/tokens')) {
+            if (!registerStarted.isCompleted) registerStarted.complete();
+            return registerResponse.future;
+          }
+          if (method == 'POST' && uri.path.endsWith('push/tokens/revoke')) {
+            return Future<HttpClientResponse>.value(
+              _FakeHttpClientResponse(HttpStatus.noContent, ''),
+            );
+          }
+          return Future<HttpClientResponse>.value(
+            _FakeHttpClientResponse(HttpStatus.ok, '{}'),
+          );
+        });
+
+        final http = HttpOverrides.runZoned(
+          () => HttpApiService.internal(
+            authService: _NoopAuthApiService(),
+            baseUrlForTesting: 'https://api.example.test/medito/v1/',
+          ),
+          createHttpClient: (_) => fakeHttpClient,
+        )..setAuthHeader('session-a-access-token');
+
+        final registrar = PushTokenRegistrar(
+          apiClient: HttpPushTokenApiClient(http),
+          prefs: prefs,
+          getFcmToken: () async => 'real-http-fcm-token',
+          getPlatform: () => 'ios',
+          getAppVersion: () async => '4.2.0',
+          isPushEnabled: () => true,
+        );
+
+        // Start registration through the REAL HttpApiService.
+        final registrationFuture = registrar.onSessionReady('user-a');
+        await registerStarted.future;
+        expect(registrar.hasInFlightRegistration, isTrue);
+
+        // Logout / session recovery advances http.authEpoch while POST push/tokens is in flight!
+        await http.clearLocalAuth();
+        await registrar.onSignOutOrDelete();
+
+        // Now the stale 201 response arrives with server-issued revocationSecret.
+        registerResponse.complete(
+          _FakeHttpClientResponse(
+            HttpStatus.created,
+            jsonEncode({
+              'token': {'brandId': 'brand-1', 'token': 'real-http-fcm-token'},
+              'revocationSecret': 'late-http-revocation-secret',
+            }),
+          ),
+        );
+        await registrationFuture;
+
+        // 1. Active token prefs must remain completely empty (UnauthorizedError still thrown).
+        expect(prefs.getString(PushTokenRegistrar.registeredTokenKey), isNull);
+        expect(prefs.getString(PushTokenRegistrar.revocationSecretKey), isNull);
+        expect(prefs.getString(PushTokenRegistrar.registeredUserIdKey), isNull);
+        // 2. PushTokenRegistrar received the late revocationSecret and immediately revoked it!
+        expect(
+          requests.map((r) => '${r.method} ${r.path}').toList(),
+          [
+            'POST /medito/v1/push/tokens',
+            'POST /medito/v1/push/tokens/revoke',
+          ],
+        );
+        expect(requests.last.body, {
+          'token': 'real-http-fcm-token',
+          'revocationSecret': 'late-http-revocation-secret',
+        });
+        expect(prefs.getString(PushTokenRegistrar.pendingRevokeKey), isNull);
+      },
+    );
+
+    test(
+      'PUSH-01 (real HttpApiService): revokes late registration when replaceSessionAuthHeader rotates session before PushTokenRegistrar is notified',
+      () async {
+        final registerStarted = Completer<void>();
+        final registerResponse = Completer<HttpClientResponse>();
+        final requests = <({String method, String path, Object? body})>[];
+
+        final fakeHttpClient = _ScriptedHttpClient((method, uri, body) {
+          requests.add((method: method, path: uri.path, body: body));
+          if (method == 'POST' && uri.path.endsWith('push/tokens')) {
+            if (!registerStarted.isCompleted) registerStarted.complete();
+            return registerResponse.future;
+          }
+          if (method == 'POST' && uri.path.endsWith('push/tokens/revoke')) {
+            return Future<HttpClientResponse>.value(
+              _FakeHttpClientResponse(HttpStatus.noContent, ''),
+            );
+          }
+          return Future<HttpClientResponse>.value(
+            _FakeHttpClientResponse(HttpStatus.ok, '{}'),
+          );
+        });
+
+        final http = HttpOverrides.runZoned(
+          () => HttpApiService.internal(
+            authService: _NoopAuthApiService(),
+            baseUrlForTesting: 'https://api.example.test/medito/v1/',
+          ),
+          createHttpClient: (_) => fakeHttpClient,
+        )..setAuthHeader('session-a-access-token');
+
+        final registrar = PushTokenRegistrar(
+          apiClient: HttpPushTokenApiClient(http),
+          prefs: prefs,
+          getFcmToken: () async => 'recovery-race-fcm-token',
+          getPlatform: () => 'android',
+          getAppVersion: () async => '4.2.0',
+          isPushEnabled: () => true,
+        );
+
+        final registrationFuture = registrar.onSessionReady('user-a');
+        await registerStarted.future;
+
+        // Email recovery rotates HTTP credentials BEFORE PushTokenRegistrar sees user-b!
+        http.replaceSessionAuthHeader('session-b-access-token');
+
+        // Stale user-a registration finishes with 200 and revocationSecret.
+        registerResponse.complete(
+          _FakeHttpClientResponse(
+            HttpStatus.ok,
+            jsonEncode({
+              'token': {
+                'brandId': 'brand-1',
+                'token': 'recovery-race-fcm-token',
+              },
+              'revocationSecret': 'secret-from-stale-epoch',
+            }),
+          ),
+        );
+        await registrationFuture;
+
+        expect(prefs.getString(PushTokenRegistrar.registeredTokenKey), isNull);
+        expect(requests, hasLength(2));
+        expect(requests.last.path, '/medito/v1/push/tokens/revoke');
+        expect(requests.last.body, {
+          'token': 'recovery-race-fcm-token',
+          'revocationSecret': 'secret-from-stale-epoch',
+        });
+      },
+    );
   });
 }
 
@@ -665,6 +821,7 @@ class _ControllablePushApiClient implements PushTokenApiClient {
     required String platform,
     required String tokenType,
     String? appVersion,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
   }) => onRegister(token);
 
   @override
@@ -692,6 +849,7 @@ class _SelectiveFailurePushApiClient implements PushTokenApiClient {
     required String platform,
     required String tokenType,
     String? appVersion,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
   }) async => {'revocationSecret': 'sec-new'};
 
   @override
@@ -707,4 +865,106 @@ class _SelectiveFailurePushApiClient implements PushTokenApiClient {
       throw const NetworkConnectionError();
     }
   }
+}
+
+class _NoopAuthApiService extends Fake implements AuthApiService {
+  @override
+  Future<void> clearAuthTokens() async {}
+}
+
+class _ScriptedHttpClient extends Fake implements HttpClient {
+  _ScriptedHttpClient(this._handler);
+
+  final Future<HttpClientResponse> Function(
+    String method,
+    Uri uri,
+    Object? body,
+  )
+  _handler;
+
+  @override
+  Duration? connectionTimeout;
+
+  @override
+  Future<HttpClientRequest> postUrl(Uri url) async =>
+      _FakeHttpClientRequest('POST', url, _handler);
+
+  @override
+  Future<HttpClientRequest> deleteUrl(Uri url) async =>
+      _FakeHttpClientRequest('DELETE', url, _handler);
+
+  @override
+  Future<HttpClientRequest> getUrl(Uri url) async =>
+      _FakeHttpClientRequest('GET', url, _handler);
+}
+
+class _FakeHttpClientRequest extends Fake implements HttpClientRequest {
+  _FakeHttpClientRequest(this.method, this.uri, this._handler);
+
+  @override
+  final String method;
+  @override
+  final Uri uri;
+  final Future<HttpClientResponse> Function(
+    String method,
+    Uri uri,
+    Object? body,
+  )
+  _handler;
+  final _headers = _FakeHttpHeaders();
+  final _bytes = <int>[];
+
+  @override
+  HttpHeaders get headers => _headers;
+
+  @override
+  void add(List<int> data) => _bytes.addAll(data);
+
+  @override
+  void abort([Object? exception, StackTrace? stackTrace]) {}
+
+  @override
+  Future<HttpClientResponse> close() {
+    final decoded = _bytes.isEmpty
+        ? null
+        : jsonDecode(utf8.decode(_bytes));
+    return _handler(method, uri, decoded);
+  }
+}
+
+class _FakeHttpHeaders extends Fake implements HttpHeaders {
+  final _values = <String, String>{};
+
+  @override
+  void set(String name, Object value, {bool preserveHeaderCase = false}) {
+    _values[name.toLowerCase()] = value.toString();
+  }
+
+  @override
+  String? value(String name) => _values[name.toLowerCase()];
+}
+
+class _FakeHttpClientResponse extends Stream<List<int>>
+    implements HttpClientResponse {
+  _FakeHttpClientResponse(this.statusCode, this._body);
+
+  @override
+  final int statusCode;
+  final String _body;
+
+  @override
+  StreamSubscription<List<int>> listen(
+    void Function(List<int>)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) => Stream.value(utf8.encode(_body)).listen(
+    onData,
+    onError: onError,
+    onDone: onDone,
+    cancelOnError: cancelOnError,
+  );
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }

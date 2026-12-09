@@ -90,6 +90,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     String? androidApiKey,
     TargetPlatform? platform,
     bool? isWeb,
+    int Function()? httpSessionEpochProvider,
     @visibleForTesting Future<bool> Function()? isConfiguredCheck,
     @visibleForTesting
     Future<void> Function(PurchasesConfiguration config)? configureSdk,
@@ -107,6 +108,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
        _androidApiKey = androidApiKey,
        _platform = platform,
        _isWeb = isWeb,
+       _httpSessionEpochProvider = httpSessionEpochProvider,
        _isConfiguredCheck = isConfiguredCheck ?? _defaultIsConfiguredCheck,
        _configureSdk = configureSdk ?? _defaultConfigureSdk,
        _logInSdk = logInSdk ?? _defaultLogInSdk,
@@ -148,6 +150,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
   final String? _androidApiKey;
   final TargetPlatform? _platform;
   final bool? _isWeb;
+  final int Function()? _httpSessionEpochProvider;
   final Future<bool> Function() _isConfiguredCheck;
   final Future<void> Function(PurchasesConfiguration config) _configureSdk;
   final Future<void> Function(String appUserId) _logInSdk;
@@ -162,6 +165,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
   bool _identityVerified = false;
   String? _configuredUserId;
   String? _pendingUserId;
+  int? _verifiedHttpSessionEpoch;
   bool _lastRestoreFoundActiveEntitlement = false;
   int _identityGeneration = 0;
   Future<void> _operationQueue = Future<void>.value();
@@ -181,13 +185,41 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     return completer.future;
   }
 
+  bool _isHttpSessionEpochCurrent([int? expectedHttpEpoch]) {
+    final provider = _httpSessionEpochProvider;
+    if (provider == null) return true;
+    final current = provider();
+    if (expectedHttpEpoch != null && current != expectedHttpEpoch) {
+      return false;
+    }
+    if (_verifiedHttpSessionEpoch != null &&
+        current != _verifiedHttpSessionEpoch) {
+      return false;
+    }
+    return true;
+  }
+
   bool _isIdentityStillValid({
     required int expectedGeneration,
     required String expectedUserId,
+    int? expectedHttpEpoch,
   }) =>
       _identityGeneration == expectedGeneration &&
       isIdentityVerified &&
-      _configuredUserId == expectedUserId;
+      _configuredUserId == expectedUserId &&
+      _isHttpSessionEpochCurrent(expectedHttpEpoch);
+
+  /// Invalida síncronamente la identidad verificada en tienda y descarta
+  /// cualquier `getOfferings`, compra o restauración en vuelo. Se invoca en el
+  /// mismo instante en que rotan las credenciales HTTP (p.ej. recuperación por
+  /// correo) antes de esperar `/me`.
+  void invalidateSessionIdentity() {
+    _identityGeneration++;
+    _pendingUserId = null;
+    _clearVerifiedIdentity();
+    _packagesByStoreId.clear();
+    _packagesByIdentifier.clear();
+  }
 
   bool get _isBlockedByBrand => (_brand ?? currentBrand) == AppBrand.casaTibet;
 
@@ -207,7 +239,8 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
   bool get isIdentityVerified =>
       _configured &&
       _identityVerified &&
-      (_configuredUserId?.isNotEmpty ?? false);
+      (_configuredUserId?.isNotEmpty ?? false) &&
+      _isHttpSessionEpochCurrent();
 
   String? get verifiedUserId => isIdentityVerified ? _configuredUserId : null;
 
@@ -224,6 +257,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
   void _clearVerifiedIdentity() {
     _identityVerified = false;
     _configuredUserId = null;
+    _verifiedHttpSessionEpoch = null;
     _lastRestoreFoundActiveEntitlement = false;
   }
 
@@ -267,18 +301,23 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     }
     _pendingUserId = normalizedUserId;
     final capturedGeneration = _identityGeneration;
+    final capturedHttpEpoch = _httpSessionEpochProvider?.call();
+
+    bool isConfigureStillCurrent() =>
+        capturedGeneration == _identityGeneration &&
+        _pendingUserId == normalizedUserId &&
+        (_httpSessionEpochProvider == null ||
+            _httpSessionEpochProvider() == capturedHttpEpoch);
 
     await _enqueueOperation<void>(() async {
-      if (capturedGeneration != _identityGeneration ||
-          _pendingUserId != normalizedUserId) {
+      if (!isConfigureStillCurrent()) {
         return;
       }
 
       try {
         if (!_configured) {
           final alreadyConfigured = await _isConfiguredCheck();
-          if (capturedGeneration != _identityGeneration ||
-              _pendingUserId != normalizedUserId) {
+          if (!isConfigureStillCurrent()) {
             return;
           }
           if (!alreadyConfigured) {
@@ -289,19 +328,18 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
           _configured = true;
         }
 
-        if (capturedGeneration != _identityGeneration ||
-            _pendingUserId != normalizedUserId) {
+        if (!isConfigureStillCurrent()) {
           return;
         }
 
-        if (_configuredUserId != normalizedUserId || !_identityVerified) {
+        if (_configuredUserId != normalizedUserId || !isIdentityVerified) {
           _clearVerifiedIdentity();
           await _logInSdk(normalizedUserId);
-          if (capturedGeneration != _identityGeneration ||
-              _pendingUserId != normalizedUserId) {
+          if (!isConfigureStillCurrent()) {
             return;
           }
           _configuredUserId = normalizedUserId;
+          _verifiedHttpSessionEpoch = capturedHttpEpoch;
           _identityVerified = true;
         }
       } on PlatformException catch (e) {
@@ -331,9 +369,12 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     }
 
     final startGeneration = _identityGeneration;
+    final startHttpEpoch = _httpSessionEpochProvider?.call();
     try {
       final offerings = await _getOfferingsSdk();
-      if (startGeneration != _identityGeneration) {
+      if (startGeneration != _identityGeneration ||
+          (_httpSessionEpochProvider != null &&
+              _httpSessionEpochProvider() != startHttpEpoch)) {
         return const [];
       }
       final packages = offerings.current?.availablePackages ?? const <Package>[];
@@ -382,6 +423,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     }
     final expectedUserId = verifiedUserId;
     final startGeneration = _identityGeneration;
+    final startHttpEpoch = _httpSessionEpochProvider?.call();
     if (expectedUserId == null || !isIdentityVerified) {
       return const PurchaseOutcome.failed('store_identity_unverified');
     }
@@ -397,6 +439,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
         if (!_isIdentityStillValid(
           expectedGeneration: startGeneration,
           expectedUserId: expectedUserId,
+          expectedHttpEpoch: startHttpEpoch,
         )) {
           return const PurchaseOutcome.failed('store_identity_unverified');
         }
@@ -412,6 +455,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
           if (!_isIdentityStillValid(
             expectedGeneration: startGeneration,
             expectedUserId: expectedUserId,
+            expectedHttpEpoch: startHttpEpoch,
           )) {
             return const PurchaseOutcome.failed('store_identity_unverified');
           }
@@ -430,6 +474,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
       if (!_isIdentityStillValid(
         expectedGeneration: startGeneration,
         expectedUserId: expectedUserId,
+        expectedHttpEpoch: startHttpEpoch,
       )) {
         return const PurchaseOutcome.failed('store_identity_unverified');
       }
@@ -442,6 +487,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
         if (!_isIdentityStillValid(
           expectedGeneration: startGeneration,
           expectedUserId: expectedUserId,
+          expectedHttpEpoch: startHttpEpoch,
         )) {
           return const PurchaseOutcome.failed('store_identity_unverified');
         }
@@ -471,6 +517,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
     }
     final expectedUserId = verifiedUserId;
     final startGeneration = _identityGeneration;
+    final startHttpEpoch = _httpSessionEpochProvider?.call();
     if (expectedUserId == null || !isIdentityVerified) {
       throw const SubscriptionStoreException('store_identity_unverified');
     }
@@ -480,6 +527,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
         if (!_isIdentityStillValid(
           expectedGeneration: startGeneration,
           expectedUserId: expectedUserId,
+          expectedHttpEpoch: startHttpEpoch,
         )) {
           throw const SubscriptionStoreException('store_identity_unverified');
         }
@@ -487,6 +535,7 @@ class RevenueCatPurchaseClient implements SubscriptionPurchaseClient {
         if (!_isIdentityStillValid(
           expectedGeneration: startGeneration,
           expectedUserId: expectedUserId,
+          expectedHttpEpoch: startHttpEpoch,
         )) {
           throw const SubscriptionStoreException('store_identity_unverified');
         }

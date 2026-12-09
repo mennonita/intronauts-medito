@@ -758,6 +758,8 @@ jobs:
         if: steps.cache-ios-app.outputs.cache-hit != 'true'
         run: |
           flutter build ios --simulator --no-codesign \
+            --flavor Intronauts \
+            --dart-define=BRAND=intronauts \
             --dart-define-from-file=.prod.json \
             --dart-define=MOCK_MODE=false \
             --dart-define=SMOKE_TEST_MODE=true \
@@ -769,7 +771,16 @@ jobs:
       - name: Package simulator .app
         run: |
           mkdir -p /tmp/sim-app
-          tar -C build/ios/iphonesimulator -cf /tmp/sim-app/medito-sim.tar "Medito Dev.app"
+          APP_BUNDLE="$(find build/ios/iphonesimulator -maxdepth 1 -name '*.app' -print -quit)"
+          if [ -z "$APP_BUNDLE" ]; then
+            echo "Error: no .app bundle found under build/ios/iphonesimulator" >&2
+            exit 1
+          fi
+          APP_NAME="$(basename "$APP_BUNDLE")"
+          APP_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_BUNDLE/Info.plist")"
+          echo "SIM_APP_BUNDLE=$APP_BUNDLE" >> "$GITHUB_ENV"
+          echo "SIM_APP_ID=$APP_ID" >> "$GITHUB_ENV"
+          tar -C build/ios/iphonesimulator -cf /tmp/sim-app/medito-sim.tar "$APP_NAME"
 
       - name: Upload simulator .app artifact
         uses: actions/upload-artifact@v4
@@ -802,12 +813,14 @@ jobs:
         # ~6 min per attempt; run_flow.sh may retry once.
         timeout-minutes: 20
         run: |
-          xcrun simctl install booted "build/ios/iphonesimulator/Medito Dev.app"
+          APP_BUNDLE="${SIM_APP_BUNDLE:-$(find build/ios/iphonesimulator -maxdepth 1 -name '*.app' -print -quit)}"
+          APP_ID="${SIM_APP_ID:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_BUNDLE/Info.plist")}"
+          xcrun simctl install booted "$APP_BUNDLE"
           # Give SpringBoard a few extra seconds to settle before Maestro connects
           sleep 5
           mkdir -p /tmp/maestro-debug
           .maestro/run_flow.sh /tmp/maestro-debug \
-            -e APP_ID=org.meditofoundation \
+            -e APP_ID="$APP_ID" \
             .maestro/smoke.yaml
 
       - name: Signed-in stats test on simulator
@@ -819,8 +832,10 @@ jobs:
           TEST_ACCOUNT_EMAIL: ${{ secrets.TEST_ACCOUNT_EMAIL }}
           TEST_ACCOUNT_OTP: ${{ secrets.TEST_ACCOUNT_OTP }}
         run: |
+          APP_BUNDLE="${SIM_APP_BUNDLE:-$(find build/ios/iphonesimulator -maxdepth 1 -name '*.app' -print -quit)}"
+          APP_ID="${SIM_APP_ID:-$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP_BUNDLE/Info.plist")}"
           .maestro/run_flow.sh /tmp/maestro-debug/signed-in \
-            -e APP_ID=org.meditofoundation \
+            -e APP_ID="$APP_ID" \
             -e TEST_ACCOUNT_EMAIL="$TEST_ACCOUNT_EMAIL" \
             -e TEST_ACCOUNT_OTP="$TEST_ACCOUNT_OTP" \
             .maestro/signed_in_stats.yaml
@@ -975,26 +990,35 @@ jobs:
         timeout-minutes: 20
         run: |
           mkdir -p /tmp/maestro-debug/seed /tmp/maestro-debug/upgrade
+          OLD_APP="$(find /tmp/old/app -maxdepth 1 -name '*.app' -print -quit)"
+          NEW_APP="$(find /tmp/new/app -maxdepth 1 -name '*.app' -print -quit)"
+          OLD_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$OLD_APP/Info.plist")"
+          NEW_ID="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$NEW_APP/Info.plist")"
+
+          if [ "$OLD_ID" != "$NEW_ID" ]; then
+            echo "Skipping in-place upgrade test: baseline bundle ID ($OLD_ID) != new bundle ID ($NEW_ID)." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
           # 1. Install OLD version onto the booted simulator.
-          xcrun simctl install booted "/tmp/old/app/Medito Dev.app"
+          xcrun simctl install booted "$OLD_APP"
           sleep 5
 
           # 2. Seed state using the OLD tag's smoke.yaml — matches that
           #    binary's onboarding UI even if HEAD has renamed strings.
           $HOME/.maestro/bin/maestro test \
-            -e APP_ID=org.meditofoundation /tmp/old-maestro/.maestro/smoke.yaml \
+            -e APP_ID="$OLD_ID" /tmp/old-maestro/.maestro/smoke.yaml \
             --no-ansi --debug-output /tmp/maestro-debug/seed
 
           # 3. In-place upgrade. simctl install over an existing bundle ID
           #    keeps the app's container (NSUserDefaults, Hive, Documents).
-          xcrun simctl install booted "/tmp/new/app/Medito Dev.app"
+          xcrun simctl install booted "$NEW_APP"
           sleep 5
 
           # 4. Verify upgraded app lands on home with state intact.
           #    Uses HEAD's upgrade.yaml — it validates the NEW binary.
           $HOME/.maestro/bin/maestro test \
-            -e APP_ID=org.meditofoundation .maestro/upgrade.yaml \
+            -e APP_ID="$NEW_ID" .maestro/upgrade.yaml \
             --no-ansi --debug-output /tmp/maestro-debug/upgrade
 
       - name: Upload upgrade-test debug output

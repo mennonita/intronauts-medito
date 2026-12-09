@@ -286,9 +286,27 @@ class AuthApiService {
       }
       try {
         // Directly use the secure storage service's storeRefreshToken method
-        // which already has its own comprehensive retry mechanism
-        await _secureStorage.storeRefreshToken(tokens.refreshToken);
+        // which serializes writes/deletes and enforces session-epoch guards
+        // across internal retry attempts.
+        await _secureStorage.storeRefreshToken(
+          tokens.refreshToken,
+          expectedEpoch: expectedEpoch.global,
+          currentEpoch: () => _isEpochCurrent(expectedEpoch)
+              ? expectedEpoch.global
+              : expectedEpoch.global + 1,
+        );
+        if (!_isEpochCurrent(expectedEpoch)) {
+          if (identical(_tokens, tokens)) {
+            _tokens = null;
+          }
+          throw const UnauthorizedError();
+        }
         AppLogger.d('AUTH_API', 'Refresh token saved to secure storage');
+      } on UnauthorizedError {
+        if (identical(_tokens, tokens)) {
+          _tokens = null;
+        }
+        rethrow;
       } catch (e, stack) {
         // This error is critical - log it extensively
         AppLogger.e(
@@ -335,7 +353,13 @@ class AuthApiService {
   Future<void> clearAuthTokens() async {
     _tokens = null;
     bumpSessionEpoch();
-    await _secureStorage.clearRefreshToken();
+    final clearEpoch = _captureEpoch();
+    await _secureStorage.clearRefreshToken(
+      expectedEpoch: clearEpoch.global,
+      currentEpoch: () => _isEpochCurrent(clearEpoch)
+          ? clearEpoch.global
+          : clearEpoch.global + 1,
+    );
   }
 
   Future<String?> getStoredRefreshToken() async {

@@ -916,4 +916,228 @@ void main() {
       expect(fixture.bodies, hasLength(2));
     },
   );
+
+  test(
+    'PRESET-01: eliminar preset mientras su create está en vuelo nunca lo re-agrega y ejecuta DELETE con el UUID del servidor',
+    () async {
+      const serverCreatedId = '77777777-7777-4777-8777-777777777777';
+      final createPostStarted = Completer<void>();
+      final releaseCreatePost = Completer<void>();
+
+      final fixture = _RenderFixture([
+        // 1. Offline create fails and queues pending create with local UUID.
+        () async => throw const SocketException('Network unreachable'),
+        // 2. listTrackPresets starts flushing create POST (held mid-flight).
+        () async {
+          if (!createPostStarted.isCompleted) createPostStarted.complete();
+          await releaseCreatePost.future;
+          return _Response(
+            HttpStatus.created,
+            jsonEncode({
+              'preset': {
+                'id': serverCreatedId,
+                'name': 'Borrado en vuelo',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 10,
+                    },
+                  ],
+                },
+              },
+            }),
+          );
+        },
+        // 3. Immediate DELETE /tracks/practice/presets/<serverCreatedId> triggered after create returns!
+        () async => _Response(HttpStatus.noContent, ''),
+        // 4. GET /tracks/practice/presets returns empty list (preset deleted on server).
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({'presets': <Object>[]}),
+        ),
+        // 5. Subsequent GET confirms pending queue is completely empty (1 request only).
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({'presets': <Object>[]}),
+        ),
+      ], userId: 'user-delete-in-flight-create');
+
+      final localPreset = await fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: '',
+          name: 'Borrado en vuelo',
+          isLastUsed: true,
+          selectedParts: [
+            SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+          ],
+          pausesMs: [10000],
+        ),
+      );
+      expect(localPreset.id, isNotEmpty);
+
+      // Start flushing create via listTrackPresets and pause while POST is in flight.
+      final listFuture = fixture.repository.listTrackPresets('practice');
+      await createPostStarted.future;
+
+      // Delete the local preset WHILE its create POST is still in flight!
+      await fixture.repository.deleteTrackPreset('practice', localPreset.id);
+
+      // Release create POST -> must NOT re-add locally, and must immediately DELETE serverCreatedId!
+      releaseCreatePost.complete();
+      final afterList = await listFuture;
+      expect(afterList, isEmpty);
+
+      expect(
+        fixture.paths.map((uri) => uri.path).toList(),
+        [
+          'tracks/practice/presets', // failed offline save
+          'tracks/practice/presets', // flushed create POST
+          'tracks/practice/presets/$serverCreatedId', // immediate DELETE of server UUID
+          'tracks/practice/presets', // GET after flush
+        ],
+      );
+
+      // Next list makes only 1 GET (pending delete was confirmed and removed by mutationId).
+      final pathsBefore = fixture.paths.length;
+      expect(await fixture.repository.listTrackPresets('practice'), isEmpty);
+      expect(fixture.paths.length - pathsBefore, 1);
+    },
+  );
+
+  test(
+    'PRESET-01: editar el mismo preset mientras un guardado anterior está en vuelo preserva la edición más nueva por mutationId',
+    () async {
+      const presetId = '88888888-8888-4888-8888-888888888888';
+      final firstSaveStarted = Completer<void>();
+      final releaseFirstSave = Completer<void>();
+
+      final fixture = _RenderFixture([
+        // 1. Direct online save V1 starts and hangs in flight.
+        () async {
+          if (!firstSaveStarted.isCompleted) firstSaveStarted.complete();
+          await releaseFirstSave.future;
+          return _Response(
+            HttpStatus.ok,
+            jsonEncode({
+              'preset': {
+                'id': presetId,
+                'name': 'Versión 1',
+                'isLastUsed': false,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'refugio',
+                      'enabled': true,
+                      'variant': 'short',
+                      'pauseAfterSeconds': 10,
+                    },
+                  ],
+                },
+              },
+            }),
+          );
+        },
+        // 2. Concurrent edit V2 on the SAME presetId fails offline and queues pending update.
+        () async => throw const SocketException('Network unreachable'),
+        // 3. Next listTrackPresets flushes the preserved pending V2 update!
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'preset': {
+              'id': presetId,
+              'name': 'Versión 2 más nueva',
+              'isLastUsed': true,
+              'config': {
+                'selectedParts': [
+                  {
+                    'id': 'shamatha',
+                    'enabled': true,
+                    'variant': 'full',
+                    'pauseAfterSeconds': 30,
+                  },
+                ],
+              },
+            },
+          }),
+        ),
+        // 4. GET returns V2 from server.
+        () async => _Response(
+          HttpStatus.ok,
+          jsonEncode({
+            'presets': [
+              {
+                'id': presetId,
+                'name': 'Versión 2 más nueva',
+                'isLastUsed': true,
+                'config': {
+                  'selectedParts': [
+                    {
+                      'id': 'shamatha',
+                      'enabled': true,
+                      'variant': 'full',
+                      'pauseAfterSeconds': 30,
+                    },
+                  ],
+                },
+              },
+            ],
+          }),
+        ),
+      ], userId: 'user-edit-during-inflight-save');
+
+      final firstSaveFuture = fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: presetId,
+          name: 'Versión 1',
+          isLastUsed: false,
+          selectedParts: [
+            SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+          ],
+          pausesMs: [10000],
+        ),
+      );
+      await firstSaveStarted.future;
+
+      // User edits the SAME presetId to V2 while V1 save is still in flight (fails offline -> queued).
+      final secondSaved = await fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: presetId,
+          name: 'Versión 2 más nueva',
+          isLastUsed: true,
+          selectedParts: [
+            SelectedPartChoice(partId: 'shamatha', variantId: 'full'),
+          ],
+          pausesMs: [30000],
+        ),
+      );
+      expect(secondSaved.name, 'Versión 2 más nueva');
+
+      // Release V1 save -> MUST NOT remove V2's pending mutation by presetId or clobber local V2!
+      releaseFirstSave.complete();
+      await firstSaveFuture;
+
+      // Reconnect listTrackPresets MUST flush V2 to server!
+      final synced = await fixture.repository.listTrackPresets('practice');
+      expect(synced.single.id, presetId);
+      expect(synced.single.name, 'Versión 2 más nueva');
+      expect(
+        fixture.bodies
+            .whereType<Map<String, dynamic>>()
+            .map((b) => b['name'])
+            .toList(),
+        [
+          'Versión 1',
+          'Versión 2 más nueva',
+          'Versión 2 más nueva',
+        ],
+      );
+    },
+  );
 }

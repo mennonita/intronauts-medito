@@ -123,11 +123,57 @@ class TrackRepositoryImpl extends TrackRepository {
   final Ref ref;
   final Map<String, Future<void>> _inFlightFlushes = <String, Future<void>>{};
   final Map<String, Future<void>> _queueLocks = <String, Future<void>>{};
+  final Map<String, Map<String, _PendingPresetMutation>> _inFlightMutations =
+      <String, Map<String, _PendingPresetMutation>>{};
+  final Map<String, Set<String>> _deletedInFlightIds = <String, Set<String>>{};
+  final Map<String, Map<String, String>> _latestOpByPresetId =
+      <String, Map<String, String>>{};
 
   TrackRepositoryImpl({required this.ref, required this.client});
 
   String _scopeKey(String accountId, String trackId) =>
       '$accountId\u0000$trackId';
+
+  void _markInFlight(String scopeKey, _PendingPresetMutation mutation) {
+    _inFlightMutations.putIfAbsent(
+      scopeKey,
+      () => <String, _PendingPresetMutation>{},
+    )[mutation.mutationId] = mutation;
+  }
+
+  void _unmarkInFlight(String scopeKey, String mutationId) {
+    final map = _inFlightMutations[scopeKey];
+    if (map == null) return;
+    map.remove(mutationId);
+    if (map.isEmpty) {
+      _inFlightMutations.remove(scopeKey);
+    }
+  }
+
+  bool _hasInFlightSaveFor(String scopeKey, String presetId) {
+    if (presetId.isEmpty) return false;
+    final map = _inFlightMutations[scopeKey];
+    if (map == null) return false;
+    return map.values.any(
+      (item) =>
+          item.presetId == presetId &&
+          item.action != _PendingPresetAction.delete,
+    );
+  }
+
+  void _recordLatestOp(String scopeKey, String presetId, String opId) {
+    if (presetId.isEmpty) return;
+    _latestOpByPresetId.putIfAbsent(
+      scopeKey,
+      () => <String, String>{},
+    )[presetId] = opId;
+  }
+
+  bool _isLatestOp(String scopeKey, String presetId, String opId) {
+    if (presetId.isEmpty) return true;
+    final latest = _latestOpByPresetId[scopeKey]?[presetId];
+    return latest == null || latest == opId;
+  }
 
   Future<T> _runQueueMutation<T>(
     String accountId,
@@ -221,10 +267,22 @@ class TrackRepositoryImpl extends TrackRepository {
       if (!_isSameAccount(accountId, currentPrefs)) {
         return remotePresets;
       }
-      final remainingPending = await _readPendingMutations(trackId, accountId);
-      final merged = _mergeRemoteWithPending(remotePresets, remainingPending);
-      await _writeLocalPresets(trackId, merged, accountId);
-      return merged;
+      return await _runQueueMutation<List<TrackPreset>>(
+        accountId,
+        trackId,
+        () async {
+          final remainingPending = await _readPendingMutations(
+            trackId,
+            accountId,
+          );
+          final merged = _mergeRemoteWithPending(
+            remotePresets,
+            remainingPending,
+          );
+          await _writeLocalPresets(trackId, merged, accountId);
+          return merged;
+        },
+      );
     } on UnauthorizedError {
       rethrow;
     } on ApiRejectedError {
@@ -241,40 +299,176 @@ class TrackRepositoryImpl extends TrackRepository {
   ) async {
     final initialPrefs = await _resolvePrefs();
     final accountId = _activeAccountId(initialPrefs);
-    final pending = await _readPendingMutations(trackId, accountId);
-    final wasPendingCreate =
-        preset.id.isNotEmpty &&
-        pending.any(
-          (item) =>
-              item.presetId == preset.id &&
-              item.action == _PendingPresetAction.create,
-        );
-    final includePresetId =
-        preset.id.isNotEmpty &&
-        !wasPendingCreate &&
-        _presetUuidPattern.hasMatch(preset.id);
+    final scopeKey = _scopeKey(accountId, trackId);
+    final opMutationId = _presetUuid.v4();
+
+    final prep = await _runQueueMutation<
+      ({
+        bool wasPendingCreate,
+        bool includePresetId,
+        Set<String> supersededMutationIds,
+      })
+    >(accountId, trackId, () async {
+      final pending = await _readPendingMutations(trackId, accountId);
+      final supersededMutationIds = preset.id.isEmpty
+          ? <String>{}
+          : <String>{
+              for (final item in pending)
+                if (item.presetId == preset.id) item.mutationId,
+            };
+      final wasPendingCreate =
+          preset.id.isNotEmpty &&
+          pending.any(
+            (item) =>
+                item.presetId == preset.id &&
+                item.action == _PendingPresetAction.create,
+          );
+      final includePresetId =
+          preset.id.isNotEmpty &&
+          !wasPendingCreate &&
+          _presetUuidPattern.hasMatch(preset.id);
+
+      if (preset.id.isNotEmpty) {
+        _deletedInFlightIds[scopeKey]?.remove(preset.id);
+        _recordLatestOp(scopeKey, preset.id, opMutationId);
+      }
+      _markInFlight(
+        scopeKey,
+        _PendingPresetMutation(
+          mutationId: opMutationId,
+          action: includePresetId
+              ? _PendingPresetAction.update
+              : _PendingPresetAction.create,
+          presetId: preset.id,
+          preset: preset,
+        ),
+      );
+      return (
+        wasPendingCreate: wasPendingCreate,
+        includePresetId: includePresetId,
+        supersededMutationIds: supersededMutationIds,
+      );
+    });
 
     try {
       final saved = await _postPresetToServer(
         trackId,
         preset,
-        includePresetId: includePresetId,
+        includePresetId: prep.includePresetId,
       );
       final currentPrefs = await _resolvePrefs();
-      if (_isSameAccount(accountId, currentPrefs)) {
-        await _removePendingMutation(trackId, accountId, preset.id);
-        if (saved.id != preset.id) {
-          await _removePendingMutation(trackId, accountId, saved.id);
-          if (preset.id.isNotEmpty) {
-            await _removeLocalPreset(trackId, preset.id, accountId);
-          }
-        }
-        await _upsertLocalPreset(trackId, saved, accountId);
+      final pendingDeleteToExecute =
+          await _runQueueMutation<_PendingPresetMutation?>(
+            accountId,
+            trackId,
+            () async {
+              _unmarkInFlight(scopeKey, opMutationId);
+              if (!_isSameAccount(accountId, currentPrefs)) return null;
+
+              final latest = await _readPendingMutations(trackId, accountId);
+              final remaining = <_PendingPresetMutation>[];
+              _PendingPresetMutation? remappedDelete;
+              var hasNewerPendingEdit = false;
+
+              final wasDeletedTombstone =
+                  (preset.id.isNotEmpty &&
+                      (_deletedInFlightIds[scopeKey]?.remove(preset.id) ??
+                          false)) ||
+                  (_deletedInFlightIds[scopeKey]?.remove(saved.id) ?? false);
+
+              for (final item in latest) {
+                if (prep.supersededMutationIds.contains(item.mutationId)) {
+                  continue;
+                }
+                final matchesThisPreset =
+                    (preset.id.isNotEmpty && item.presetId == preset.id) ||
+                    item.presetId == saved.id;
+                if (matchesThisPreset) {
+                  if (item.action == _PendingPresetAction.delete) {
+                    remappedDelete = item.copyWith(presetId: saved.id);
+                    remaining.add(remappedDelete);
+                    continue;
+                  }
+                  hasNewerPendingEdit = true;
+                  if (preset.id.isNotEmpty && saved.id != preset.id) {
+                    final remappedAction =
+                        item.action == _PendingPresetAction.create
+                        ? _PendingPresetAction.update
+                        : item.action;
+                    remaining.add(
+                      item.copyWith(
+                        action: remappedAction,
+                        presetId: saved.id,
+                        preset: item.preset?.copyWith(id: saved.id),
+                      ),
+                    );
+                    continue;
+                  }
+                }
+                remaining.add(item);
+              }
+
+              if (wasDeletedTombstone || remappedDelete != null) {
+                if (remappedDelete == null) {
+                  remappedDelete = _PendingPresetMutation(
+                    mutationId: _presetUuid.v4(),
+                    action: _PendingPresetAction.delete,
+                    presetId: saved.id,
+                  );
+                  remaining.add(remappedDelete);
+                }
+                await _writePendingMutations(trackId, accountId, remaining);
+                if (preset.id.isNotEmpty) {
+                  await _removeLocalPreset(trackId, preset.id, accountId);
+                }
+                await _removeLocalPreset(trackId, saved.id, accountId);
+                return remappedDelete;
+              }
+
+              await _writePendingMutations(trackId, accountId, remaining);
+
+              final hasNewerOp =
+                  preset.id.isNotEmpty &&
+                  !_isLatestOp(scopeKey, preset.id, opMutationId);
+              final hasNewerLocalEdit = hasNewerPendingEdit || hasNewerOp;
+
+              if (hasNewerLocalEdit) {
+                if (preset.id.isNotEmpty && saved.id != preset.id) {
+                  await _remapLocalPresetId(
+                    trackId,
+                    accountId,
+                    fromId: preset.id,
+                    toId: saved.id,
+                  );
+                }
+                return null;
+              }
+
+              if (saved.id != preset.id && preset.id.isNotEmpty) {
+                await _removeLocalPreset(trackId, preset.id, accountId);
+              }
+              await _upsertLocalPreset(trackId, saved, accountId);
+              return null;
+            },
+          );
+
+      if (pendingDeleteToExecute != null) {
+        await _executeRemappedDelete(
+          trackId,
+          accountId,
+          pendingDeleteToExecute,
+        );
       }
       return saved;
     } on ApiRejectedError {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, opMutationId);
+      });
       rethrow;
     } on UnauthorizedError {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, opMutationId);
+      });
       rethrow;
     } on AppError {
       // Sin conexión o sin servicio: respalda localmente con UUIDv4 y encola la mutación.
@@ -284,27 +478,58 @@ class TrackRepositoryImpl extends TrackRepository {
       final localPreset = preset.id == localId
           ? preset
           : preset.copyWith(id: localId);
-      final action = (!hasValidUuid || wasPendingCreate)
+      final action = (!hasValidUuid || prep.wasPendingCreate)
           ? _PendingPresetAction.create
           : _PendingPresetAction.update;
-      await _enqueuePendingMutation(
-        trackId,
-        accountId,
-        _PendingPresetMutation(
-          mutationId: _presetUuid.v4(),
-          action: action,
-          presetId: localPreset.id,
-          preset: localPreset,
-        ),
-        previousPresetId: preset.id.isNotEmpty && preset.id != localPreset.id
-            ? preset.id
-            : null,
-      );
-      if (preset.id.isNotEmpty && preset.id != localPreset.id) {
-        await _removeLocalPreset(trackId, preset.id, accountId);
-      }
-      await _upsertLocalPreset(trackId, localPreset, accountId);
+
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, opMutationId);
+        final wasDeleted =
+            preset.id.isNotEmpty &&
+            (_deletedInFlightIds[scopeKey]?.remove(preset.id) ?? false);
+        final supersededByNewerOp =
+            preset.id.isNotEmpty &&
+            !_isLatestOp(scopeKey, preset.id, opMutationId);
+        if (wasDeleted || supersededByNewerOp) {
+          return;
+        }
+        _recordLatestOp(scopeKey, localPreset.id, opMutationId);
+        final existing = await _readPendingMutations(trackId, accountId);
+        final updated = <_PendingPresetMutation>[];
+        for (final item in existing) {
+          if (prep.supersededMutationIds.contains(item.mutationId) ||
+              item.presetId == localPreset.id ||
+              (preset.id.isNotEmpty && item.presetId == preset.id)) {
+            continue;
+          }
+          if (localPreset.isLastUsed && item.preset?.isLastUsed == true) {
+            updated.add(
+              item.copyWith(preset: item.preset!.copyWith(isLastUsed: false)),
+            );
+          } else {
+            updated.add(item);
+          }
+        }
+        updated.add(
+          _PendingPresetMutation(
+            mutationId: opMutationId,
+            action: action,
+            presetId: localPreset.id,
+            preset: localPreset,
+          ),
+        );
+        await _writePendingMutations(trackId, accountId, updated);
+        if (preset.id.isNotEmpty && preset.id != localPreset.id) {
+          await _removeLocalPreset(trackId, preset.id, accountId);
+        }
+        await _upsertLocalPreset(trackId, localPreset, accountId);
+      });
       return localPreset;
+    } catch (_) {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, opMutationId);
+      });
+      rethrow;
     }
   }
 
@@ -312,16 +537,73 @@ class TrackRepositoryImpl extends TrackRepository {
   Future<void> deleteTrackPreset(String trackId, String presetId) async {
     final initialPrefs = await _resolvePrefs();
     final accountId = _activeAccountId(initialPrefs);
-    await _removeLocalPreset(trackId, presetId, accountId);
+    final scopeKey = _scopeKey(accountId, trackId);
+    final deleteMutationId = _presetUuid.v4();
 
-    final pending = await _readPendingMutations(trackId, accountId);
-    final wasPendingCreate = pending.any(
-      (item) =>
-          item.presetId == presetId &&
-          item.action == _PendingPresetAction.create,
-    );
-    if (wasPendingCreate) {
-      await _removePendingMutation(trackId, accountId, presetId);
+    final plan = await _runQueueMutation<
+      ({bool callServerDelete, Set<String> supersededMutationIds})
+    >(accountId, trackId, () async {
+      await _removeLocalPreset(trackId, presetId, accountId);
+      _recordLatestOp(scopeKey, presetId, deleteMutationId);
+
+      final pending = await _readPendingMutations(trackId, accountId);
+      final hasInFlightSave = _hasInFlightSaveFor(scopeKey, presetId);
+      final hasPendingCreate = pending.any(
+        (item) =>
+            item.presetId == presetId &&
+            item.action == _PendingPresetAction.create,
+      );
+
+      if (hasInFlightSave) {
+        // Una creación o actualización para este preset está en vuelo: registra
+        // un tombstone y conserva el DELETE pendiente para aplicarlo en cuanto
+        // el servidor devuelva el UUID real, sin re-agregar el preset localmente.
+        _deletedInFlightIds
+            .putIfAbsent(scopeKey, () => <String>{})
+            .add(presetId);
+        final updated = <_PendingPresetMutation>[
+          for (final item in pending)
+            if (item.presetId != presetId) item,
+          _PendingPresetMutation(
+            mutationId: deleteMutationId,
+            action: _PendingPresetAction.delete,
+            presetId: presetId,
+          ),
+        ];
+        await _writePendingMutations(trackId, accountId, updated);
+        return (callServerDelete: false, supersededMutationIds: <String>{});
+      }
+
+      if (hasPendingCreate) {
+        final remaining = [
+          for (final item in pending)
+            if (item.presetId != presetId) item,
+        ];
+        if (remaining.length != pending.length) {
+          await _writePendingMutations(trackId, accountId, remaining);
+        }
+        return (callServerDelete: false, supersededMutationIds: <String>{});
+      }
+
+      final supersededMutationIds = <String>{
+        for (final item in pending)
+          if (item.presetId == presetId) item.mutationId,
+      };
+      _markInFlight(
+        scopeKey,
+        _PendingPresetMutation(
+          mutationId: deleteMutationId,
+          action: _PendingPresetAction.delete,
+          presetId: presetId,
+        ),
+      );
+      return (
+        callServerDelete: true,
+        supersededMutationIds: supersededMutationIds,
+      );
+    });
+
+    if (!plan.callServerDelete) {
       return;
     }
 
@@ -330,24 +612,51 @@ class TrackRepositoryImpl extends TrackRepository {
         '${HTTPConstants.tracks}/$trackId/presets/${Uri.encodeComponent(presetId)}',
       );
       final currentPrefs = await _resolvePrefs();
-      if (_isSameAccount(accountId, currentPrefs)) {
-        await _removePendingMutation(trackId, accountId, presetId);
-      }
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutationId);
+        if (_isSameAccount(accountId, currentPrefs) &&
+            plan.supersededMutationIds.isNotEmpty) {
+          await _removePendingMutationsByIdsLocked(
+            trackId,
+            accountId,
+            plan.supersededMutationIds,
+          );
+        }
+      });
     } on ApiRejectedError {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutationId);
+      });
       rethrow;
     } on UnauthorizedError {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutationId);
+      });
       rethrow;
     } on AppError {
       // Mantiene la eliminación pendiente para aplicarla al recuperar conexión.
-      await _enqueuePendingMutation(
-        trackId,
-        accountId,
-        _PendingPresetMutation(
-          mutationId: _presetUuid.v4(),
-          action: _PendingPresetAction.delete,
-          presetId: presetId,
-        ),
-      );
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutationId);
+        if (!_isLatestOp(scopeKey, presetId, deleteMutationId)) return;
+        final existing = await _readPendingMutations(trackId, accountId);
+        final updated = <_PendingPresetMutation>[
+          for (final item in existing)
+            if (!plan.supersededMutationIds.contains(item.mutationId) &&
+                item.presetId != presetId)
+              item,
+          _PendingPresetMutation(
+            mutationId: deleteMutationId,
+            action: _PendingPresetAction.delete,
+            presetId: presetId,
+          ),
+        ];
+        await _writePendingMutations(trackId, accountId, updated);
+      });
+    } catch (_) {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutationId);
+      });
+      rethrow;
     }
   }
 
@@ -411,12 +720,32 @@ class TrackRepositoryImpl extends TrackRepository {
     String trackId,
     String accountId,
   ) async {
-    final pending = await _readPendingMutations(trackId, accountId);
+    final scopeKey = _scopeKey(accountId, trackId);
+    final pending = await _runQueueMutation<List<_PendingPresetMutation>>(
+      accountId,
+      trackId,
+      () => _readPendingMutations(trackId, accountId),
+    );
     if (pending.isEmpty) return;
 
     for (final mutation in pending) {
       final currentPrefs = await _resolvePrefs();
       if (!_isSameAccount(accountId, currentPrefs)) return;
+
+      final stillPending = await _runQueueMutation<bool>(
+        accountId,
+        trackId,
+        () async {
+          final latest = await _readPendingMutations(trackId, accountId);
+          final exists = latest.any(
+            (item) => item.mutationId == mutation.mutationId,
+          );
+          if (!exists) return false;
+          _markInFlight(scopeKey, mutation);
+          return true;
+        },
+      );
+      if (!stillPending) continue;
 
       try {
         switch (mutation.action) {
@@ -426,17 +755,14 @@ class TrackRepositoryImpl extends TrackRepository {
               mutation.preset!,
               includePresetId: false,
             );
-            final hasNewerLocalEdit = await _confirmPendingMutation(
+            final pendingDelete = await _confirmPendingMutation(
               trackId,
               accountId,
               confirmed: mutation,
               saved: saved,
             );
-            if (!hasNewerLocalEdit) {
-              if (saved.id != mutation.presetId) {
-                await _removeLocalPreset(trackId, mutation.presetId, accountId);
-              }
-              await _upsertLocalPreset(trackId, saved, accountId);
+            if (pendingDelete != null) {
+              await _executeRemappedDelete(trackId, accountId, pendingDelete);
             }
           case _PendingPresetAction.update:
             TrackPreset saved;
@@ -454,23 +780,22 @@ class TrackRepositoryImpl extends TrackRepository {
                 includePresetId: false,
               );
             }
-            final hasNewerLocalEdit = await _confirmPendingMutation(
+            final pendingDelete = await _confirmPendingMutation(
               trackId,
               accountId,
               confirmed: mutation,
               saved: saved,
             );
-            if (!hasNewerLocalEdit) {
-              if (saved.id != mutation.presetId) {
-                await _removeLocalPreset(trackId, mutation.presetId, accountId);
-              }
-              await _upsertLocalPreset(trackId, saved, accountId);
+            if (pendingDelete != null) {
+              await _executeRemappedDelete(trackId, accountId, pendingDelete);
             }
           case _PendingPresetAction.delete:
             try {
               await client.deleteRequest(
                 '${HTTPConstants.tracks}/$trackId/presets/${Uri.encodeComponent(mutation.presetId)}',
               );
+            } on NotFoundError {
+              // Ya no existe en el servidor.
             } on ApiRejectedError catch (error) {
               if (error.statusCode != 404) rethrow;
             }
@@ -481,37 +806,114 @@ class TrackRepositoryImpl extends TrackRepository {
             );
         }
       } on UnauthorizedError {
+        await _runQueueMutation<void>(accountId, trackId, () async {
+          _unmarkInFlight(scopeKey, mutation.mutationId);
+        });
         rethrow;
       } on ApiRejectedError {
+        await _runQueueMutation<void>(accountId, trackId, () async {
+          _unmarkInFlight(scopeKey, mutation.mutationId);
+        });
         // Conserva otras mutaciones pendientes si el servidor rechazó esta entrada.
         continue;
       } on AppError {
+        await _runQueueMutation<void>(accountId, trackId, () async {
+          _unmarkInFlight(scopeKey, mutation.mutationId);
+        });
         // Error transitorio o sin red: detiene el vaciado sin perder cambios pendientes.
         break;
+      } catch (_) {
+        await _runQueueMutation<void>(accountId, trackId, () async {
+          _unmarkInFlight(scopeKey, mutation.mutationId);
+        });
+        rethrow;
       }
     }
   }
 
-  /// Re-reads the CURRENT persisted queue and removes ONLY [confirmed] by its
-  /// unique [mutationId], preserving every concurrent offline edit added while
-  /// the network request was in flight. Returns `true` if a newer pending
-  /// mutation for the same preset replaced [confirmed] mid-flush.
-  Future<bool> _confirmPendingMutation(
+  Future<void> _executeRemappedDelete(
+    String trackId,
+    String accountId,
+    _PendingPresetMutation deleteMutation,
+  ) async {
+    final scopeKey = _scopeKey(accountId, trackId);
+    await _runQueueMutation<void>(accountId, trackId, () async {
+      _markInFlight(scopeKey, deleteMutation);
+    });
+    try {
+      try {
+        await client.deleteRequest(
+          '${HTTPConstants.tracks}/$trackId/presets/${Uri.encodeComponent(deleteMutation.presetId)}',
+        );
+      } on NotFoundError {
+        // Ya no existe en el servidor.
+      } on ApiRejectedError catch (error) {
+        if (error.statusCode != 404) rethrow;
+      }
+      await _confirmPendingMutation(
+        trackId,
+        accountId,
+        confirmed: deleteMutation,
+      );
+    } on UnauthorizedError {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutation.mutationId);
+      });
+      rethrow;
+    } on AppError {
+      // Mantiene el DELETE remapeado en cola para el siguiente intento en línea.
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutation.mutationId);
+      });
+    } catch (_) {
+      await _runQueueMutation<void>(accountId, trackId, () async {
+        _unmarkInFlight(scopeKey, deleteMutation.mutationId);
+      });
+      rethrow;
+    }
+  }
+
+  /// Re-reads the CURRENT persisted queue under [_queueLocks] and removes ONLY
+  /// [confirmed] by its unique [mutationId], preserving every concurrent edit
+  /// or delete added while the network request was in flight.
+  ///
+  /// If a local preset was deleted while its create/update was in flight, this
+  /// NEVER re-adds [saved] locally; instead it remaps the pending delete to
+  /// [saved.id] and returns it so the caller can immediately issue `DELETE`.
+  Future<_PendingPresetMutation?> _confirmPendingMutation(
     String trackId,
     String accountId, {
     required _PendingPresetMutation confirmed,
     TrackPreset? saved,
   }) {
-    return _runQueueMutation<bool>(accountId, trackId, () async {
+    final scopeKey = _scopeKey(accountId, trackId);
+    return _runQueueMutation<_PendingPresetMutation?>(accountId, trackId, () async {
+      _unmarkInFlight(scopeKey, confirmed.mutationId);
+
       final latest = await _readPendingMutations(trackId, accountId);
       final remaining = <_PendingPresetMutation>[];
       var hasNewerLocalEdit = false;
+      _PendingPresetMutation? remappedDelete;
+
+      final wasDeletedTombstone =
+          (_deletedInFlightIds[scopeKey]?.remove(confirmed.presetId) ??
+              false) ||
+          (saved != null &&
+              (_deletedInFlightIds[scopeKey]?.remove(saved.id) ?? false));
 
       for (final item in latest) {
         if (item.mutationId == confirmed.mutationId) {
           continue;
         }
-        if (item.presetId == confirmed.presetId) {
+        final matchesThisPreset =
+            item.presetId == confirmed.presetId ||
+            (saved != null && item.presetId == saved.id);
+        if (matchesThisPreset) {
+          if (saved != null && item.action == _PendingPresetAction.delete) {
+            remappedDelete = item.copyWith(presetId: saved.id);
+            remaining.add(remappedDelete);
+            continue;
+          }
           hasNewerLocalEdit = true;
           if (saved != null && saved.id != confirmed.presetId) {
             final remappedAction = item.action == _PendingPresetAction.create
@@ -530,9 +932,86 @@ class TrackRepositoryImpl extends TrackRepository {
         remaining.add(item);
       }
 
+      if (saved != null && (wasDeletedTombstone || remappedDelete != null)) {
+        if (remappedDelete == null) {
+          remappedDelete = _PendingPresetMutation(
+            mutationId: _presetUuid.v4(),
+            action: _PendingPresetAction.delete,
+            presetId: saved.id,
+          );
+          remaining.add(remappedDelete);
+        }
+        await _writePendingMutations(trackId, accountId, remaining);
+        await _removeLocalPreset(trackId, confirmed.presetId, accountId);
+        await _removeLocalPreset(trackId, saved.id, accountId);
+        return remappedDelete;
+      }
+
       await _writePendingMutations(trackId, accountId, remaining);
-      return hasNewerLocalEdit;
+
+      if (saved != null) {
+        final hasNewerOp = !_isLatestOp(
+          scopeKey,
+          confirmed.presetId,
+          confirmed.mutationId,
+        );
+        if (hasNewerLocalEdit || hasNewerOp) {
+          if (saved.id != confirmed.presetId) {
+            await _remapLocalPresetId(
+              trackId,
+              accountId,
+              fromId: confirmed.presetId,
+              toId: saved.id,
+            );
+          }
+        } else {
+          if (saved.id != confirmed.presetId) {
+            await _removeLocalPreset(trackId, confirmed.presetId, accountId);
+          }
+          await _upsertLocalPreset(trackId, saved, accountId);
+        }
+      }
+      return null;
     });
+  }
+
+  Future<void> _remapLocalPresetId(
+    String trackId,
+    String accountId, {
+    required String fromId,
+    required String toId,
+  }) async {
+    if (fromId.isEmpty || toId.isEmpty || fromId == toId) return;
+    final existing = await _readLocalPresets(trackId, accountId);
+    var changed = false;
+    final remapped = <TrackPreset>[];
+    for (final item in existing) {
+      if (item.id == fromId) {
+        remapped.add(item.copyWith(id: toId));
+        changed = true;
+      } else if (item.id != toId) {
+        remapped.add(item);
+      }
+    }
+    if (changed) {
+      await _writeLocalPresets(trackId, remapped, accountId);
+    }
+  }
+
+  Future<void> _removePendingMutationsByIdsLocked(
+    String trackId,
+    String accountId,
+    Set<String> mutationIds,
+  ) async {
+    if (mutationIds.isEmpty) return;
+    final existing = await _readPendingMutations(trackId, accountId);
+    final remaining = [
+      for (final item in existing)
+        if (!mutationIds.contains(item.mutationId)) item,
+    ];
+    if (remaining.length != existing.length) {
+      await _writePendingMutations(trackId, accountId, remaining);
+    }
   }
 
   List<TrackPreset> _mergeRemoteWithPending(
@@ -701,52 +1180,6 @@ class TrackRepositoryImpl extends TrackRepository {
       key,
       jsonEncode([for (final mutation in mutations) mutation.toJson()]),
     );
-  }
-
-  Future<void> _enqueuePendingMutation(
-    String trackId,
-    String accountId,
-    _PendingPresetMutation mutation, {
-    String? previousPresetId,
-  }) {
-    return _runQueueMutation<void>(accountId, trackId, () async {
-      final existing = await _readPendingMutations(trackId, accountId);
-      final updated = <_PendingPresetMutation>[];
-      for (final item in existing) {
-        if (item.presetId == mutation.presetId ||
-            (previousPresetId != null && item.presetId == previousPresetId)) {
-          continue;
-        }
-        if (mutation.preset?.isLastUsed == true &&
-            item.preset?.isLastUsed == true) {
-          updated.add(
-            item.copyWith(preset: item.preset!.copyWith(isLastUsed: false)),
-          );
-        } else {
-          updated.add(item);
-        }
-      }
-      updated.add(mutation);
-      await _writePendingMutations(trackId, accountId, updated);
-    });
-  }
-
-  Future<void> _removePendingMutation(
-    String trackId,
-    String accountId,
-    String presetId,
-  ) {
-    if (presetId.isEmpty) return Future<void>.value();
-    return _runQueueMutation<void>(accountId, trackId, () async {
-      final existing = await _readPendingMutations(trackId, accountId);
-      final remaining = [
-        for (final item in existing)
-          if (item.presetId != presetId) item,
-      ];
-      if (remaining.length != existing.length) {
-        await _writePendingMutations(trackId, accountId, remaining);
-      }
-    });
   }
 
   @override

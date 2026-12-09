@@ -47,6 +47,7 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
   static const pendingAddedKey = 'favorites_pending_added';
   static const scopedKeyPrefix = 'favorites_u_';
   static const legacyOwnerKey = 'favorites_legacy_owner_user_id';
+  static const legacySealedKey = 'favorites_legacy_sealed';
   static const _legacySealedSentinel = '__legacy_sealed__';
   static const _maxConflictRetries = 3;
 
@@ -90,6 +91,7 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
     SharedPreferences prefs, {
     String? previousUserId,
   }) async {
+    await prefs.setBool(legacySealedKey, true);
     if (prefs.containsKey(legacyOwnerKey)) return;
     final trimmed = previousUserId?.trim();
     await prefs.setString(
@@ -98,10 +100,16 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
     );
   }
 
-  bool _hasScopedKeysForOtherUser(String userId) {
+  bool _hasScopedKeysForOtherUser(String userId, {String? allowedAliasId}) {
     final ownPrefix = '$scopedKeyPrefix${userId}_';
+    final aliasPrefix =
+        (allowedAliasId != null && allowedAliasId.isNotEmpty)
+        ? '$scopedKeyPrefix${allowedAliasId}_'
+        : null;
     for (final key in _prefs.getKeys()) {
-      if (key.startsWith(scopedKeyPrefix) && !key.startsWith(ownPrefix)) {
+      if (key.startsWith(scopedKeyPrefix) &&
+          !key.startsWith(ownPrefix) &&
+          (aliasPrefix == null || !key.startsWith(aliasPrefix))) {
         return true;
       }
     }
@@ -109,18 +117,49 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
   }
 
   bool _canFallbackToLegacyFor(String userId) {
+    final isSealed = _prefs.getBool(legacySealedKey) == true;
     final owner = _prefs.getString(legacyOwnerKey)?.trim();
-    if (owner != null && owner.isNotEmpty) {
-      return owner == userId;
-    }
-    if (_hasScopedKeysForOtherUser(userId)) {
-      return false;
-    }
     final localId = _prefs.getString(SharedPreferenceConstants.userId)?.trim();
-    if (localId != null && localId.isNotEmpty && userId != localId) {
+    final serverId = _prefs
+        .getString(SharedPreferenceConstants.serverUserId)
+        ?.trim();
+    final hasLocal = localId != null && localId.isNotEmpty;
+    final hasServer = serverId != null && serverId.isNotEmpty;
+
+    if (owner != null && owner.isNotEmpty) {
+      if (owner == _legacySealedSentinel) return false;
+      if (owner == userId) return true;
+      // Antes de cualquier cambio de cuenta, la misma cuenta anónima inicial
+      // puede operar con su client_id local y su serverUserId (me.id).
+      if (!isSealed &&
+          hasLocal &&
+          hasServer &&
+          ((owner == localId && userId == serverId) ||
+              (owner == serverId && userId == localId))) {
+        return true;
+      }
       return false;
     }
-    return true;
+
+    if (isSealed) {
+      return false;
+    }
+
+    final allowedAlias = (hasLocal && hasServer)
+        ? (userId == serverId
+              ? localId
+              : (userId == localId ? serverId : null))
+        : null;
+    if (_hasScopedKeysForOtherUser(userId, allowedAliasId: allowedAlias)) {
+      return false;
+    }
+
+    if (!hasLocal && !hasServer) {
+      return true;
+    }
+    if (hasLocal && userId == localId) return true;
+    if (hasServer && userId == serverId) return true;
+    return false;
   }
 
   String? _resolveReadKey(String baseKey, {String? userId}) {

@@ -260,8 +260,19 @@ void main() {
       clientId = 'client';
       email = null;
       storage = _MockSecureStorageService();
-      when(() => storage.storeRefreshToken(any())).thenAnswer((_) async {});
-      when(() => storage.clearRefreshToken()).thenAnswer((_) async {});
+      when(
+        () => storage.storeRefreshToken(
+          any(),
+          expectedEpoch: any(named: 'expectedEpoch'),
+          currentEpoch: any(named: 'currentEpoch'),
+        ),
+      ).thenAnswer((_) async {});
+      when(
+        () => storage.clearRefreshToken(
+          expectedEpoch: any(named: 'expectedEpoch'),
+          currentEpoch: any(named: 'currentEpoch'),
+        ),
+      ).thenAnswer((_) async {});
 
       server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
       server.listen((request) async {
@@ -383,7 +394,13 @@ void main() {
         when(
           () => storage.getRefreshToken(),
         ).thenAnswer((_) async => storedRefreshToken);
-        when(() => storage.storeRefreshToken(any())).thenAnswer((inv) async {
+        when(
+          () => storage.storeRefreshToken(
+            any(),
+            expectedEpoch: any(named: 'expectedEpoch'),
+            currentEpoch: any(named: 'currentEpoch'),
+          ),
+        ).thenAnswer((inv) async {
           final value = inv.positionalArguments.single as String;
           storedWrites.add(value);
           storedRefreshToken = value;
@@ -423,7 +440,13 @@ void main() {
       'AUTH-01: independent AuthApiService instance also aborts persistence after HttpApiService.replaceSessionAuthHeader',
       () async {
         final storedWrites = <String>[];
-        when(() => storage.storeRefreshToken(any())).thenAnswer((inv) async {
+        when(
+          () => storage.storeRefreshToken(
+            any(),
+            expectedEpoch: any(named: 'expectedEpoch'),
+            currentEpoch: any(named: 'currentEpoch'),
+          ),
+        ).thenAnswer((inv) async {
           storedWrites.add(inv.positionalArguments.single as String);
         });
 

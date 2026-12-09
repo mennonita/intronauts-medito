@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
+import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/services/secure_storage_service.dart';
 import 'package:mocktail/mocktail.dart';
 import 'package:flutter/services.dart';
@@ -282,6 +285,114 @@ void main() async {
         // Verify
         expect(result, isNull);
         verify(() => mockSecureStorage.read(key: testKey)).called(1);
+      },
+    );
+
+    test(
+      'AUTH-01: retrying storeRefreshToken from an older session aborts on epoch change and never overwrites recovered refresh token',
+      () async {
+        var sessionEpoch = 1;
+        String? primaryStored;
+        final firstAttemptFailed = Completer<void>();
+        final writeAttempts = <String>[];
+
+        when(
+          () => mockSecureStorage.write(
+            key: testKey,
+            value: any(named: 'value'),
+          ),
+        ).thenAnswer((inv) async {
+          final value = inv.namedArguments[#value] as String;
+          writeAttempts.add(value);
+          if (value == 'old-session-refresh-token' && writeAttempts.length == 1) {
+            if (!firstAttemptFailed.isCompleted) {
+              firstAttemptFailed.complete();
+            }
+            // Triggers internal iOS -25308 retry backoff inside SecureStorageService.
+            throw PlatformException(
+              code: '-25308',
+              message: 'User interaction is not allowed',
+            );
+          }
+          primaryStored = value;
+        });
+
+        // Old session starts storing refresh token and enters retry backoff.
+        final staleStore = secureStorageService.storeRefreshToken(
+          'old-session-refresh-token',
+          expectedEpoch: 1,
+          currentEpoch: () => sessionEpoch,
+        );
+        await firstAttemptFailed.future;
+
+        // Recovery rotates session epoch and stores the new refresh token.
+        sessionEpoch = 2;
+        final recoveredStore = secureStorageService.storeRefreshToken(
+          'recovered-new-refresh-token',
+          expectedEpoch: 2,
+          currentEpoch: () => sessionEpoch,
+        );
+
+        await expectLater(staleStore, throwsA(isA<UnauthorizedError>()));
+        await recoveredStore;
+
+        // Old session never retried after epoch bumped; recovered token wins in BOTH storages.
+        expect(primaryStored, 'recovered-new-refresh-token');
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(backupTestKey), 'recovered-new-refresh-token');
+        expect(writeAttempts, [
+          'old-session-refresh-token',
+          'recovered-new-refresh-token',
+        ]);
+      },
+    );
+
+    test(
+      'AUTH-01: delayed in-flight storeRefreshToken from an older session is serialized and never overwrites recovered refresh token',
+      () async {
+        var sessionEpoch = 1;
+        String? primaryStored;
+        final oldWriteStarted = Completer<void>();
+        final releaseOldWrite = Completer<void>();
+
+        when(
+          () => mockSecureStorage.write(
+            key: testKey,
+            value: any(named: 'value'),
+          ),
+        ).thenAnswer((inv) async {
+          final value = inv.namedArguments[#value] as String;
+          if (value == 'old-delayed-refresh-token') {
+            if (!oldWriteStarted.isCompleted) oldWriteStarted.complete();
+            await releaseOldWrite.future;
+          }
+          primaryStored = value;
+        });
+
+        // Old session's primary write hangs in flight.
+        final staleStore = secureStorageService.storeRefreshToken(
+          'old-delayed-refresh-token',
+          expectedEpoch: 1,
+          currentEpoch: () => sessionEpoch,
+        );
+        await oldWriteStarted.future;
+
+        // Recovery bumps epoch and writes recovered refresh token while old write is still pending.
+        sessionEpoch = 2;
+        final recoveredStore = secureStorageService.storeRefreshToken(
+          'recovered-serialized-token',
+          expectedEpoch: 2,
+          currentEpoch: () => sessionEpoch,
+        );
+
+        // Release old write -> aborts before backup write, then serialized recovered write overwrites both.
+        releaseOldWrite.complete();
+        await expectLater(staleStore, throwsA(isA<UnauthorizedError>()));
+        await recoveredStore;
+
+        expect(primaryStored, 'recovered-serialized-token');
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(backupTestKey), 'recovered-serialized-token');
       },
     );
   });

@@ -20,6 +20,7 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   // and must not write it back.
   int _generation = 0;
   int _editRevision = 0;
+  bool _pausedForSessionRecovery = false;
   ({List<FavoriteItem> favorites, int generation, Future<void> saved})?
   _pendingPost;
   ({List<FavoriteItem> favorites, int generation, Future<void> saved})?
@@ -27,12 +28,16 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   Future<void>? _postInFlight;
   final Set<String> _pendingRemovedIds = <String>{};
 
+  @visibleForTesting
+  bool get isPausedForSessionRecovery => _pausedForSessionRecovery;
+
   @override
   Future<List<FavoriteItem>> build() async {
+    _pausedForSessionRecovery = false;
     _repository = ref.read(favoritesRepositoryProvider);
     final generation = ++_generation;
     final local = await _repository.loadFavorites();
-    if (generation != _generation) return const [];
+    if (_pausedForSessionRecovery || generation != _generation) return const [];
     // Kick off the server merge in the background — by the time it
     // resolves, build() has already returned, so writing to `state` is
     // a normal post-build update that re-renders watchers if the merged
@@ -45,9 +50,11 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
     return local;
   }
 
-  bool _isStale(int generation) => !ref.mounted || generation != _generation;
+  bool _isStale(int generation) =>
+      !ref.mounted || _pausedForSessionRecovery || generation != _generation;
 
   Future<void> _fetchAndMergeFromServer() async {
+    if (_pausedForSessionRecovery) return;
     if (_pendingPost != null) {
       await _flushPosts();
       return;
@@ -131,11 +138,16 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   /// Pull-to-refresh entry point.
   Future<void> refreshFromServer() => _fetchAndMergeFromServer();
 
+  /// Pausa y limpia los favoritos en memoria antes de rotar credenciales durante
+  /// la recuperación de sesión, manteniendo la lista vacía e inactiva hasta que
+  /// `/me` confirme la nueva cuenta y reconstruya el notifier.
   void pauseForSessionRecovery() {
+    _pausedForSessionRecovery = true;
     _generation++;
     _pendingPost = null;
     _activePost = null;
     _pendingRemovedIds.clear();
+    state = const AsyncValue.data(<FavoriteItem>[]);
   }
 
   /// Drops the local favourites (sign-out, or signing in as a different
@@ -143,6 +155,7 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   /// account signs in next. The server copy is left alone: it still belongs
   /// to the previous account and comes back when that account signs in.
   Future<void> clearLocal() async {
+    _pausedForSessionRecovery = false;
     _generation++;
     _pendingPost = null;
     _activePost = null;
@@ -155,7 +168,7 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   /// Applies a server-reconciled favorite list after a 409 version conflict
   /// without discarding newer local edits that arrived while syncing.
   void applyReconciledFavorites(List<FavoriteItem> reconciled) {
-    if (!ref.mounted) return;
+    if (!ref.mounted || _pausedForSessionRecovery) return;
     if (_pendingPost != null && !identical(_pendingPost, _activePost)) {
       final current = state.value ?? const <FavoriteItem>[];
       final currentById = <String, FavoriteItem>{
@@ -192,7 +205,7 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   /// removed their last favourite) so a not-yet-loaded list can never wipe
   /// the server copy.
   Future<void> syncWithServer({bool allowEmpty = false}) async {
-    if (!state.hasValue) return;
+    if (_pausedForSessionRecovery || !state.hasValue) return;
     final currentFavorites = state.value!;
     if (currentFavorites.isEmpty && !allowEmpty) return;
     await _queuePost(currentFavorites);
@@ -246,6 +259,7 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   /// state is reverted so the UI doesn't claim a save that never happened.
   /// Server sync is best-effort; its failure does not roll back local state.
   Future<void> addToFavorites(FavoriteItem item) async {
+    if (_pausedForSessionRecovery) return;
     final generation = _generation;
     final previousFavorites = state.value ?? [];
     if (previousFavorites.any((fav) => fav.id == item.id)) return;
@@ -281,6 +295,7 @@ class FavoritesNotifier extends AsyncNotifier<List<FavoriteItem>> {
   /// until the server confirms it, so a stale server copy can't bring the
   /// item back.
   Future<void> removeFromFavorites(String id) async {
+    if (_pausedForSessionRecovery) return;
     final generation = _generation;
     final previousFavorites = state.value ?? [];
     final updatedFavorites = previousFavorites

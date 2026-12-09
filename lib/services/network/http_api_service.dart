@@ -317,6 +317,21 @@ class HttpApiService {
   Future<Map<String, dynamic>> postRequest(String path, {dynamic body}) async =>
       _handleRequest(() async => _client.postUrl(_buildUri(path)), body: body);
 
+  /// Sends a POST request that still delivers a decoded 2xx response body to
+  /// [onStaleSessionResponse] when [_authEpoch] advances while the request is
+  /// in flight, before throwing [UnauthorizedError]. Reserved for push-token
+  /// registration so late server-issued `revocationSecret` values can be
+  /// revoked immediately instead of leaking orphaned device tokens.
+  Future<Map<String, dynamic>> postRequestWithStaleSessionCallback(
+    String path, {
+    dynamic body,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
+  }) async => _handleRequest(
+    () async => _client.postUrl(_buildUri(path)),
+    body: body,
+    onStaleSessionResponse: onStaleSessionResponse,
+  );
+
   Future<Map<String, dynamic>> patchRequest(String path, {dynamic body}) async =>
       _handleRequest(() async => _client.patchUrl(_buildUri(path)), body: body);
 
@@ -391,6 +406,7 @@ class HttpApiService {
     Future<HttpClientRequest> Function() requestBuilder, {
     dynamic body,
     Duration? timeout,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
   }) async {
     final epoch = _authEpoch;
     try {
@@ -422,7 +438,14 @@ class HttpApiService {
         'Response received. Instance: $_instanceId, Status: ${response.statusCode}, Length: ${content.length}',
       );
 
-      if (epoch != _authEpoch) throw const UnauthorizedError();
+      if (epoch != _authEpoch) {
+        _deliverStaleSessionResponseIf2xx(
+          response.statusCode,
+          content,
+          onStaleSessionResponse,
+        );
+        throw const UnauthorizedError();
+      }
       if (response.statusCode == HttpStatus.unauthorized) {
         final result = await _handleUnauthorizedResponse(
           response.statusCode,
@@ -430,8 +453,19 @@ class HttpApiService {
           body,
           epoch,
           timeout,
+          onStaleSessionResponse: onStaleSessionResponse,
         );
         if (epoch != _authEpoch) {
+          if (onStaleSessionResponse != null) {
+            try {
+              onStaleSessionResponse(result);
+            } catch (e) {
+              AppLogger.w(
+                'HTTP',
+                'Failed to deliver stale session response callback: $e',
+              );
+            }
+          }
           throw const UnauthorizedError();
         }
         return result;
@@ -575,13 +609,37 @@ class HttpApiService {
     return decoded is Map<String, dynamic> ? decoded : {'results': decoded};
   }
 
+  void _deliverStaleSessionResponseIf2xx(
+    int statusCode,
+    String content,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
+  ) {
+    if (onStaleSessionResponse == null) return;
+    if (statusCode < HttpStatus.ok ||
+        statusCode >= HttpStatus.multipleChoices) {
+      return;
+    }
+    try {
+      final decoded = content.isEmpty
+          ? <String, dynamic>{}
+          : _parseResponseContent(content);
+      onStaleSessionResponse(decoded);
+    } catch (e) {
+      AppLogger.w(
+        'HTTP',
+        'Failed to deliver stale session response callback: $e',
+      );
+    }
+  }
+
   Future<Map<String, dynamic>> _handleUnauthorizedResponse(
     int statusCode,
     Future<HttpClientRequest> Function() requestBuilder,
     dynamic body,
     int epoch,
-    Duration? timeout,
-  ) async {
+    Duration? timeout, {
+    void Function(dynamic staleBody)? onStaleSessionResponse,
+  }) async {
     AppLogger.w(
       'HTTP',
       'Unauthorized response (401) - retry count: $_retryCount',
@@ -648,6 +706,11 @@ class HttpApiService {
 
       final (response, content) = await _readResponse(request, timeout);
       if (epoch != _authEpoch) {
+        _deliverStaleSessionResponseIf2xx(
+          response.statusCode,
+          content,
+          onStaleSessionResponse,
+        );
         throw const UnauthorizedError();
       }
 
@@ -665,12 +728,22 @@ class HttpApiService {
 
       // Successfully completed the request after token refresh, reset retry counter
       if (epoch != _authEpoch) {
+        _deliverStaleSessionResponseIf2xx(
+          response.statusCode,
+          content,
+          onStaleSessionResponse,
+        );
         throw const UnauthorizedError();
       }
       _retryCount = 0;
       AppLogger.i('HTTP', 'Request successful after token refresh');
       await _addHttpDebugLog('Request successful after token refresh');
       if (epoch != _authEpoch) {
+        _deliverStaleSessionResponseIf2xx(
+          response.statusCode,
+          content,
+          onStaleSessionResponse,
+        );
         throw const UnauthorizedError();
       }
       return content.isEmpty ? {} : _parseResponseContent(content);

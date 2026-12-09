@@ -1,25 +1,32 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:medito/config/brand.dart';
 import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/favorites/favorite_item.dart';
 import 'package:medito/models/me/me_model.dart';
+import 'package:medito/models/subscription/subscription_models.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
+import 'package:medito/providers/subscription/subscription_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
 import 'package:medito/repositories/favorites/favorites_repository.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/services/notifications/push_token_registrar.dart';
+import 'package:medito/services/subscription/revenuecat_purchase_client.dart';
 import 'package:medito/views/account/email_link_sheet.dart';
 import 'package:medito/views/account/paused_membership_screen.dart';
 import 'package:medito/views/social/social_gate.dart';
 import 'package:mocktail/mocktail.dart';
+import 'package:purchases_flutter/purchases_flutter.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../social/fake_social_repository.dart';
@@ -540,6 +547,359 @@ void main() {
       expect(recoveredFavorites.map((f) => f.id).toList(), ['recovered-b-fav']);
     },
   );
+
+  testWidgets(
+    'FAV-01: when meProvider fails after EmailLinkSheet rotates credentials, favorites remain paused and empty until /me succeeds',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        SharedPreferenceConstants.userId: 'anon-account-a',
+        SharedPreferenceConstants.serverUserId: 'anon-account-a',
+        SharedPreferenceConstants.favorites:
+            '[{"id":"fav-account-a","title":"Fav A","type":"track","timestamp":100}]',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      final mockHttp = _MockHttpApiService();
+      var currentToken = 'old-anon-token';
+      var epoch = 0;
+      when(() => mockHttp.authEpoch).thenAnswer((_) => epoch);
+      when(() => mockHttp.accessToken).thenAnswer((_) => currentToken);
+      when(() => mockHttp.replaceSessionAuthHeader(any())).thenAnswer((inv) {
+        epoch++;
+        currentToken = (inv.positionalArguments.single as String?) ?? '';
+      });
+
+      final postedFavoritesForB = <Object?>[];
+      when(() => mockHttp.getRequest(HTTPConstants.favorites)).thenAnswer((
+        _,
+      ) async {
+        if (currentToken == 'recovered-b-token') {
+          return {
+            'stateVersion': 5,
+            'results': [
+              {
+                'id': 'fav-account-b',
+                'type': 'track',
+                'timestamp': 900,
+                'title': 'Fav B',
+                'subtitle': '',
+                'path': '/tracks/fav-account-b',
+              },
+            ],
+          };
+        }
+        return {
+          'stateVersion': 1,
+          'results': [
+            {
+              'id': 'fav-account-a',
+              'type': 'track',
+              'timestamp': 100,
+              'title': 'Fav A',
+              'subtitle': '',
+              'path': '/tracks/fav-account-a',
+            },
+          ],
+        };
+      });
+      when(
+        () => mockHttp.postRequest(
+          HTTPConstants.favorites,
+          body: any(named: 'body'),
+        ),
+      ).thenAnswer((inv) async {
+        if (currentToken == 'recovered-b-token') {
+          postedFavoritesForB.add(inv.namedArguments[#body]);
+        }
+        return {'stateVersion': 6};
+      });
+
+      final fakeAuthRepo = _SpyAuthRepository();
+      final pushRegistrar = PushTokenRegistrar(
+        apiClient: _SpyPushTokenApiClient(),
+        prefs: prefs,
+        getFcmToken: () async => 'device-fcm-token',
+        getPlatform: () => 'ios',
+        getAppVersion: () async => '4.2.0',
+        isPushEnabled: () => true,
+      );
+      final fakeClient = _FakeEmailLinkClient()
+        ..confirmResult = const EmailLinkConfirmResult(
+          reloadState: true,
+          email: 'b@example.com',
+          accessToken: 'recovered-b-token',
+          refreshToken: 'recovered-b-refresh',
+        );
+
+      const secureStorageChannel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(secureStorageChannel, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(secureStorageChannel, null),
+      );
+
+      var failMeAfterRotate = true;
+      final container = ProviderContainer(
+        retry: (_, _) => null,
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          httpApiServiceProvider.overrideWithValue(mockHttp),
+          authRepositorySyncProvider.overrideWithValue(fakeAuthRepo),
+          emailLinkClientProvider.overrideWithValue(fakeClient),
+          pushTokenRegistrarProvider.overrideWithValue(pushRegistrar),
+          meProvider.overrideWith((_) async {
+            if (currentToken == 'recovered-b-token') {
+              if (failMeAfterRotate) {
+                throw const NetworkConnectionError();
+              }
+              return const MeModel(id: 'account-b', email: 'b@example.com');
+            }
+            return const MeModel(id: 'anon-account-a');
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Account A loads its favorites into memory.
+      await container.read(meProvider.future);
+      await container.read(favoritesNotifierProvider.future);
+      expect(
+        container.read(favoritesNotifierProvider).value!.map((f) => f.id),
+        ['fav-account-a'],
+      );
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: EmailLinkSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_email_field')),
+        'b@example.com',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_code_field')),
+        '654321',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      // Credentials rotated to Account B, but /me failed!
+      // Account A's favorites MUST be cleared & paused (NOT visible/active under Account B's token).
+      final notifier = container.read(favoritesNotifierProvider.notifier);
+      expect(notifier.isPausedForSessionRecovery, isTrue);
+      expect(container.read(favoritesNotifierProvider).value, isEmpty);
+
+      // Attempting refresh/sync while paused MUST remain a no-op.
+      await notifier.refreshFromServer();
+      await notifier.syncWithServer(allowEmpty: true);
+      expect(container.read(favoritesNotifierProvider).value, isEmpty);
+      expect(postedFavoritesForB, isEmpty);
+
+      // Once /me finally succeeds for Account B, favorites automatically reload for Account B!
+      failMeAfterRotate = false;
+      container.invalidate(meProvider);
+      await container.read(meProvider.future);
+      await container.read(favoritesNotifierProvider.future);
+      await tester.pumpAndSettle();
+
+      expect(
+        container.read(favoritesNotifierProvider).value!.map((f) => f.id),
+        ['fav-account-b'],
+      );
+      expect(postedFavoritesForB, isEmpty);
+    },
+  );
+
+  testWidgets(
+    'PAY-02: EmailLinkSheet recovery while getOfferings is in flight immediately invalidates store identity and aborts purchase before /me completes',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        SharedPreferenceConstants.userId: 'account-a',
+        SharedPreferenceConstants.serverUserId: 'account-a',
+      });
+      final prefs = await SharedPreferences.getInstance();
+      final http = HttpApiService.internal()..setAuthHeader('token-account-a');
+
+      var isConfigured = false;
+      var purchaseSdkCalls = 0;
+      var logOutSdkCalls = 0;
+      final offeringsStarted = Completer<void>();
+      final offeringsCompleter = Completer<Offerings>();
+      final meAfterRotateCompleter = Completer<MeModel>();
+
+      const storeProduct = StoreProduct(
+        'app.intronauts.membership.monthly',
+        'Acceso completo mensual',
+        'Mensual',
+        149.0,
+        '\$149 MXN',
+        'MXN',
+      );
+      const monthlyPackage = Package(
+        '\$rc_monthly',
+        PackageType.monthly,
+        storeProduct,
+        PresentedOfferingContext('default', null, null),
+      );
+      const offering = Offering(
+        'default',
+        'Default offering',
+        <String, Object>{},
+        <Package>[monthlyPackage],
+        monthly: monthlyPackage,
+      );
+      const offerings = Offerings(
+        <String, Offering>{'default': offering},
+        current: offering,
+      );
+      const monthlyProduct = SubscriptionProduct(
+        id: 'monthly',
+        code: 'intronauts_monthly',
+        title: 'Mensual',
+        description: 'Acceso completo mes a mes',
+        billingPeriod: 'monthly',
+        storeProductId: 'app.intronauts.membership.monthly',
+        displayPrice: '\$149 MXN / mes',
+        currency: 'MXN',
+      );
+
+      final rcClient = RevenueCatPurchaseClient(
+        brand: AppBrand.intronauts,
+        iosApiKey: 'appl_test_key',
+        platform: TargetPlatform.iOS,
+        isWeb: false,
+        httpSessionEpochProvider: () => http.authEpoch,
+        isConfiguredCheck: () async => isConfigured,
+        configureSdk: (_) async => isConfigured = true,
+        logInSdk: (_) async {},
+        logOutSdk: () async => logOutSdkCalls++,
+        getOfferingsSdk: () {
+          if (!offeringsStarted.isCompleted) offeringsStarted.complete();
+          return offeringsCompleter.future;
+        },
+        purchaseSdk: (_) async => purchaseSdkCalls++,
+      );
+
+      // Account A verifies its store identity and starts a purchase whose getOfferings hangs.
+      await rcClient.configure(appUserId: 'account-a');
+      expect(rcClient.isIdentityVerifiedFor('account-a'), isTrue);
+
+      final inFlightPurchase = rcClient.purchaseProduct(monthlyProduct);
+      await offeringsStarted.future;
+
+      final fakeClient = _FakeEmailLinkClient()
+        ..confirmResult = const EmailLinkConfirmResult(
+          reloadState: true,
+          email: 'b@example.com',
+          accessToken: 'token-account-b',
+          refreshToken: 'refresh-account-b',
+        );
+
+      const secureStorageChannel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(secureStorageChannel, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(secureStorageChannel, null),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          httpApiServiceProvider.overrideWithValue(http),
+          authRepositorySyncProvider.overrideWithValue(_SpyAuthRepository()),
+          emailLinkClientProvider.overrideWithValue(fakeClient),
+          pushTokenRegistrarProvider.overrideWithValue(
+            PushTokenRegistrar(
+              apiClient: _SpyPushTokenApiClient(),
+              prefs: prefs,
+              getFcmToken: () async => 'fcm-tok',
+              getPlatform: () => 'ios',
+              getAppVersion: () async => '4.2.0',
+              isPushEnabled: () => true,
+            ),
+          ),
+          favoritesNotifierProvider.overrideWith(_NoopFavoritesNotifier.new),
+          subscriptionBrandProvider.overrideWithValue(AppBrand.intronauts),
+          subscriptionPurchaseClientProvider.overrideWithValue(rcClient),
+          meProvider.overrideWith((_) {
+            if (http.accessToken == 'token-account-b') {
+              // Hold /me in flight to prove invalidation happens BEFORE /me completes!
+              return meAfterRotateCompleter.future;
+            }
+            return Future.value(const MeModel(id: 'account-a'));
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: EmailLinkSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_email_field')),
+        'b@example.com',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_code_field')),
+        '654321',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      // Pump microtasks so HTTP credentials rotate while /me is still pending!
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(http.accessToken, 'token-account-b');
+      expect(rcClient.isIdentityVerified, isFalse);
+
+      // Release in-flight getOfferings BEFORE /me even completes -> purchase MUST abort cleanly!
+      offeringsCompleter.complete(offerings);
+      final outcome = await inFlightPurchase;
+
+      expect(
+        outcome,
+        const PurchaseOutcome.failed('store_identity_unverified'),
+      );
+      expect(purchaseSdkCalls, 0);
+      expect(logOutSdkCalls, greaterThanOrEqualTo(1));
+
+      // Complete /me cleanly to finish sheet teardown.
+      meAfterRotateCompleter.complete(
+        const MeModel(id: 'account-b', email: 'b@example.com'),
+      );
+      await tester.pumpAndSettle();
+    },
+  );
 }
 
 class _MockHttpApiService extends Mock implements HttpApiService {}
@@ -598,6 +958,7 @@ class _SpyPushTokenApiClient implements PushTokenApiClient {
     required String platform,
     required String tokenType,
     String? appVersion,
+    void Function(dynamic staleBody)? onStaleSessionResponse,
   }) async {
     events.add('register:$token');
     return {

@@ -881,5 +881,166 @@ void main() {
         expect(client.isIdentityVerifiedFor('user-b'), isTrue);
       },
     );
+
+    test(
+      'PAY-02: aborts purchase cleanly without calling purchaseSdk if httpSessionEpochProvider advances while getOfferings is in flight',
+      () async {
+        var isConfigured = false;
+        var purchaseSdkCalls = 0;
+        var httpEpoch = 1;
+        final offeringsStarted = Completer<void>();
+        final offeringsCompleter = Completer<Offerings>();
+
+        const storeProduct = StoreProduct(
+          'app.intronauts.membership.monthly',
+          'Acceso completo mensual',
+          'Mensual',
+          149.0,
+          '\$149 MXN',
+          'MXN',
+        );
+        const monthlyPackage = Package(
+          '\$rc_monthly',
+          PackageType.monthly,
+          storeProduct,
+          PresentedOfferingContext('default', null, null),
+        );
+        const offering = Offering(
+          'default',
+          'Default offering',
+          <String, Object>{},
+          <Package>[monthlyPackage],
+          monthly: monthlyPackage,
+        );
+        const offerings = Offerings(
+          <String, Offering>{'default': offering},
+          current: offering,
+        );
+
+        final client = RevenueCatPurchaseClient(
+          brand: AppBrand.intronauts,
+          iosApiKey: 'appl_test_key',
+          platform: TargetPlatform.iOS,
+          isWeb: false,
+          httpSessionEpochProvider: () => httpEpoch,
+          isConfiguredCheck: () async => isConfigured,
+          configureSdk: (_) async => isConfigured = true,
+          logInSdk: (_) async {},
+          logOutSdk: () async {},
+          getOfferingsSdk: () {
+            if (!offeringsStarted.isCompleted) offeringsStarted.complete();
+            return offeringsCompleter.future;
+          },
+          purchaseSdk: (_) async {
+            purchaseSdkCalls++;
+          },
+        );
+
+        await client.configure(appUserId: 'user-a');
+        expect(client.isIdentityVerifiedFor('user-a'), isTrue);
+
+        final purchaseFuture = client.purchaseProduct(_monthlyProduct);
+        await offeringsStarted.future;
+
+        // HTTP session rotates (e.g. recovery) while getOfferings is still in flight.
+        httpEpoch = 2;
+        expect(client.isIdentityVerified, isFalse);
+
+        offeringsCompleter.complete(offerings);
+        final outcome = await purchaseFuture;
+
+        expect(
+          outcome,
+          const PurchaseOutcome.failed('store_identity_unverified'),
+        );
+        expect(purchaseSdkCalls, 0);
+      },
+    );
+  });
+
+  group('PAY-03: SubscriptionService.fetchStatus ordering and account isolation', () {
+    test(
+      'out-of-order fetchStatus responses never overwrite SubscriptionService.lastStatus with stale inactive status',
+      () async {
+        final mockHttp = _MockHttpApiService();
+        final slowCompleter = Completer<Map<String, dynamic>>();
+        final fastCompleter = Completer<Map<String, dynamic>>();
+        var calls = 0;
+
+        when(() => mockHttp.getRequest(HTTPConstants.billingSubscription))
+            .thenAnswer((_) {
+          calls++;
+          return calls == 1 ? slowCompleter.future : fastCompleter.future;
+        });
+
+        final service = SubscriptionService(
+          httpClient: mockHttp,
+          purchaseClient: _FakePurchaseClient(isSandbox: false),
+          brand: AppBrand.intronauts,
+        );
+        await service.configure(appUserId: 'user-a');
+
+        final slowFetch = service.fetchStatus();
+        final fastFetch = service.fetchStatus();
+
+        // Newer fetch #2 finishes first with active entitlement.
+        fastCompleter.complete({
+          'appUserId': 'user-a',
+          'isEntitled': true,
+          'activeEntitlements': ['member'],
+          'status': 'active',
+          'provider': 'revenuecat',
+        });
+        final fastStatus = await fastFetch;
+        expect(fastStatus.isEntitled, isTrue);
+        expect(service.lastStatus.isEntitled, isTrue);
+        expect(service.currentStatus.isEntitled, isTrue);
+
+        // Older fetch #1 resolves late with stale inactive status -> must NOT overwrite lastStatus!
+        slowCompleter.complete({
+          'appUserId': 'user-a',
+          'isEntitled': false,
+          'status': 'inactive',
+        });
+        final slowResult = await slowFetch;
+        expect(slowResult.isEntitled, isTrue);
+        expect(service.lastStatus.isEntitled, isTrue);
+        expect(service.currentStatus.isEntitled, isTrue);
+      },
+    );
+
+    test(
+      'in-flight fetchStatus from previous account never overwrites lastStatus after logOut or account switch',
+      () async {
+        final mockHttp = _MockHttpApiService();
+        final accountACompleter = Completer<Map<String, dynamic>>();
+
+        when(() => mockHttp.getRequest(HTTPConstants.billingSubscription))
+            .thenAnswer((_) => accountACompleter.future);
+
+        final service = SubscriptionService(
+          httpClient: mockHttp,
+          purchaseClient: _FakePurchaseClient(isSandbox: false),
+          brand: AppBrand.intronauts,
+        );
+        await service.configure(appUserId: 'user-a');
+
+        final staleFetch = service.fetchStatus();
+        await service.logOut();
+
+        // Stale account-a response resolves with active entitlement after logout -> must be ignored!
+        accountACompleter.complete({
+          'appUserId': 'user-a',
+          'isEntitled': true,
+          'activeEntitlements': ['member'],
+          'status': 'active',
+          'provider': 'revenuecat',
+        });
+        final result = await staleFetch;
+        expect(result.isEntitled, isFalse);
+        expect(service.lastStatus.isEntitled, isFalse);
+        expect(service.currentStatus.isEntitled, isFalse);
+      },
+    );
   });
 }

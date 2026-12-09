@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/l10n/app_localizations.dart';
+import 'package:medito/models/me/me_model.dart';
 import 'package:medito/providers/community/features_provider.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/me/me_provider.dart';
@@ -10,12 +13,15 @@ import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
 import 'package:medito/providers/social/social_generation_provider.dart';
 import 'package:medito/providers/stats_provider.dart';
+import 'package:medito/providers/subscription/subscription_provider.dart';
 import 'package:medito/repositories/auth/auth_repository.dart';
 import 'package:medito/repositories/favorites/favorites_repository.dart';
+import 'package:medito/services/network/auth_api_service.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/services/notifications/push_token_registrar.dart';
 import 'package:medito/services/secure_storage_service.dart';
 import 'package:medito/services/stats_service.dart';
+import 'package:medito/services/subscription/revenuecat_purchase_client.dart';
 import 'package:medito/utils/logger.dart';
 import 'package:medito/utils/utils.dart';
 
@@ -272,11 +278,37 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       http.replaceSessionAuthHeader(
         hasNewAccessToken ? result.accessToken! : null,
       );
+      // Invalida síncronamente la identidad en tienda (RevenueCat) y caché de
+      // suscripciones en el mismo instante en que rotan las credenciales HTTP
+      // (antes de esperar /me), evitando compras en vuelo bajo la cuenta previa.
+      try {
+        final purchaseClient = container.read(
+          subscriptionPurchaseClientProvider,
+        );
+        if (purchaseClient is RevenueCatPurchaseClient) {
+          purchaseClient.invalidateSessionIdentity();
+        }
+        container
+            .read(subscriptionServiceProvider)
+            .invalidateForAccountSwitch();
+        unawaited(purchaseClient.logOut());
+      } catch (_) {}
     }
+
+    final expectedAuthEpoch = AuthApiService.sessionEpoch;
+    final expectedHttpEpoch = http.authEpoch;
 
     if (hasNewRefreshToken) {
       try {
-        await SecureStorageService().storeRefreshToken(result.refreshToken!);
+        await SecureStorageService().storeRefreshToken(
+          result.refreshToken!,
+          expectedEpoch: expectedAuthEpoch,
+          currentEpoch: () =>
+              (AuthApiService.sessionEpoch == expectedAuthEpoch &&
+                  http.authEpoch == expectedHttpEpoch)
+              ? expectedAuthEpoch
+              : expectedAuthEpoch + 1,
+        );
       } catch (e) {
         AppLogger.w(
           'ACCOUNT',
@@ -343,11 +375,26 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       );
     }
 
-    if (result.reloadState &&
-        recoveredUserId != null &&
-        recoveredUserId.isNotEmpty) {
-      container.invalidate(favoritesRepositoryProvider);
-      container.invalidate(favoritesNotifierProvider);
+    if (result.reloadState) {
+      if (recoveredUserId != null && recoveredUserId.isNotEmpty) {
+        container.invalidate(favoritesRepositoryProvider);
+        container.invalidate(favoritesNotifierProvider);
+      } else {
+        // Mantiene FavoritesNotifier pausado y vacío si /me falló tras rotar
+        // credenciales, y solo lo reactiva cuando /me confirme la nueva cuenta.
+        late final ProviderSubscription<AsyncValue<MeModel>> meSub;
+        meSub = container.listen<AsyncValue<MeModel>>(meProvider, (_, next) {
+          final nextId = next.value?.id.trim() ?? '';
+          if (nextId.isNotEmpty) {
+            meSub.close();
+            unawaited(
+              prefs.setString(SharedPreferenceConstants.serverUserId, nextId),
+            );
+            container.invalidate(favoritesRepositoryProvider);
+            container.invalidate(favoritesNotifierProvider);
+          }
+        });
+      }
     }
   }
 
