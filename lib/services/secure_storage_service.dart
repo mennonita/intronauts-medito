@@ -5,6 +5,7 @@ import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/services/analytics/firebase_analytics_service.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/services/analytics/crashlytics_service.dart';
+import 'package:medito/services/network/auth_api_service.dart';
 import 'package:medito/utils/logger.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -50,6 +51,7 @@ class SecureStorageService {
   static const userEmailPrefsKey = 'medito_user_email';
   static const _backupRefreshTokenKey = 'medito_backup_refresh_token';
   static Future<void>? _tokenOpQueue;
+  static int _tokenWriteVersion = 0;
   final SecureStorage _storage;
   var _isSecureStorageBrokenForSession = false;
 
@@ -270,6 +272,7 @@ class SecureStorageService {
       if (isStale()) {
         throw const UnauthorizedError();
       }
+      _tokenWriteVersion++;
 
       // 1. Attempt to persist in FlutterSecureStorage (primary, survives prefs-clears)
       try {
@@ -343,7 +346,16 @@ class SecureStorageService {
   // extra analytics and retry logic – we just swap fast-path order here.
   Future<String?> _getRefreshTokenPrimaryFirst({
     bool logToFirebase = true,
+    int? expectedEpoch,
+    int Function()? currentEpoch,
   }) async {
+    final startEpoch = expectedEpoch ?? AuthApiService.sessionEpoch;
+    final readEpoch = currentEpoch ?? () => AuthApiService.sessionEpoch;
+    final startWriteVersion = _tokenWriteVersion;
+    bool isStale() =>
+        _isEpochStale(startEpoch, readEpoch) ||
+        _tokenWriteVersion != startWriteVersion;
+
     // 1. Try reading from primary secure storage.
     bool secureStorageFailed = false;
     try {
@@ -367,17 +379,26 @@ class SecureStorageService {
         );
       }
 
-      // Attempt to restore the token to secure storage.
-      try {
-        await _storage.write(key: _refreshTokenKey, value: backupToken);
-      } catch (e, stack) {
-        // Not fatal, as we already have a valid token in memory.
-        if (logToFirebase) {
-          CrashlyticsService().recordError(
-            e,
-            stack,
-            reason: 'SecureStorage: Failed to restore backup token to secure',
-          );
+      // Attempt to restore the token to secure storage through the serialized
+      // token queue with the session epoch guard so a stale read can NEVER
+      // overwrite a newer recovered refresh token.
+      if (!isStale()) {
+        try {
+          await _enqueueTokenOp<void>(() async {
+            if (isStale()) return;
+            final latestBackup = await _getRefreshToken();
+            if (isStale() || latestBackup != backupToken) return;
+            await _storage.write(key: _refreshTokenKey, value: backupToken);
+          });
+        } catch (e, stack) {
+          // Not fatal, as we already have a valid token in memory.
+          if (logToFirebase) {
+            CrashlyticsService().recordError(
+              e,
+              stack,
+              reason: 'SecureStorage: Failed to restore backup token to secure',
+            );
+          }
         }
       }
     }
@@ -469,6 +490,7 @@ class SecureStorageService {
 
     return _enqueueTokenOp<void>(() async {
       if (isStale()) return;
+      _tokenWriteVersion++;
       try {
         await _storage.delete(key: _refreshTokenKey);
       } catch (e, stack) {
@@ -580,13 +602,21 @@ class SecureStorageService {
     }
   }
 
-  Future<String?> getRefreshToken({bool logFailureToFirebase = true}) async {
+  Future<String?> getRefreshToken({
+    bool logFailureToFirebase = true,
+    int? expectedEpoch,
+    int Function()? currentEpoch,
+  }) async {
     String? token;
+    final startEpoch = expectedEpoch ?? AuthApiService.sessionEpoch;
+    final readEpoch = currentEpoch ?? () => AuthApiService.sessionEpoch;
 
     // First try secure-storage, then backup SharedPrefs
     try {
       token = await _getRefreshTokenPrimaryFirst(
         logToFirebase: logFailureToFirebase,
+        expectedEpoch: startEpoch,
+        currentEpoch: readEpoch,
       );
 
       // Validate token – if corrupted, clear and treat as missing.
@@ -596,7 +626,10 @@ class SecureStorageService {
           level: 1000,
         );
         // Wipe the corrupted value so we do not attempt to use it again.
-        await clearRefreshToken();
+        await clearRefreshToken(
+          expectedEpoch: startEpoch,
+          currentEpoch: readEpoch,
+        );
         token = null;
       }
 

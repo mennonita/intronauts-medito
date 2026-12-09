@@ -395,5 +395,61 @@ void main() async {
         expect(prefs.getString(backupTestKey), 'recovered-serialized-token');
       },
     );
+
+    test(
+      'AUTH-01: backup refresh-token restore is serialized through _enqueueTokenOp and never overwrites a newer recovered refresh token when session epoch advances',
+      () async {
+        var sessionEpoch = 1;
+        String? primaryStored;
+        final readStarted = Completer<void>();
+        final releasePrimaryReadFailure = Completer<void>();
+        final writeAttempts = <String>[];
+
+        SharedPreferences.setMockInitialValues({
+          backupTestKey: 'old-session-backup-refresh-token',
+        });
+
+        when(() => mockSecureStorage.read(key: testKey)).thenAnswer((_) async {
+          if (!readStarted.isCompleted) readStarted.complete();
+          await releasePrimaryReadFailure.future;
+          throw PlatformException(code: 'read_failed');
+        });
+        when(
+          () => mockSecureStorage.write(
+            key: testKey,
+            value: any(named: 'value'),
+          ),
+        ).thenAnswer((inv) async {
+          final value = inv.namedArguments[#value] as String;
+          writeAttempts.add(value);
+          primaryStored = value;
+        });
+
+        // Old session starts getRefreshToken; primary read hangs then fails -> falls back to backup.
+        final staleRead = secureStorageService.getRefreshToken(
+          logFailureToFirebase: false,
+          expectedEpoch: 1,
+          currentEpoch: () => sessionEpoch,
+        );
+        await readStarted.future;
+
+        // Recovery rotates epoch and persists the newer refresh token.
+        sessionEpoch = 2;
+        await secureStorageService.storeRefreshToken(
+          'newer-recovered-refresh-token',
+          expectedEpoch: 2,
+          currentEpoch: () => sessionEpoch,
+        );
+
+        // Now old primary read fails and attempts backup restore -> MUST abort and NEVER overwrite!
+        releasePrimaryReadFailure.complete();
+        await staleRead;
+
+        expect(primaryStored, 'newer-recovered-refresh-token');
+        final prefs = await SharedPreferences.getInstance();
+        expect(prefs.getString(backupTestKey), 'newer-recovered-refresh-token');
+        expect(writeAttempts, ['newer-recovered-refresh-token']);
+      },
+    );
   });
 }

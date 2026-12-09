@@ -663,5 +663,76 @@ void main() {
         expect(repo.stateVersion, isNull);
       },
     );
+
+    test(
+      'FAV-01: aborts 409 conflict retry immediately when http.authEpoch rotates mid-conflict before /me resolves',
+      () async {
+        SharedPreferences.setMockInitialValues({
+          SharedPreferenceConstants.userId: 'account-a',
+          SharedPreferenceConstants.serverUserId: 'account-a',
+        });
+        final prefs = await SharedPreferences.getInstance();
+        final mockHttp = _MockHttpApiService();
+
+        var httpEpoch = 1;
+        when(() => mockHttp.authEpoch).thenAnswer((_) => httpEpoch);
+
+        final firstPostStarted = Completer<void>();
+        final releaseFirstPost409 = Completer<void>();
+        final postEpochs = <int>[];
+        var getCalls = 0;
+
+        when(() => mockHttp.getRequest(HTTPConstants.favorites)).thenAnswer((
+          _,
+        ) async {
+          getCalls++;
+          return {'stateVersion': 2, 'results': [dto('fav-a', 100)]};
+        });
+        when(
+          () => mockHttp.postRequest(
+            HTTPConstants.favorites,
+            body: any(named: 'body'),
+          ),
+        ).thenAnswer((_) async {
+          postEpochs.add(httpEpoch);
+          if (postEpochs.length == 1) {
+            if (!firstPostStarted.isCompleted) firstPostStarted.complete();
+            await releaseFirstPost409.future;
+            throw const ApiRejectedError(
+              statusCode: 409,
+              code: 'state_version_conflict',
+            );
+          }
+          return {'stateVersion': 3};
+        });
+
+        // activeUserId intentionally stays 'account-a' to simulate /me still pending!
+        final repo = FavoritesRepositoryImpl(
+          httpApiService: mockHttp,
+          prefs: prefs,
+          activeUserIdProvider: () => 'account-a',
+        );
+        await repo.loadFavoritesFromServer();
+        await repo.savePendingAddedFavorites({
+          'local-a': _item('local-a', 200),
+        });
+        await repo.setPendingSync(true);
+
+        final syncFuture = repo.syncWithServer([
+          _item('fav-a', 100),
+          _item('local-a', 200),
+        ]);
+        await firstPostStarted.future;
+
+        // Session rotates to Account B credentials BEFORE /me updates activeUserId.
+        httpEpoch = 2;
+        releaseFirstPost409.complete();
+        await syncFuture;
+
+        // Must NEVER retry GET or POST under epoch 2 (Account B credentials)!
+        expect(postEpochs, [1]);
+        expect(getCalls, 1);
+      },
+    );
   });
 }

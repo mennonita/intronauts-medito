@@ -400,10 +400,9 @@ jobs:
           fi
           plutil -lint ios/exportOptions.plist
 
-          # Apply team ID and manual signing settings via FLUTTER_XCODE_* so Flutter forwards them to xcodebuild.
+          # Apply team ID and archive/export using installed brand provisioning profiles
+          # (explicitly mapped per target bundle ID in ios/exportOptions.plist).
           export FLUTTER_XCODE_DEVELOPMENT_TEAM="${APPLE_TEAM_ID}"
-          export FLUTTER_XCODE_CODE_SIGN_STYLE="Manual"
-          export FLUTTER_XCODE_CODE_SIGN_IDENTITY="Apple Distribution"
           ./scripts/build_brand.sh "${{ matrix.brand_arg }}" ios prod --bundle
           ls -lh build/ios/ipa/*.ipa
 

@@ -352,14 +352,23 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
     await setPendingSync(false);
   }
 
+  int _readHttpAuthEpoch() {
+    try {
+      return _httpApiService.authEpoch;
+    } catch (_) {
+      return 0;
+    }
+  }
+
   @override
   Future<List<FavoriteItem>> loadFavoritesFromServer() async {
     final startUserId = activeUserId;
+    final startEpoch = _readHttpAuthEpoch();
     try {
       final response = await _httpApiService.getRequest(
         HTTPConstants.favorites,
       );
-      if (activeUserId != startUserId) {
+      if (activeUserId != startUserId || _readHttpAuthEpoch() != startEpoch) {
         throw const UnauthorizedError();
       }
       await _persistStateVersion(response, userId: startUserId);
@@ -446,15 +455,21 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
   @override
   Future<void> syncWithServer(List<FavoriteItem> favorites) async {
     final startUserId = activeUserId;
+    final startEpoch = _readHttpAuthEpoch();
+    bool isSessionCurrent() =>
+        activeUserId == startUserId && _readHttpAuthEpoch() == startEpoch;
+
     final snapshotAdded = Map<String, FavoriteItem>.from(
       await loadPendingAddedFavorites(),
     );
+    if (!isSessionCurrent()) return;
     final snapshotRemoved = Map<String, int>.from(await loadRemovedFavorites());
+    if (!isSessionCurrent()) return;
     var candidate = List<FavoriteItem>.of(favorites);
     var resolvedConflict = false;
 
     for (var attempt = 0; attempt <= _maxConflictRetries; attempt++) {
-      if (activeUserId != startUserId) return;
+      if (!isSessionCurrent()) return;
       final itemsPayload = _encodeItemsPayload(candidate);
       final expectedVersion = _stateVersionFor(startUserId);
       final dynamic requestBody = expectedVersion == null
@@ -462,30 +477,35 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
           : {'items': itemsPayload, 'stateVersion': expectedVersion};
 
       try {
+        if (!isSessionCurrent()) return;
         // The server stores only id/type/timestamp and looks titles up from
         // content itself, so display text is never sent.
         final response = await _httpApiService.postRequest(
           HTTPConstants.favorites,
           body: requestBody,
         );
-        if (activeUserId != startUserId) return;
+        if (!isSessionCurrent()) return;
         await _persistStateVersion(response, userId: startUserId);
+        if (!isSessionCurrent()) return;
         final hasRemaining = await _clearConfirmedPendingMutations(
           confirmedAdded: snapshotAdded,
           confirmedRemoved: snapshotRemoved,
         );
-        if (activeUserId != startUserId) return;
+        if (!isSessionCurrent()) return;
         if (resolvedConflict) {
           await saveFavorites(candidate);
         }
+        if (!isSessionCurrent()) return;
         if (!hasRemaining) {
           await setPendingSync(false);
         }
+        if (!isSessionCurrent()) return;
         if (resolvedConflict) {
           _onStateVersionConflict?.call(candidate);
         }
         return;
       } on ApiRejectedError catch (e) {
+        if (!isSessionCurrent()) return;
         if (e.statusCode != 409 || e.code != 'state_version_conflict') {
           AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
           rethrow;
@@ -495,25 +515,36 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
           'state_version_conflict al sincronizar favoritos; fusionando cambios locales pendientes',
         );
       } on ConflictError {
+        if (!isSessionCurrent()) return;
         AppLogger.w(
           'FAVORITES',
           'Conflicto 409 al sincronizar favoritos; fusionando cambios locales pendientes',
         );
       } catch (e) {
+        if (!isSessionCurrent()) return;
         AppLogger.e('FAVORITES', 'Error syncing favorites with server: $e');
         rethrow;
       }
 
-      if (activeUserId != startUserId) return;
-      final remote = await loadFavoritesFromServer();
-      if (activeUserId != startUserId) return;
+      if (!isSessionCurrent()) return;
+      final List<FavoriteItem> remote;
+      try {
+        remote = await loadFavoritesFromServer();
+      } on UnauthorizedError {
+        if (!isSessionCurrent()) return;
+        rethrow;
+      }
+      if (!isSessionCurrent()) return;
       final latestAdded = await loadPendingAddedFavorites();
+      if (!isSessionCurrent()) return;
       final latestRemoved = await loadRemovedFavorites();
-      if (activeUserId != startUserId) return;
+      if (!isSessionCurrent()) return;
 
       if (latestAdded.isEmpty && latestRemoved.isEmpty) {
         await saveFavorites(remote);
+        if (!isSessionCurrent()) return;
         await setPendingSync(false);
+        if (!isSessionCurrent()) return;
         _onStateVersionConflict?.call(remote);
         return;
       }
@@ -530,8 +561,11 @@ class FavoritesRepositoryImpl implements FavoritesRepository {
         ..clear()
         ..addAll(latestRemoved);
       resolvedConflict = true;
+      if (!isSessionCurrent()) return;
       await saveFavorites(candidate);
+      if (!isSessionCurrent()) return;
       await setPendingSync(true);
+      if (!isSessionCurrent()) return;
 
       if (attempt == _maxConflictRetries) {
         throw const ApiRejectedError(

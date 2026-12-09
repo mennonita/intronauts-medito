@@ -149,6 +149,8 @@ def read_identity(root, brand=None):
 
     values["KEYCHAIN_GROUP"] = KEYCHAIN_PREFIX + values["APP_BUNDLE_ID"]
     values["ASSOCIATED_DOMAIN"] = "applinks:" + values["ASSOCIATED_DOMAIN"]
+    # Conserva variables crudas para validar expansiones $(VAR) en Xcode y entitlements.
+    values["_RAW_VARS"] = expanded
     return values
 
 
@@ -259,22 +261,23 @@ def sync_identity(root, apply, brand=None):
     identity = read_identity(root, brand=brand)
     updates = {}
     changed = 0
+    raw_vars = identity.get("_RAW_VARS", {})
     # Revisa todos los archivos antes de escribir. Conserva sus saltos de línea.
     for path in (PROJECT, *FILE_PATTERNS):
         source = (root / path).read_bytes().decode("utf-8")
         replacements = []
         for role, match in find_occurrences(path, source):
-            if role not in identity:
+            if role not in identity or role.startswith("_"):
                 continue
             start, end = match.span("value")
             current = match["value"]
             if not apply:
                 line = source.count("\n", 0, start) + 1
                 print(f"{path}:{line} {role} {current}")
-            # En proyecto multi-marca, las referencias $(VAR) son válidas en Xcode/entitlements.
-            if current.startswith("$(") or "$(APP_" in current:
-                continue
-            if current != identity[role]:
+            # Expande variables Xcode $(VAR) contra la configuración de la marca;
+            # cualquier variable inexistente o distinta al valor esperado falla la validación.
+            resolved = _expand_vars(current, raw_vars)
+            if resolved != identity[role]:
                 replacements.append((start, end, identity[role]))
 
         if replacements:

@@ -96,8 +96,12 @@ class AuthRepositoryImpl extends AuthRepository {
       return;
     }
     final generation = _authGeneration;
+    final httpEpoch = _httpApiService.authEpoch;
+    final sessionEpoch = AuthApiService.sessionEpoch;
     final token = await getToken();
-    if (generation == _authGeneration) _httpApiService.setAuthHeader(token);
+    if (!_hasSessionChanged(generation, httpEpoch, sessionEpoch)) {
+      _httpApiService.setAuthHeader(token);
+    }
   }
 
   @override
@@ -130,6 +134,9 @@ class AuthRepositoryImpl extends AuthRepository {
   Future<void> initializeUser() async {
     try {
       dev.log('🔍 [AUTH_REPO] Starting initializeUser', level: 100);
+      final generation = _authGeneration;
+      final httpEpoch = _httpApiService.authEpoch;
+      final sessionEpoch = AuthApiService.sessionEpoch;
       var clientId = _preferences.getString(SharedPreferenceConstants.userId);
       dev.log(
         '[AUTH_REPO] Has stored clientId: ${clientId != null}',
@@ -156,10 +163,12 @@ class AuthRepositoryImpl extends AuthRepository {
 
       // Get stored email
       var storedEmail = await _secureStorage.getUserEmail();
+      if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) return;
       dev.log('[AUTH_REPO] Retrieved stored email: $storedEmail', level: 800);
 
       if (isLoggedIn) {
         var refreshToken = await _secureStorage.getRefreshToken();
+        if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) return;
         dev.log(
           '[AUTH_REPO] Retrieved refreshToken: ${refreshToken != null ? 'present' : 'missing'}',
           level: 800,
@@ -222,6 +231,7 @@ class AuthRepositoryImpl extends AuthRepository {
             );
           }
 
+          if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) return;
           await _resetAuth(preservePendingStats: true);
           // Inconsistent state: logged in flag true, but no token. Reset.
         }
@@ -249,6 +259,7 @@ class AuthRepositoryImpl extends AuthRepository {
     dev.log('[AUTH_REPO] getToken called', level: 800);
     final generation = _authGeneration;
     final httpEpoch = _httpApiService.authEpoch;
+    final sessionEpoch = AuthApiService.sessionEpoch;
 
     // If we have a valid token that isn't expired, return it immediately
     if (_tokens != null && !_tokens!.isExpired) {
@@ -262,6 +273,9 @@ class AuthRepositoryImpl extends AuthRepository {
     // Only attempt token refresh if we have stored refresh token and
     // either our tokens are null or have expired
     var refreshToken = await _secureStorage.getRefreshToken();
+    if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) {
+      throw const UnauthorizedError();
+    }
     dev.log(
       '[AUTH_REPO] Retrieved refresh token: ${refreshToken != null ? 'present' : 'missing'}',
       level: 800,
@@ -275,6 +289,7 @@ class AuthRepositoryImpl extends AuthRepository {
 
         // Get stored email as additional fallback
         var storedEmail = await _secureStorage.getUserEmail();
+        _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
         dev.log('[AUTH_REPO] Retrieved stored email: $storedEmail', level: 800);
 
         // Attempt to refresh token with exponential backoff
@@ -284,6 +299,7 @@ class AuthRepositoryImpl extends AuthRepository {
         AuthTokens? refreshed;
 
         while (!refreshSuccess && retryCount < maxRetries) {
+          _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
           try {
             dev.log(
               '[AUTH_REPO] Token refresh attempt ${retryCount + 1}/$maxRetries',
@@ -300,16 +316,24 @@ class AuthRepositoryImpl extends AuthRepository {
                 level: 800,
               );
               await Future.delayed(delay);
+              _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
             }
 
             refreshed = await _authService.refreshToken(refreshToken);
+            _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
             refreshSuccess = true;
 
             dev.log(
               '[AUTH_REPO] Token refresh successful on attempt ${retryCount + 1}',
               level: 800,
             );
+          } on _SignedOutDuringRefresh {
+            rethrow;
+          } on UnauthorizedError {
+            _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
+            rethrow;
           } on NetworkConnectionError catch (e) {
+            _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
             dev.log(
               '[AUTH_REPO] No internet during token refresh attempt ${retryCount + 1}',
               error: e,
@@ -326,6 +350,7 @@ class AuthRepositoryImpl extends AuthRepository {
               rethrow;
             }
           } on TimeoutError catch (e) {
+            _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
             dev.log(
               '[AUTH_REPO] Timeout during token refresh attempt ${retryCount + 1}',
               error: e,
@@ -342,6 +367,7 @@ class AuthRepositoryImpl extends AuthRepository {
               rethrow;
             }
           } on ServerError catch (e) {
+            _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
             dev.log(
               '[AUTH_REPO] Server error during token refresh attempt ${retryCount + 1}',
               error: e,
@@ -358,6 +384,7 @@ class AuthRepositoryImpl extends AuthRepository {
               rethrow;
             }
           } on RefreshTokenError catch (e) {
+            _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
             dev.log(
               '[AUTH_REPO] Refresh token invalid/expired',
               error: e,
@@ -371,6 +398,7 @@ class AuthRepositoryImpl extends AuthRepository {
             );
             rethrow;
           } catch (e, stackTrace) {
+            _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
             dev.log(
               '[AUTH_REPO] Unexpected error during token refresh attempt ${retryCount + 1}',
               error: e,
@@ -389,27 +417,27 @@ class AuthRepositoryImpl extends AuthRepository {
           }
         }
 
-        _throwIfSignedOutSince(generation);
-        _tokens = refreshed;
+        _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
+        var nextTokens = refreshed!;
 
         dev.log(
-          '[AUTH_REPO] After refresh - HasEmail: ${_tokens?.email != null}, HasClientId: ${_tokens?.clientId.isNotEmpty == true}',
+          '[AUTH_REPO] After refresh - HasEmail: ${nextTokens.email != null}, HasClientId: ${nextTokens.clientId.isNotEmpty}',
           level: 800,
         );
 
         // If for some reason email is lost in the new tokens, try to preserve it
-        if (_tokens?.email == null || _tokens!.email!.isEmpty) {
+        if (nextTokens.email == null || nextTokens.email!.isEmpty) {
           // Try using old email first
           if (oldEmail != null && oldEmail.isNotEmpty) {
             dev.log(
               '[AUTH_REPO] Email lost during refresh, restoring from previous token',
               level: 800,
             );
-            _tokens = AuthTokens(
-              accessToken: _tokens!.accessToken,
-              refreshToken: _tokens!.refreshToken,
-              expiresIn: _tokens!.expiresIn,
-              clientId: _tokens!.clientId,
+            nextTokens = AuthTokens(
+              accessToken: nextTokens.accessToken,
+              refreshToken: nextTokens.refreshToken,
+              expiresIn: nextTokens.expiresIn,
+              clientId: nextTokens.clientId,
               email: oldEmail,
             );
           }
@@ -419,44 +447,54 @@ class AuthRepositoryImpl extends AuthRepository {
               '[AUTH_REPO] Email lost during refresh, restoring from secure storage',
               level: 800,
             );
-            _tokens = AuthTokens(
-              accessToken: _tokens!.accessToken,
-              refreshToken: _tokens!.refreshToken,
-              expiresIn: _tokens!.expiresIn,
-              clientId: _tokens!.clientId,
+            nextTokens = AuthTokens(
+              accessToken: nextTokens.accessToken,
+              refreshToken: nextTokens.refreshToken,
+              expiresIn: nextTokens.expiresIn,
+              clientId: nextTokens.clientId,
               email: storedEmail,
             );
           }
         }
 
         // If we have email in the token now, ensure it's saved to secure storage
-        if (_tokens?.email != null && _tokens!.email!.isNotEmpty) {
-          await _secureStorage.storeUserEmail(_tokens!.email!);
-          if (generation != _authGeneration) {
-            // Signed out while the email was being written: undo it.
-            await _secureStorage.clearUserEmail();
+        if (nextTokens.email != null && nextTokens.email!.isNotEmpty) {
+          _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
+          await _secureStorage.storeUserEmail(nextTokens.email!);
+          if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) {
+            if (!(_preferences.getBool(SharedPreferenceConstants.isLoggedIn) ??
+                false)) {
+              // Signed out while the email was being written: undo it without
+              // clobbering a newly recovered account's email.
+              await _secureStorage.clearUserEmail();
+            }
+            throw const _SignedOutDuringRefresh();
           }
-          _throwIfSignedOutSince(generation);
           dev.log(
-            '[AUTH_REPO] Updated stored email: ${_tokens!.email}',
+            '[AUTH_REPO] Updated stored email: ${nextTokens.email}',
             level: 800,
           );
         }
 
+        _throwIfSessionChanged(generation, httpEpoch, sessionEpoch);
+        _tokens = nextTokens;
+
         // Update current user with refreshed token info
         if (_currentUser != null) {
-          _currentUser = User(id: _tokens!.clientId, email: _tokens!.email);
+          _currentUser = User(id: nextTokens.clientId, email: nextTokens.email);
           dev.log(
             '[AUTH_REPO] Updated current user after token refresh: $_currentUser',
             level: 800,
           );
         }
 
-        _throwIfSignedOutSince(generation);
-        _httpApiService.setAuthHeader(_tokens!.accessToken);
-        return _tokens!.accessToken;
+        _httpApiService.setAuthHeader(nextTokens.accessToken);
+        return nextTokens.accessToken;
       } on _SignedOutDuringRefresh {
-        dev.log('[AUTH_REPO] Signed out during token refresh', level: 800);
+        dev.log(
+          '[AUTH_REPO] Session changed during token refresh; discarding result',
+          level: 800,
+        );
         throw const UnauthorizedError();
       } on NetworkConnectionError catch (e) {
         dev.log(
@@ -482,6 +520,9 @@ class AuthRepositoryImpl extends AuthRepository {
         // This allows retry when server is back up
         rethrow;
       } on RefreshTokenError catch (e) {
+        if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) {
+          throw const UnauthorizedError();
+        }
         dev.log(
           '[AUTH_REPO] Refresh token error, clearing auth state',
           error: e,
@@ -490,6 +531,9 @@ class AuthRepositoryImpl extends AuthRepository {
         await _httpApiService.recoverRejectedSession(httpEpoch);
         rethrow;
       } catch (e, stackTrace) {
+        if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) {
+          throw const UnauthorizedError();
+        }
         dev.log('[AUTH_REPO] Error refreshing token', error: e, level: 800);
         // Catch-all for any other errors during token refresh not caught by specific handlers above
         _crashlyticsService.recordError(
@@ -502,14 +546,28 @@ class AuthRepositoryImpl extends AuthRepository {
       }
     }
 
+    if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) {
+      throw const UnauthorizedError();
+    }
     if (_preferences.getBool(SharedPreferenceConstants.isLoggedIn) == true) {
       await _httpApiService.recoverRejectedSession(httpEpoch);
     }
     throw const UnauthorizedError();
   }
 
-  void _throwIfSignedOutSince(int generation) {
-    if (generation != _authGeneration) throw const _SignedOutDuringRefresh();
+  bool _hasSessionChanged(int generation, int httpEpoch, int sessionEpoch) =>
+      generation != _authGeneration ||
+      httpEpoch != _httpApiService.authEpoch ||
+      sessionEpoch != AuthApiService.sessionEpoch;
+
+  void _throwIfSessionChanged(
+    int generation,
+    int httpEpoch,
+    int sessionEpoch,
+  ) {
+    if (_hasSessionChanged(generation, httpEpoch, sessionEpoch)) {
+      throw const _SignedOutDuringRefresh();
+    }
   }
 
   @override

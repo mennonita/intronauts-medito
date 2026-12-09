@@ -49,6 +49,45 @@ final _entitlementSyncSignalProvider = Provider<_EntitlementSyncSignal>(
   (_) => _EntitlementSyncSignal(),
 );
 
+/// Bloqueo síncrono de rotación de sesión HTTP para impedir que compras o
+/// restauraciones reconfiguren RevenueCat con un `meProvider` en caché de la
+/// cuenta anterior antes de que `/me` confirme la nueva sesión.
+class SubscriptionSessionRotationLock {
+  int? _pausedAtHttpEpoch;
+  int? _confirmedHttpEpoch;
+
+  bool isPausedFor(int currentHttpEpoch) {
+    final pausedEpoch = _pausedAtHttpEpoch;
+    if (pausedEpoch == null) return false;
+    final confirmedEpoch = _confirmedHttpEpoch;
+    if (confirmedEpoch != null && confirmedEpoch >= currentHttpEpoch) {
+      return false;
+    }
+    return currentHttpEpoch >= pausedEpoch;
+  }
+
+  void pauseForEpoch(int httpEpoch) {
+    _pausedAtHttpEpoch = httpEpoch;
+    if (_confirmedHttpEpoch != null && _confirmedHttpEpoch! < httpEpoch) {
+      _confirmedHttpEpoch = null;
+    }
+  }
+
+  void confirmForEpoch(int httpEpoch) {
+    if (_confirmedHttpEpoch == null || httpEpoch > _confirmedHttpEpoch!) {
+      _confirmedHttpEpoch = httpEpoch;
+    }
+    if (_pausedAtHttpEpoch != null && httpEpoch >= _pausedAtHttpEpoch!) {
+      _pausedAtHttpEpoch = null;
+    }
+  }
+}
+
+final subscriptionSessionRotationLockProvider =
+    Provider<SubscriptionSessionRotationLock>(
+      (_) => SubscriptionSessionRotationLock(),
+    );
+
 /// Servicio principal de suscripciones con refresco obligatorio contra backend.
 final subscriptionServiceProvider = Provider<SubscriptionService>((ref) {
   final brand = ref.watch(subscriptionBrandProvider);
@@ -245,6 +284,18 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
 
   @override
   Future<SubscriptionState> build() async {
+    final rotationLock = ref.watch(subscriptionSessionRotationLockProvider);
+    ref.listen(meProvider, (_, next) {
+      final nextId = next.value?.id.trim() ?? '';
+      if (!next.isLoading && !next.hasError && nextId.isNotEmpty) {
+        final currentEpoch = _readHttpAuthEpoch();
+        if (rotationLock.isPausedFor(currentEpoch)) {
+          rotationLock.confirmForEpoch(currentEpoch);
+          ref.invalidateSelf();
+        }
+      }
+    });
+
     // Vincula el estado de suscripción al usuario activo (limpia al cambiar/borrar cuenta).
     final watchedUserId = ref.watch(
       meProvider.select((state) => state.value?.id.trim() ?? ''),
@@ -254,6 +305,20 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       _clearPendingTracking();
       _lastConfiguredUserId = null;
       return const SubscriptionState.inactive(isSandbox: false);
+    }
+
+    final buildHttpEpoch = _readHttpAuthEpoch();
+    if (rotationLock.isPausedFor(buildHttpEpoch)) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      final products = await service.fetchProducts();
+      return SubscriptionState(
+        status: SubscriptionStatus.inactive,
+        products: products,
+        actionState: PurchaseActionState.idle,
+        isSandbox: service.isSandbox,
+        selectedProductId: products.isNotEmpty ? products.first.id : null,
+      );
     }
 
     if (_lastConfiguredUserId != null &&
@@ -281,10 +346,35 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     }
 
     await service.configure(appUserId: watchedUserId);
+    if (rotationLock.isPausedFor(_readHttpAuthEpoch()) ||
+        _readHttpAuthEpoch() != buildHttpEpoch) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      final products = await service.fetchProducts();
+      return SubscriptionState(
+        status: SubscriptionStatus.inactive,
+        products: products,
+        actionState: PurchaseActionState.idle,
+        isSandbox: service.isSandbox,
+        selectedProductId: products.isNotEmpty ? products.first.id : null,
+      );
+    }
     _lastConfiguredUserId = watchedUserId;
 
     final status = await service.fetchStatus();
     final products = await service.fetchProducts();
+    if (rotationLock.isPausedFor(_readHttpAuthEpoch()) ||
+        _readHttpAuthEpoch() != buildHttpEpoch) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      return SubscriptionState(
+        status: SubscriptionStatus.inactive,
+        products: products,
+        actionState: PurchaseActionState.idle,
+        isSandbox: service.isSandbox,
+        selectedProductId: products.isNotEmpty ? products.first.id : null,
+      );
+    }
     _lastCompletedRefreshSeq = ++_refreshSeq;
 
     final previous = state.value;
@@ -329,6 +419,27 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       actionSequence: actionSequence,
     );
   }
+
+  int _readHttpAuthEpoch() {
+    try {
+      return ref.read(httpApiServiceProvider).authEpoch;
+    } catch (_) {
+      return 0;
+    }
+  }
+
+  /// Pausa síncronamente compras, restauraciones y configuración de tienda
+  /// tras rotar credenciales HTTP hasta que `/me` confirme la nueva cuenta.
+  void pauseForSessionRotation({int? expectedAuthEpoch}) {
+    final epoch = expectedAuthEpoch ?? _readHttpAuthEpoch();
+    ref.read(subscriptionSessionRotationLockProvider).pauseForEpoch(epoch);
+    _clearPendingTracking();
+    _lastConfiguredUserId = null;
+  }
+
+  bool get isPausedForSessionRotation => ref
+      .read(subscriptionSessionRotationLockProvider)
+      .isPausedFor(_readHttpAuthEpoch());
 
   String _readCurrentUserId() {
     try {
@@ -382,6 +493,12 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     }
 
     final previous = state.value;
+    final startHttpEpoch = _readHttpAuthEpoch();
+    if (isPausedForSessionRotation) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      return;
+    }
     final userId = _readCurrentUserId();
 
     if (_lastConfiguredUserId != null && _lastConfiguredUserId != userId) {
@@ -448,6 +565,8 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       await service.configure(appUserId: userId);
       if (!ref.mounted) return;
       if (_readCurrentUserId() != userId ||
+          isPausedForSessionRotation ||
+          _readHttpAuthEpoch() != startHttpEpoch ||
           startEpoch != _pendingEpoch ||
           refreshSeq < _lastCompletedRefreshSeq) {
         return;
@@ -462,6 +581,8 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       // de estado pendiente (p.ej. dismissPending o confirmación activa) o un
       // refresco más reciente ya completó.
       if (_readCurrentUserId() != userId ||
+          isPausedForSessionRotation ||
+          _readHttpAuthEpoch() != startHttpEpoch ||
           startEpoch != _pendingEpoch ||
           refreshSeq < _lastCompletedRefreshSeq) {
         return;
@@ -587,6 +708,21 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       return const PurchaseOutcome.failed('no_product_selected');
     }
 
+    if (isPausedForSessionRotation) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'session_updating',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return const PurchaseOutcome.failed('session_updating');
+    }
+
     // Exige una cuenta activa y autenticada antes de tocar la tienda.
     final activeUserId = _readCurrentUserId();
     if (activeUserId.isEmpty) {
@@ -608,6 +744,7 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       return const PurchaseOutcome.failed('unauthenticated_user');
     }
 
+    final startHttpEpoch = _readHttpAuthEpoch();
     _pendingEpoch++;
     state = AsyncData(
       current.copyWith(
@@ -620,6 +757,21 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     // Confirma identidad activa y verificada en tienda antes de comprar.
     await service.configure(appUserId: activeUserId);
     if (!ref.mounted) return PurchaseOutcome.cancelled;
+
+    if (isPausedForSessionRotation || _readHttpAuthEpoch() != startHttpEpoch) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'session_updating',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return const PurchaseOutcome.failed('session_updating');
+    }
 
     final purchaseClient = ref.read(subscriptionPurchaseClientProvider);
     if (_readCurrentUserId() != activeUserId ||
@@ -640,7 +792,9 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
 
     final outcome = await service.purchase(product);
     if (!ref.mounted) return outcome;
-    if (_readCurrentUserId() != activeUserId) {
+    if (_readCurrentUserId() != activeUserId ||
+        isPausedForSessionRotation ||
+        _readHttpAuthEpoch() != startHttpEpoch) {
       _clearPendingTracking();
       return PurchaseOutcome.cancelled;
     }
@@ -724,6 +878,21 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       return false;
     }
 
+    if (isPausedForSessionRotation) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'session_updating',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return false;
+    }
+
     // Exige cuenta activa y autenticada antes de restaurar compras.
     final activeUserId = _readCurrentUserId();
     if (activeUserId.isEmpty) {
@@ -743,6 +912,7 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
       return false;
     }
 
+    final startHttpEpoch = _readHttpAuthEpoch();
     _pendingEpoch++;
     state = AsyncData(
       current.copyWith(
@@ -754,6 +924,21 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
 
     await service.configure(appUserId: activeUserId);
     if (!ref.mounted) return false;
+
+    if (isPausedForSessionRotation || _readHttpAuthEpoch() != startHttpEpoch) {
+      _clearPendingTracking();
+      _lastConfiguredUserId = null;
+      state = AsyncData(
+        current.copyWith(
+          actionState: PurchaseActionState.error,
+          errorMessage: 'session_updating',
+          clearPendingUserId: true,
+          restoreFoundNone: false,
+          actionSequence: current.actionSequence + 1,
+        ),
+      );
+      return false;
+    }
 
     final purchaseClient = ref.read(subscriptionPurchaseClientProvider);
     if (_readCurrentUserId() != activeUserId ||
@@ -778,7 +963,9 @@ class SubscriptionNotifier extends AsyncNotifier<SubscriptionState> {
     try {
       final restored = await service.restore();
       if (!ref.mounted) return restored;
-      if (_readCurrentUserId() != activeUserId) {
+      if (_readCurrentUserId() != activeUserId ||
+          isPausedForSessionRotation ||
+          _readHttpAuthEpoch() != startHttpEpoch) {
         _clearPendingTracking();
         return false;
       }

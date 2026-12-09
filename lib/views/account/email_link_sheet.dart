@@ -278,10 +278,20 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       http.replaceSessionAuthHeader(
         hasNewAccessToken ? result.accessToken! : null,
       );
-      // Invalida síncronamente la identidad en tienda (RevenueCat) y caché de
+      // Invalida síncronamente la identidad en tienda (RevenueCat), pausa
+      // SubscriptionNotifier para la nueva época HTTP y limpia caché de
       // suscripciones en el mismo instante en que rotan las credenciales HTTP
-      // (antes de esperar /me), evitando compras en vuelo bajo la cuenta previa.
+      // (antes de esperar /me), evitando compras o re-configuraciones bajo la
+      // cuenta previa en caché.
       try {
+        container
+            .read(subscriptionSessionRotationLockProvider)
+            .pauseForEpoch(http.authEpoch);
+        if (container.exists(subscriptionProvider)) {
+          container
+              .read(subscriptionProvider.notifier)
+              .pauseForSessionRotation(expectedAuthEpoch: http.authEpoch);
+        }
         final purchaseClient = container.read(
           subscriptionPurchaseClientProvider,
         );
@@ -363,6 +373,14 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       final me = await container.read(meProvider.future);
       if (me.id.isNotEmpty) {
         recoveredUserId = me.id;
+        if (shouldRotateSession && http.authEpoch == expectedHttpEpoch) {
+          container
+              .read(subscriptionSessionRotationLockProvider)
+              .confirmForEpoch(expectedHttpEpoch);
+          if (container.exists(subscriptionProvider)) {
+            container.invalidate(subscriptionProvider);
+          }
+        }
         if (result.reloadState) {
           await prefs.setString(SharedPreferenceConstants.serverUserId, me.id);
         }
@@ -375,26 +393,37 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       );
     }
 
-    if (result.reloadState) {
-      if (recoveredUserId != null && recoveredUserId.isNotEmpty) {
-        container.invalidate(favoritesRepositoryProvider);
-        container.invalidate(favoritesNotifierProvider);
-      } else {
-        // Mantiene FavoritesNotifier pausado y vacío si /me falló tras rotar
-        // credenciales, y solo lo reactiva cuando /me confirme la nueva cuenta.
-        late final ProviderSubscription<AsyncValue<MeModel>> meSub;
-        meSub = container.listen<AsyncValue<MeModel>>(meProvider, (_, next) {
-          final nextId = next.value?.id.trim() ?? '';
-          if (nextId.isNotEmpty) {
-            meSub.close();
+    if (result.reloadState &&
+        recoveredUserId != null &&
+        recoveredUserId.isNotEmpty) {
+      container.invalidate(favoritesRepositoryProvider);
+      container.invalidate(favoritesNotifierProvider);
+    } else if ((result.reloadState || shouldRotateSession) &&
+        (recoveredUserId == null || recoveredUserId.isEmpty)) {
+      // Mantiene FavoritesNotifier y SubscriptionNotifier pausados si /me falló
+      // tras rotar credenciales, y solo los reactiva cuando /me confirme la nueva cuenta.
+      late final ProviderSubscription<AsyncValue<MeModel>> meSub;
+      meSub = container.listen<AsyncValue<MeModel>>(meProvider, (_, next) {
+        final nextId = next.value?.id.trim() ?? '';
+        if (!next.isLoading && !next.hasError && nextId.isNotEmpty) {
+          meSub.close();
+          if (shouldRotateSession && http.authEpoch == expectedHttpEpoch) {
+            container
+                .read(subscriptionSessionRotationLockProvider)
+                .confirmForEpoch(expectedHttpEpoch);
+            if (container.exists(subscriptionProvider)) {
+              container.invalidate(subscriptionProvider);
+            }
+          }
+          if (result.reloadState) {
             unawaited(
               prefs.setString(SharedPreferenceConstants.serverUserId, nextId),
             );
             container.invalidate(favoritesRepositoryProvider);
             container.invalidate(favoritesNotifierProvider);
           }
-        });
-      }
+        }
+      });
     }
   }
 

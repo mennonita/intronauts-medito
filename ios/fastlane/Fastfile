@@ -184,10 +184,11 @@ platform :ios do
     binary = crashlytics_upload_symbols_binary(repo_root)
     UI.user_error!("upload-symbols not found; set FIREBASE_UPLOAD_SYMBOLS.") if binary.nil?
 
-    UI.message("Uploading #{paths.count} dSYM(s) for #{version} (#{build}) via #{binary}")
+    gsp_path = resolve_firebase_gsp_path(repo_root)
+    UI.message("Uploading #{paths.count} dSYM(s) for #{version} (#{build}) via #{binary} using #{gsp_path}")
     upload_symbols_to_crashlytics(
       dsym_paths: paths,
-      gsp_path: File.join(repo_root, "ios/Runner/GoogleService-Info.plist"),
+      gsp_path: gsp_path,
       binary_path: binary
     )
   end
@@ -369,16 +370,23 @@ def upload_dsyms_to_crashlytics
     return
   end
 
-  gsp_path = ENV["FIREBASE_PLIST_PATH"]
-  gsp_path = "Runner/GoogleService-Info-Intronauts.plist" if gsp_path.to_s.empty? && File.exist?(File.join(repo_root, "ios/Runner/GoogleService-Info-Intronauts.plist"))
-  gsp_path = "Runner/GoogleService-Info.plist" if gsp_path.to_s.empty?
-
+  gsp_path = resolve_firebase_gsp_path(repo_root)
   UI.message("Uploading #{dsyms.count} dSYM(s) to Crashlytics via #{binary} using #{gsp_path}")
   upload_symbols_to_crashlytics(
     dsym_paths: dsyms,
     gsp_path: gsp_path,
     binary_path: binary
   )
+end
+
+def resolve_firebase_gsp_path(repo_root)
+  env_path = ENV["FIREBASE_PLIST_PATH"].to_s.strip
+  return env_path unless env_path.empty?
+
+  intronauts_plist = File.join(repo_root, "ios/Runner/GoogleService-Info-Intronauts.plist")
+  return intronauts_plist if File.exist?(intronauts_plist)
+
+  File.join(repo_root, "ios/Runner/GoogleService-Info.plist")
 end
 
 # Downloads provisioning profiles for the main app and widget extension.

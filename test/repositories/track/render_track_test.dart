@@ -1140,4 +1140,136 @@ void main() {
       );
     },
   );
+
+  test(
+    'PRESET-01: editar en línea un preset local mientras su create está en vuelo espera el UUID del servidor y actualiza sin crear duplicados',
+    () async {
+      const serverCreatedId = '99999999-9999-4999-8999-999999999999';
+      final createPostStarted = Completer<void>();
+      final releaseCreatePost = Completer<void>();
+      final serverPresets = <String, Map<String, Object?>>{};
+      var createdServerCount = 0;
+      var seenBodies = 0;
+
+      late final _RenderFixture fixture;
+      _Response handleOnlineRequest() {
+        if (fixture.bodies.length == seenBodies) {
+          // GET request (no body written).
+          return _Response(
+            HttpStatus.ok,
+            jsonEncode({'presets': serverPresets.values.toList()}),
+          );
+        }
+        seenBodies = fixture.bodies.length;
+        final body = fixture.bodies.last! as Map<String, dynamic>;
+        final presetId = body['presetId'] as String?;
+        final id = (presetId != null && presetId.isNotEmpty)
+            ? presetId
+            : 'duplicate-${++createdServerCount}';
+        final stored = <String, Object?>{
+          'id': id,
+          'name': body['name'],
+          'isLastUsed': body['isLastUsed'],
+          'config': body['config'],
+        };
+        serverPresets[id] = stored;
+        return _Response(HttpStatus.ok, jsonEncode({'preset': stored}));
+      }
+
+      fixture = _RenderFixture([
+        // 1. Offline initial creation fails -> stores local UUID + pending create.
+        () async {
+          seenBodies = fixture.bodies.length;
+          throw const SocketException('Network unreachable');
+        },
+        // 2. Online flush starts creating the local preset (held mid-flight).
+        () async {
+          if (!createPostStarted.isCompleted) createPostStarted.complete();
+          await releaseCreatePost.future;
+          seenBodies = fixture.bodies.length;
+          final body = fixture.bodies.last! as Map<String, dynamic>;
+          expect(body.containsKey('presetId'), isFalse);
+          createdServerCount++;
+          final stored = <String, Object?>{
+            'id': serverCreatedId,
+            'name': body['name'],
+            'isLastUsed': body['isLastUsed'],
+            'config': body['config'],
+          };
+          serverPresets[serverCreatedId] = stored;
+          return _Response(HttpStatus.created, jsonEncode({'preset': stored}));
+        },
+        // 3. After flush finishes create, concurrent online edit (or GET) runs.
+        () async => handleOnlineRequest(),
+        // 4. Remaining request (GET or update).
+        () async => handleOnlineRequest(),
+        // 5. Final GET to verify server state.
+        () async => handleOnlineRequest(),
+      ], userId: 'user-online-edit-during-create');
+
+      // 1) Create preset offline -> local UUID queued as pending create.
+      final localPreset = await fixture.repository.saveTrackPreset(
+        'practice',
+        const TrackPreset(
+          id: '',
+          name: 'Borrador inicial',
+          isLastUsed: false,
+          selectedParts: [
+            SelectedPartChoice(partId: 'refugio', variantId: 'short'),
+          ],
+          pausesMs: [10000],
+        ),
+      );
+      expect(localPreset.id, isNotEmpty);
+
+      // 2) Device comes online: listTrackPresets starts flushing the create POST.
+      final listFuture = fixture.repository.listTrackPresets('practice');
+      await createPostStarted.future;
+
+      // 3) WHILE create POST is in flight, user edits that local preset ONLINE!
+      final editFuture = fixture.repository.saveTrackPreset(
+        'practice',
+        localPreset.copyWith(
+          name: 'Editado en línea',
+          isLastUsed: true,
+          selectedParts: const [
+            SelectedPartChoice(partId: 'shamatha', variantId: 'full'),
+          ],
+          pausesMs: const [30000],
+        ),
+      );
+
+      // Yield microtasks: edit MUST wait and NOT fire a second POST before create finishes.
+      await Future<void>.delayed(Duration.zero);
+      await Future<void>.delayed(Duration.zero);
+      expect(fixture.bodies.whereType<Map<String, dynamic>>(), hasLength(2));
+
+      // 4) Release initial create -> edit wakes up and updates serverCreatedId with presetId!
+      releaseCreatePost.complete();
+      final editedSaved = await editFuture;
+      await listFuture;
+
+      expect(editedSaved.id, serverCreatedId);
+      expect(editedSaved.name, 'Editado en línea');
+
+      // Exactly 1 create (without presetId) and 1 update (WITH presetId == serverCreatedId)!
+      final postBodies = fixture.bodies
+          .whereType<Map<String, dynamic>>()
+          .toList();
+      expect(postBodies, hasLength(3)); // failed offline + flush create + online update
+      expect(postBodies[1].containsKey('presetId'), isFalse);
+      expect(postBodies[2]['presetId'], serverCreatedId);
+      expect(postBodies[2]['name'], 'Editado en línea');
+
+      // Server has ONLY 1 preset with the latest edited payload!
+      expect(createdServerCount, 1);
+      expect(serverPresets.keys.toList(), [serverCreatedId]);
+      final finalList = await fixture.repository.listTrackPresets('practice');
+      expect(finalList, hasLength(1));
+      expect(finalList.single.id, serverCreatedId);
+      expect(finalList.single.name, 'Editado en línea');
+      expect(finalList.single.isLastUsed, isTrue);
+      expect(finalList.single.pausesMs, [30000]);
+    },
+  );
 }

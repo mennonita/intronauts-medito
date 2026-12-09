@@ -900,6 +900,223 @@ void main() {
       await tester.pumpAndSettle();
     },
   );
+
+  testWidgets(
+    'PAY-02: new purchaseSelected and restorePurchases after EmailLinkSheet credential rotation while /me is still pending return session_updating/false and never configure or charge RevenueCat for old user',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({
+        SharedPreferenceConstants.userId: 'account-a',
+        SharedPreferenceConstants.serverUserId: 'account-a',
+      });
+      final prefs = await SharedPreferences.getInstance();
+
+      final mockHttp = _MockHttpApiService();
+      var httpEpoch = 1;
+      String? currentToken = 'token-account-a';
+      when(() => mockHttp.authEpoch).thenAnswer((_) => httpEpoch);
+      when(() => mockHttp.accessToken).thenAnswer((_) => currentToken);
+      when(() => mockHttp.replaceSessionAuthHeader(any())).thenAnswer((inv) {
+        httpEpoch++;
+        currentToken = inv.positionalArguments.first as String?;
+      });
+      when(() => mockHttp.getRequest(HTTPConstants.billingSubscription))
+          .thenAnswer(
+        (_) async => {
+          'appUserId': currentToken == 'token-account-b'
+              ? 'account-b'
+              : 'account-a',
+          'isEntitled': false,
+          'status': 'inactive',
+          'provider': 'revenuecat',
+        },
+      );
+      when(() => mockHttp.getRequest(HTTPConstants.billingProducts))
+          .thenAnswer(
+        (_) async => {
+          'products': [
+            {
+              'id': 'monthly',
+              'code': 'intronauts_monthly',
+              'title': 'Mensual',
+              'description': 'Acceso completo mensual',
+              'billingPeriod': 'monthly',
+              'storeProductId': 'app.intronauts.membership.monthly',
+              'displayPrice': '\$149 MXN / mes',
+              'currency': 'MXN',
+            },
+          ],
+        },
+      );
+
+      var isConfigured = false;
+      final logInUsers = <String>[];
+      var purchaseSdkCalls = 0;
+      var restoreSdkCalls = 0;
+      final meAfterRotateCompleter = Completer<MeModel>();
+
+      const storeProduct = StoreProduct(
+        'app.intronauts.membership.monthly',
+        'Acceso completo mensual',
+        'Mensual',
+        149.0,
+        '\$149 MXN',
+        'MXN',
+      );
+      const monthlyPackage = Package(
+        '\$rc_monthly',
+        PackageType.monthly,
+        storeProduct,
+        PresentedOfferingContext('default', null, null),
+      );
+      const offering = Offering(
+        'default',
+        'Default offering',
+        <String, Object>{},
+        <Package>[monthlyPackage],
+        monthly: monthlyPackage,
+      );
+      const offerings = Offerings(
+        <String, Offering>{'default': offering},
+        current: offering,
+      );
+
+      final rcClient = RevenueCatPurchaseClient(
+        brand: AppBrand.intronauts,
+        iosApiKey: 'appl_test_key',
+        platform: TargetPlatform.iOS,
+        isWeb: false,
+        httpSessionEpochProvider: () => httpEpoch,
+        isConfiguredCheck: () async => isConfigured,
+        configureSdk: (_) async => isConfigured = true,
+        logInSdk: (userId) async => logInUsers.add(userId),
+        logOutSdk: () async {},
+        getOfferingsSdk: () async => offerings,
+        purchaseSdk: (_) async => purchaseSdkCalls++,
+        restoreHasActiveEntitlementsSdk: () async {
+          restoreSdkCalls++;
+          return false;
+        },
+      );
+
+      final fakeClient = _FakeEmailLinkClient()
+        ..confirmResult = const EmailLinkConfirmResult(
+          reloadState: true,
+          email: 'b@example.com',
+          accessToken: 'token-account-b',
+          refreshToken: 'refresh-account-b',
+        );
+
+      const secureStorageChannel = MethodChannel(
+        'plugins.it_nomads.com/flutter_secure_storage',
+      );
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(secureStorageChannel, (_) async => null);
+      addTearDown(
+        () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .setMockMethodCallHandler(secureStorageChannel, null),
+      );
+
+      final container = ProviderContainer(
+        overrides: [
+          sharedPreferencesProvider.overrideWithValue(prefs),
+          httpApiServiceProvider.overrideWithValue(mockHttp),
+          authRepositorySyncProvider.overrideWithValue(_SpyAuthRepository()),
+          emailLinkClientProvider.overrideWithValue(fakeClient),
+          pushTokenRegistrarProvider.overrideWithValue(
+            PushTokenRegistrar(
+              apiClient: _SpyPushTokenApiClient(),
+              prefs: prefs,
+              getFcmToken: () async => 'fcm-tok',
+              getPlatform: () => 'ios',
+              getAppVersion: () async => '4.2.0',
+              isPushEnabled: () => true,
+            ),
+          ),
+          favoritesNotifierProvider.overrideWith(_NoopFavoritesNotifier.new),
+          subscriptionBrandProvider.overrideWithValue(AppBrand.intronauts),
+          subscriptionPurchaseClientProvider.overrideWithValue(rcClient),
+          meProvider.overrideWith((_) {
+            if (currentToken == 'token-account-b') {
+              return meAfterRotateCompleter.future;
+            }
+            return Future.value(const MeModel(id: 'account-a'));
+          }),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      // Account A loads /me and SubscriptionNotifier (RevenueCat configured for account-a).
+      container.listen(subscriptionProvider, (_, _) {});
+      await container.read(meProvider.future);
+      await container.read(subscriptionProvider.future);
+      expect(logInUsers, ['account-a']);
+      logInUsers.clear();
+
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(body: EmailLinkSheet()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_email_field')),
+        'b@example.com',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('email_link_code_field')),
+        '654321',
+      );
+      await tester.tap(find.byKey(const ValueKey('email_link_submit')));
+      // Pump microtasks so HTTP credentials rotate while /me is still pending!
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+
+      expect(currentToken, 'token-account-b');
+      expect(httpEpoch, 2);
+      // Cached meProvider still holds 'account-a' while the new /me is pending!
+      expect(container.read(meProvider).value?.id, 'account-a');
+
+      final subNotifier = container.read(subscriptionProvider.notifier);
+      expect(subNotifier.isPausedForSessionRotation, isTrue);
+
+      // Initiate a brand-new purchase & restore AFTER rotation while /me is pending.
+      final purchaseOutcome = await subNotifier.purchaseSelected();
+      final restoreOutcome = await subNotifier.restorePurchases();
+
+      expect(
+        purchaseOutcome,
+        const PurchaseOutcome.failed('session_updating'),
+      );
+      expect(restoreOutcome, isFalse);
+      // RevenueCat must NEVER be re-configured for stale 'account-a' or charged!
+      expect(logInUsers, isEmpty);
+      expect(purchaseSdkCalls, 0);
+      expect(restoreSdkCalls, 0);
+
+      // Once /me resolves for account-b, the pause clears automatically and configures account-b.
+      meAfterRotateCompleter.complete(
+        const MeModel(id: 'account-b', email: 'b@example.com'),
+      );
+      await tester.pumpAndSettle();
+      await container.read(subscriptionProvider.future);
+
+      expect(
+        container.read(subscriptionProvider.notifier).isPausedForSessionRotation,
+        isFalse,
+      );
+      expect(logInUsers, ['account-b']);
+    },
+  );
 }
 
 class _MockHttpApiService extends Mock implements HttpApiService {}
