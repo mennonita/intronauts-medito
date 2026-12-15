@@ -85,6 +85,7 @@ class MainActivity : FlutterFragmentActivity(), MeditoAndroidAudioServiceManager
         WatchPresence.register(flutterEngine.dartExecutor.binaryMessenger, this)
         InstallReferrer.register(flutterEngine.dartExecutor.binaryMessenger, this)
         TimerDeviceChannel.register(flutterEngine.dartExecutor.binaryMessenger, this)
+        DreamYogaNativeChannels.register(flutterEngine.dartExecutor.binaryMessenger, this)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "intronauts/playback_account")
             .setMethodCallHandler { call, result ->
                 try {
@@ -159,6 +160,7 @@ class MainActivity : FlutterFragmentActivity(), MeditoAndroidAudioServiceManager
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
+        DreamYogaNativeChannels.dispose(this)
         val cache = FlutterEngineCache.getInstance()
         if (cache.get(ENGINE_ID) === flutterEngine) cache.remove(ENGINE_ID)
         super.cleanUpFlutterEngine(flutterEngine)
@@ -170,6 +172,7 @@ class MainActivity : FlutterFragmentActivity(), MeditoAndroidAudioServiceManager
     }
 
     override fun onDestroy() {
+        DreamYogaNativeChannels.dispose(this)
         super.onDestroy()
         activityJob.cancel()
     }
@@ -408,6 +411,22 @@ class MainActivity : FlutterFragmentActivity(), MeditoAndroidAudioServiceManager
                 }
             }
         }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray,
+    ) {
+        if (DreamYogaNativeChannels.onRequestPermissionsResult(
+                requestCode,
+                permissions,
+                grantResults,
+            )
+        ) {
+            return
+        }
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
     }
 
     companion object {

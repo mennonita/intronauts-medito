@@ -431,6 +431,10 @@
 	</array>
 	<key>NSSiriUsageDescription</key>
 	<string>Usa Siri para empezar una meditación o un temporizador.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Usa el micrófono solo para dictar o guardar notas de voz privadas de tus sueños en este dispositivo.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Usa el reconocimiento de voz local en tu dispositivo para transcribir tus sueños sin enviar audio a la nube.</string>
 	<key>NSUserTrackingUsageDescription</key>
 	<string>Este permiso nos ayuda a entender cómo se usan las meditaciones. Así podemos mejorarlas.</string>
 </dict>

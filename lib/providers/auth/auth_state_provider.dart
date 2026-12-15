@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:medito/providers/dream_yoga/dream_yoga_providers.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/social/social_generation_provider.dart';
@@ -40,8 +41,10 @@ final authStateListenerProvider = Provider<void>((ref) {
     if (event == AuthEvent.recoverSession) {
       // La cuenta se recupera con el mismo identificador del dispositivo.
       ref.read(favoritesNotifierProvider.notifier).pauseForSessionRecovery();
+      unawaited(_pauseDreamYogaForSessionRecovery(ref));
     } else {
       unawaited(_clearLocalFavorites(ref));
+      unawaited(_clearLocalDreamYoga(ref));
     }
     _authStateController.add(AuthStateEvent.forceLogout);
   }
@@ -55,6 +58,27 @@ Future<void> _clearLocalFavorites(Ref ref) async {
     await ref.read(favoritesNotifierProvider.notifier).clearLocal();
   } catch (e) {
     AppLogger.e('AUTH_STATE', 'Failed to clear favourites on logout: $e');
+  }
+}
+
+Future<void> _pauseDreamYogaForSessionRecovery(Ref ref) async {
+  try {
+    await ref.read(dreamYogaLifecycleProvider).pauseForSessionRecovery();
+  } catch (e) {
+    AppLogger.e(
+      'AUTH_STATE',
+      'Failed to pause Dream Yoga during session recovery: $e',
+    );
+  }
+}
+
+Future<void> _clearLocalDreamYoga(Ref ref) async {
+  try {
+    await ref
+        .read(dreamYogaLifecycleProvider)
+        .clearForSignOutOrDeletion(wipeAllAudio: true);
+  } catch (e) {
+    AppLogger.e('AUTH_STATE', 'Failed to clear Dream Yoga on logout: $e');
   }
 }
 

@@ -25,6 +25,17 @@ void main() {
       final features = CommunityFeatures.fromJson({'feed': 'yes'});
       expect(features.hasSocial, isFalse);
       expect(features.hasAny, isFalse);
+      expect(features.dreamYoga, isFalse);
+    });
+
+    test('dreamYoga se lee, serializa y participa en igualdad', () {
+      final enabled = CommunityFeatures.fromJson({'dreamYoga': true});
+      final disabled = CommunityFeatures.fromJson({'dreamYoga': false});
+      expect(enabled.dreamYoga, isTrue);
+      expect(disabled.dreamYoga, isFalse);
+      expect(enabled, isNot(disabled));
+      expect(CommunityFeatures.fromJson(enabled.toJson()), enabled);
+      expect(CommunityFeatures.none.dreamYoga, isFalse);
     });
   });
 

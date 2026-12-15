@@ -243,4 +243,13 @@ class SharedPreferenceConstants {
   // llave y la hora del primer intento. Son de la cuenta: se borran al salir
   // de la comunidad, al eliminar la cuenta y al cambiar de cuenta.
   static const String socialPendingItems = 'social_pending_items';
+
+  // Yoga de los Sueños: caché local por cuenta y marca + estado de recuperación.
+  static const String dreamYogaConfigCache = 'dream_yoga_config_cache';
+  static const String dreamYogaSettingsCache = 'dream_yoga_settings_cache';
+  static const String dreamYogaLastAccountId = 'dream_yoga_last_account_id';
+  static const String dreamYogaPendingSessionRecovery =
+      'dream_yoga_pending_session_recovery';
+  static const String dreamYogaLastWindowSyncMs =
+      'dream_yoga_last_window_sync_ms';
 }

@@ -3,6 +3,7 @@ import 'package:medito/services/export/practice_export.dart';
 import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/constants/strings/shared_preference_constants.dart';
 import 'package:medito/exceptions/app_error.dart';
+import 'package:medito/providers/dream_yoga/dream_yoga_providers.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/services/account/playback_account.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
@@ -68,6 +69,12 @@ const _accountPrefKeys = [
   SharedPreferenceConstants.healthSyncAccountId,
   // Contador de mantras: dato religioso sensible, solo de esta cuenta (R89).
   SharedPreferenceConstants.mantraCounter,
+  // Yoga de los Sueños: caché privada y estado de recuperación de esta cuenta.
+  SharedPreferenceConstants.dreamYogaConfigCache,
+  SharedPreferenceConstants.dreamYogaSettingsCache,
+  SharedPreferenceConstants.dreamYogaLastAccountId,
+  SharedPreferenceConstants.dreamYogaPendingSessionRecovery,
+  SharedPreferenceConstants.dreamYogaLastWindowSyncMs,
   // Track completions still waiting to be posted as stats.
   CompletedTracksStorage.completedTracksKey,
   // Legacy keys no current code writes: the v3.x plaintext API token and the
@@ -97,6 +104,9 @@ class AccountService {
   // Comunidad social: sube la generación, detiene sondeos y latidos y borra
   // sus preferencias (CM-36).
   final Future<void> Function()? _clearSocial;
+  // Yoga de los Sueños: detiene grabación, borra audios locales sin respaldo y
+  // cancela notificaciones 7400..7499.
+  final Future<void> Function()? _clearDreamYoga;
   final Future<void> Function()? _revokePushToken;
   final Future<void> Function() _clearMantraCounter;
   final HealthSyncRelease Function() _holdHealthSync;
@@ -115,6 +125,7 @@ class AccountService {
     Future<void> Function() clearPlayback = PlaybackAccount.clear,
     Future<void> Function()? clearFavorites,
     Future<void> Function()? clearSocial,
+    Future<void> Function()? clearDreamYoga,
     Future<void> Function()? revokePushToken,
     Future<void> Function() clearMantraCounter =
         MantraCounterStore.clearForAccountChange,
@@ -131,6 +142,7 @@ class AccountService {
        _clearPlayback = clearPlayback,
        _clearFavorites = clearFavorites,
        _clearSocial = clearSocial,
+       _clearDreamYoga = clearDreamYoga,
        _revokePushToken = revokePushToken,
        _clearMantraCounter = clearMantraCounter,
        _holdHealthSync = holdHealthSync,
@@ -185,6 +197,7 @@ class AccountService {
       await _clearHealthQueue();
       // Los envíos sociales pendientes no pasan a la siguiente cuenta (CM-64).
       await _clearSocial?.call();
+      await _clearDreamYoga?.call();
       // Revoca el token push antes de cerrar la sesión (con cola sin conexión).
       try {
         await _revokePushToken?.call();
@@ -288,6 +301,7 @@ class AccountService {
       }
       _httpApiService.clearAuthHeader();
       await _clearSocial?.call();
+      await _clearDreamYoga?.call();
       await _authRepository.signOutLocally();
       await PracticeHistory.clear(_preferences, owner);
       await _clearPlayback();
@@ -318,6 +332,14 @@ final accountServiceProvider = Provider<AccountService>((ref) {
     clearFavorites: () =>
         ref.read(favoritesNotifierProvider.notifier).clearLocal(),
     clearSocial: () => ref.read(socialGenerationProvider.notifier).clearAll(),
+    clearDreamYoga: () => ref
+        .read(dreamYogaLifecycleProvider)
+        .clearForSignOutOrDeletion(
+          accountId: ref
+              .read(sharedPreferencesProvider)
+              .getString(SharedPreferenceConstants.serverUserId),
+          wipeAllAudio: true,
+        ),
     revokePushToken: () =>
         ref.read(pushTokenRegistrarProvider).onSignOutOrDelete(),
   );

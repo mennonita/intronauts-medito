@@ -1,12 +1,14 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:medito/constants/constants.dart';
 import 'package:medito/exceptions/app_error.dart';
 import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/models/me/me_model.dart';
 import 'package:medito/providers/community/features_provider.dart';
+import 'package:medito/providers/dream_yoga/dream_yoga_providers.dart';
 import 'package:medito/providers/favorites/favorites_provider.dart';
 import 'package:medito/providers/me/me_provider.dart';
 import 'package:medito/providers/network/http_api_service_provider.dart';
@@ -142,7 +144,8 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       return switch (error.code) {
         'recovery_merge_blocked_non_empty_account' =>
           l10n.emailLinkErrorMergeBlocked,
-        'invalid_code' || 'code_expired' => l10n.emailLinkErrorInvalidCode,
+        'invalid_otp' || 'invalid_code' || 'code_expired' =>
+          l10n.emailLinkErrorInvalidCode,
         'rate_limited' => l10n.emailLinkErrorRateLimited,
         _ => error.message.isNotEmpty ? error.message : l10n.emailLinkErrorGeneric,
       };
@@ -202,9 +205,63 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
     final container = ProviderScope.containerOf(context, listen: false);
     final client = container.read(emailLinkClientProvider);
 
+    final sourceAccountId = () {
+      try {
+        final id = container.read(meProvider).value?.id.trim();
+        if (id != null && id.isNotEmpty) return id;
+      } catch (_) {}
+      try {
+        final serverId = container
+            .read(sharedPreferencesProvider)
+            .getString(SharedPreferenceConstants.serverUserId)
+            ?.trim();
+        if (serverId != null && serverId.isNotEmpty) return serverId;
+      } catch (_) {}
+      return null;
+    }();
+
+    final http = container.read(httpApiServiceProvider);
+    final authEpochBeforeConfirm = http.authEpoch;
+
+    // DY-05B: guarda marcador durable en disco ANTES de confirmar el OTP en el
+    // servidor para no perder audios locales si la app cae durante el merge.
+    // Si existen audios locales y no se puede persistir el marcador, bloquea la
+    // confirmación en lugar de continuar con riesgo de dejarlos inaccesibles.
+    if (sourceAccountId != null && sourceAccountId.isNotEmpty) {
+      final lifecycle = container.read(dreamYogaLifecycleProvider);
+      try {
+        await lifecycle.prepareEmailRecovery(sourceAccountId: sourceAccountId);
+      } catch (e) {
+        final hasLocalAudio = await lifecycle
+            .hasLocalAudioForAccount(accountId: sourceAccountId)
+            .catchError((_) => e is! MissingPluginException);
+        if (hasLocalAudio || e is! MissingPluginException) {
+          AppLogger.e(
+            'ACCOUNT',
+            'No se pudo guardar marcador durable de Yoga de los Sueños; se detiene la confirmación: $e',
+          );
+          if (!mounted) return;
+          setState(() {
+            _submitting = false;
+            _error = l10n.emailLinkErrorGeneric;
+          });
+          return;
+        }
+        AppLogger.w(
+          'ACCOUNT',
+          'Canal nativo de almacenamiento no disponible sin audio local: $e',
+        );
+      }
+    }
+
     try {
       final result = await client.confirmCode(email: email, code: code);
-      await _applyConfirmedSession(container, result, fallbackEmail: email);
+      await _applyConfirmedSession(
+        container,
+        result,
+        fallbackEmail: email,
+        dreamYogaSourceAccountId: sourceAccountId,
+      );
       if (!mounted) return;
       setState(() {
         _submitting = false;
@@ -217,6 +274,43 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
         Navigator.of(context).pop(true);
       }
     } catch (e) {
+      // Rechazo definitivo del servidor (OTP inválido/expirado, merge bloqueado,
+      // rate limit): solo retira el marcador si seguimos en la misma época HTTP
+      // y la misma cuenta de origen. En errores ambiguos o cambio de sesión el
+      // marcador se conserva.
+      if (sourceAccountId != null &&
+          sourceAccountId.isNotEmpty &&
+          (e is ApiRejectedError || e is RateLimitError) &&
+          http.authEpoch == authEpochBeforeConfirm) {
+        final currentMeId = () {
+          try {
+            return container.read(meProvider).value?.id.trim() ?? '';
+          } catch (_) {
+            return '';
+          }
+        }();
+        final currentGuardId = () {
+          try {
+            return container
+                .read(dreamYogaSessionGuardProvider)
+                .confirmedAccountId;
+          } catch (_) {
+            return '';
+          }
+        }();
+        final stillSameAccount =
+            (currentMeId.isEmpty || currentMeId == sourceAccountId) &&
+            (currentGuardId.isEmpty || currentGuardId == sourceAccountId);
+        if (stillSameAccount) {
+          try {
+            await container
+                .read(dreamYogaLifecycleProvider)
+                .cancelEmailRecoveryForSameAccount(
+                  sourceAccountId: sourceAccountId,
+                );
+          } catch (_) {}
+        }
+      }
       if (!mounted) return;
       setState(() {
         _submitting = false;
@@ -229,6 +323,7 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
     ProviderContainer container,
     EmailLinkConfirmResult result, {
     required String fallbackEmail,
+    String? dreamYogaSourceAccountId,
   }) async {
     final http = container.read(httpApiServiceProvider);
     final prefs = container.read(sharedPreferencesProvider);
@@ -368,10 +463,26 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       container.invalidate(meProvider);
     }
 
+    if (!result.reloadState &&
+        !shouldRotateSession &&
+        dreamYogaSourceAccountId != null &&
+        dreamYogaSourceAccountId.isNotEmpty) {
+      // Vinculación definitiva sin cambio de cuenta: retira el marcador durable.
+      try {
+        await container
+            .read(dreamYogaLifecycleProvider)
+            .cancelEmailRecoveryForSameAccount(
+              sourceAccountId: dreamYogaSourceAccountId,
+            );
+      } catch (_) {}
+    }
+
     String? recoveredUserId;
+    final meEpochBeforeAwait = http.authEpoch;
     try {
       final me = await container.read(meProvider.future);
-      if (me.id.isNotEmpty) {
+      final meResolvedEpoch = readMeModelAuthEpoch(me) ?? meEpochBeforeAwait;
+      if (me.id.isNotEmpty && meResolvedEpoch == http.authEpoch) {
         recoveredUserId = me.id;
         if (shouldRotateSession && http.authEpoch == expectedHttpEpoch) {
           container
@@ -383,6 +494,30 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
         }
         if (result.reloadState) {
           await prefs.setString(SharedPreferenceConstants.serverUserId, me.id);
+        }
+        if (dreamYogaSourceAccountId != null &&
+            dreamYogaSourceAccountId.isNotEmpty &&
+            me.id == dreamYogaSourceAccountId) {
+          try {
+            await container
+                .read(dreamYogaLifecycleProvider)
+                .cancelEmailRecoveryForSameAccount(
+                  sourceAccountId: dreamYogaSourceAccountId,
+                );
+          } catch (_) {}
+        }
+        try {
+          await container
+              .read(dreamYogaLifecycleProvider)
+              .onSessionConfirmed(
+                currentAccountId: me.id,
+                authEpoch: meResolvedEpoch,
+              );
+        } catch (e) {
+          AppLogger.w(
+            'ACCOUNT',
+            'No se pudo reconciliar audio local de Yoga de los Sueños tras recuperar: $e',
+          );
         }
         await container.read(pushTokenRegistrarProvider).onSessionReady(me.id);
       }
@@ -403,9 +538,22 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
       // Mantiene FavoritesNotifier y SubscriptionNotifier pausados si /me falló
       // tras rotar credenciales, y solo los reactiva cuando /me confirme la nueva cuenta.
       late final ProviderSubscription<AsyncValue<MeModel>> meSub;
-      meSub = container.listen<AsyncValue<MeModel>>(meProvider, (_, next) {
-        final nextId = next.value?.id.trim() ?? '';
-        if (!next.isLoading && !next.hasError && nextId.isNotEmpty) {
+      var retryMeStartEpoch = http.authEpoch;
+      meSub = container.listen<AsyncValue<MeModel>>(meProvider, (prev, next) {
+        if (next.isLoading) {
+          if (prev == null || !prev.isLoading) {
+            retryMeStartEpoch = http.authEpoch;
+          }
+          return;
+        }
+        final nextModel = next.value;
+        final nextId = nextModel?.id.trim() ?? '';
+        if (!next.hasError && nextModel != null && nextId.isNotEmpty) {
+          final resolvedEpoch =
+              readMeModelAuthEpoch(nextModel) ?? retryMeStartEpoch;
+          if (resolvedEpoch != http.authEpoch) {
+            return;
+          }
           meSub.close();
           if (shouldRotateSession && http.authEpoch == expectedHttpEpoch) {
             container
@@ -422,6 +570,27 @@ class _EmailLinkSheetState extends ConsumerState<EmailLinkSheet> {
             container.invalidate(favoritesRepositoryProvider);
             container.invalidate(favoritesNotifierProvider);
           }
+          if (dreamYogaSourceAccountId != null &&
+              dreamYogaSourceAccountId.isNotEmpty &&
+              nextId == dreamYogaSourceAccountId) {
+            unawaited(
+              container
+                  .read(dreamYogaLifecycleProvider)
+                  .cancelEmailRecoveryForSameAccount(
+                    sourceAccountId: dreamYogaSourceAccountId,
+                  )
+                  .catchError((_) {}),
+            );
+          }
+          unawaited(
+            container
+                .read(dreamYogaLifecycleProvider)
+                .onSessionConfirmed(
+                  currentAccountId: nextId,
+                  authEpoch: resolvedEpoch,
+                )
+                .then<void>((_) {}, onError: (_) {}),
+          );
         }
       });
     }

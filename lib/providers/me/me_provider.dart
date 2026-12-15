@@ -6,6 +6,7 @@ import 'package:medito/services/account/playback_account.dart';
 import 'package:medito/utils/stats_manager.dart';
 import 'package:medito/services/history/app_history_service.dart';
 import 'package:medito/services/network/http_api_service.dart';
+import 'package:medito/providers/network/http_api_service_provider.dart';
 import 'package:medito/providers/shared_preference/shared_preference_provider.dart';
 
 import '../../models/me/me_model.dart';
@@ -18,12 +19,39 @@ final _uuidPattern = RegExp(
   r'^[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}$',
 );
 
+/// Asocia cada respuesta de `/me` al `authEpoch` con el que inició la petición
+/// para evitar confirmar cuentas con respuestas rezagadas tras cambiar credenciales.
+final Expando<int> _meModelAuthEpochs = Expando<int>('meModelAuthEpoch');
+
+/// Devuelve el `authEpoch` con el que se originó [model], o `null` si proviene
+/// de un mock/constante sin etiqueta.
+int? readMeModelAuthEpoch(MeModel model) {
+  try {
+    return _meModelAuthEpochs[model];
+  } catch (_) {
+    return null;
+  }
+}
+
+MeModel _tagMeModelAuthEpoch(MeModel model, int epoch) {
+  final fresh = model.copyWith();
+  try {
+    _meModelAuthEpochs[fresh] = epoch;
+  } catch (_) {}
+  return fresh;
+}
+
 @Riverpod(keepAlive: true)
 Future<MeModel> me(Ref ref) async {
   AppLogger.d('ME_PROVIDER', 'me provider called');
   try {
     final authRepo = ref.read(authRepositorySyncProvider);
-    final http = HttpApiService();
+    HttpApiService http;
+    try {
+      http = ref.read(httpApiServiceProvider);
+    } catch (_) {
+      http = HttpApiService();
+    }
     final epoch = http.authEpoch;
     final currentUser = authRepo.currentUser;
     AppLogger.d('ME_PROVIDER', 'Has current auth user: ${currentUser != null}');
@@ -72,9 +100,10 @@ Future<MeModel> me(Ref ref) async {
           await authRepo.migrateEmailToStorage();
         }
 
-        return _uuidPattern.hasMatch(meData.id)
+        final resolved = _uuidPattern.hasMatch(meData.id)
             ? meData
             : meData.copyWith(id: '');
+        return _tagMeModelAuthEpoch(resolved, epoch);
       } catch (e) {
         AppLogger.e('ME_PROVIDER', 'Error fetching me data', e);
         // Fall through to check local state

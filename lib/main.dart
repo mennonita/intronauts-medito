@@ -17,6 +17,7 @@ import 'package:medito/l10n/app_localizations.dart';
 import 'package:medito/constants/http/http_constants.dart';
 import 'package:medito/constants/theme/app_theme.dart';
 import 'package:medito/providers/auth/auth_state_provider.dart';
+import 'package:medito/providers/dream_yoga/dream_yoga_providers.dart';
 import 'package:medito/providers/notification/reminder_provider.dart';
 import 'package:medito/providers/locale_provider.dart';
 import 'package:medito/providers/providers.dart';
@@ -47,6 +48,9 @@ import 'package:medito/utils/stats_updater.dart';
 import 'package:medito/views/splash_view.dart';
 import 'package:medito/services/network/http_api_service.dart';
 import 'package:medito/services/deep_link_service.dart';
+import 'package:medito/services/dream_yoga/dream_yoga_notifications_service.dart';
+import 'package:medito/services/reminders/reminder_launch_action.dart';
+import 'package:medito/views/dream_yoga/dream_yoga_hub_screen.dart';
 // ignore: depend_on_referenced_packages
 import 'package:device_preview/device_preview.dart';
 import 'package:medito/config/debug_options.dart';
@@ -261,7 +265,39 @@ class _ParentWidgetState extends ConsumerState<ParentWidget>
     super.initState();
     _setUpSystemUi();
     WidgetsBinding.instance.addObserver(this);
+    // Registra el manejador de toques de Yoga de los Sueños de forma incondicional
+    // al arranque (funciona con o sin Firebase y en cualquier orden de inicio).
+    ReminderLaunchAction.dreamYogaTapHandler = _onDreamYogaNotificationTap;
     unawaited(_recoverPreviousSession());
+  }
+
+  void _onDreamYogaNotificationTap(DreamYogaNotificationPayload payload) {
+    unawaited(_handleDreamYogaNotificationTap(payload));
+  }
+
+  Future<void> _handleDreamYogaNotificationTap(
+    DreamYogaNotificationPayload payload,
+  ) async {
+    if (!appReadyCompleter.isCompleted) {
+      try {
+        await appReadyCompleter.future.timeout(const Duration(seconds: 10));
+      } on TimeoutException {
+        AppLogger.w(
+          'DREAM_YOGA',
+          'Timed out waiting for appReady before Dream Yoga tap navigation',
+        );
+      }
+    }
+    if (!mounted) return;
+    final nav = navigatorKey.currentState;
+    final ctx = nav?.context;
+    await handleDreamYogaNotificationTap(
+      ref: ref,
+      payload: payload,
+      navigator: nav,
+      messenger: scaffoldMessengerKey.currentState,
+      l10n: ctx != null ? AppLocalizations.of(ctx) : null,
+    );
   }
 
   /// If a previous run was force-quit mid-session and sent no event, recover
@@ -340,6 +376,10 @@ class _ParentWidgetState extends ConsumerState<ParentWidget>
 
   @override
   void dispose() {
+    if (ReminderLaunchAction.dreamYogaTapHandler ==
+        _onDreamYogaNotificationTap) {
+      ReminderLaunchAction.dreamYogaTapHandler = null;
+    }
     _deepLinkService?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     // Close auth state stream controller to prevent memory leaks
@@ -367,6 +407,14 @@ class _ParentWidgetState extends ConsumerState<ParentWidget>
 
         // Initialize auth state listener to handle navigation on force logout
         ref.watch(authStateListenerProvider);
+        ref.watch(dreamYogaSessionGuardProvider);
+        ref.listen(meProvider, (previous, next) {
+          final prevId = previous?.value?.id.trim() ?? '';
+          final nextId = next.value?.id.trim() ?? '';
+          if (nextId.isNotEmpty && nextId != prevId) {
+            unawaited(syncDreamYogaLifecycle(ref));
+          }
+        });
 
         // Listen for auth state events that require navigation
         ref.listen<AsyncValue<AuthStateEvent>>(
@@ -456,6 +504,7 @@ class _ParentWidgetState extends ConsumerState<ParentWidget>
       if (!mounted) return;
     }
     ref.read(statsProvider.notifier).refresh();
+    unawaited(syncDreamYogaLifecycle(ref));
 
     // Diagnose token state for debug purposes
     _diagnoseSecurity();

@@ -11,6 +11,7 @@ import 'package:medito/views/account/email_link_sheet.dart';
 import 'package:medito/views/attention/attention_checkin_screen.dart';
 import 'package:medito/views/community/texts_list_view.dart';
 import 'package:medito/views/donation/contextual_donation_screen.dart';
+import 'package:medito/views/dream_yoga/dream_yoga_hub_screen.dart';
 import 'package:medito/views/home/widgets/header/home_header_widget.dart';
 import 'package:medito/views/journal/practice_journal_screen.dart';
 import 'package:medito/views/journeys/journeys_list_screen.dart';
@@ -62,6 +63,14 @@ class MoreTabView extends ConsumerWidget {
           title: l10n.moreJournalTitle,
           subtitle: l10n.moreJournalSubtitle,
           onTap: () => _push(context, const PracticeJournalScreen()),
+        ),
+      if (features.dreamYoga)
+        _MoreEntryTile(
+          key: const ValueKey('more_entry_dream_yoga'),
+          icon: Icons.nights_stay_outlined,
+          title: l10n.moreDreamYogaTitle,
+          subtitle: l10n.moreDreamYogaSubtitle,
+          onTap: () => _push(context, const DreamYogaHubScreen()),
         ),
       if (features.signals)
         _MoreEntryTile(
