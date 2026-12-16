@@ -17,6 +17,9 @@ import 'package:medito/mock/mock_http_api_service.dart';
 // Event bus or callback type for auth events
 typedef AuthStateCallback = void Function(AuthEvent event);
 
+// Listener invoked synchronously whenever HttpApiService increments its authEpoch.
+typedef AuthEpochListener = void Function(int epoch);
+
 // Auth events that can be emitted
 enum AuthEvent { forceLogout, recoverSession }
 
@@ -60,6 +63,7 @@ class HttpApiService {
 
   // List of callbacks to notify on auth events
   final List<AuthStateCallback> _authCallbacks = [];
+  final List<AuthEpochListener> _authEpochListeners = [];
 
   // Supplies an access token (setting the auth header as a side effect) when
   // a request is about to go out without one. Registered by the auth
@@ -82,6 +86,7 @@ class HttpApiService {
   // session's access token back on the header.
   int _authEpoch = 0;
   int get authEpoch => _authEpoch;
+  int get currentAuthEpoch => _authEpoch;
 
   // NOTE: The dependency on `package:medito/mock/...` above is INTENTIONAL.
   // `lib/mock/` is not test code — it's a shipped demo environment that lets
@@ -138,6 +143,27 @@ class HttpApiService {
     _authCallbacks.remove(callback);
   }
 
+  void addAuthEpochListener(AuthEpochListener listener) {
+    if (!_authEpochListeners.contains(listener)) {
+      _authEpochListeners.add(listener);
+    }
+  }
+
+  void removeAuthEpochListener(AuthEpochListener listener) {
+    _authEpochListeners.remove(listener);
+  }
+
+  void _notifyAuthEpochChanged() {
+    final epoch = _authEpoch;
+    for (final listener in List<AuthEpochListener>.of(_authEpochListeners)) {
+      try {
+        listener(epoch);
+      } catch (e) {
+        AppLogger.w('HTTP', 'Auth epoch listener failed: $e');
+      }
+    }
+  }
+
   // Notify listeners of auth events
   void _notifyAuthEvent(AuthEvent event) {
     for (final callback in _authCallbacks) {
@@ -149,6 +175,7 @@ class HttpApiService {
     if (epoch != _authEpoch) return;
     // El primer rechazo invalida la sesión antes de esperar el almacenamiento.
     _authEpoch++;
+    _notifyAuthEpochChanged();
     clearAuthHeader();
     _retryCount = 0;
     _tokenSupplyFailedAt = null;
@@ -215,6 +242,7 @@ class HttpApiService {
     } else {
       clearAuthHeader();
     }
+    _notifyAuthEpochChanged();
   }
 
   void setTokenSupplier(Future<void> Function() supplier) {
@@ -279,6 +307,7 @@ class HttpApiService {
     _refreshInFlight = null;
     _refreshInFlightEpoch = null;
     AuthApiService.bumpSessionEpoch();
+    _notifyAuthEpochChanged();
     await _authService.clearAuthTokens();
   }
 
@@ -334,6 +363,16 @@ class HttpApiService {
 
   Future<Map<String, dynamic>> patchRequest(String path, {dynamic body}) async =>
       _handleRequest(() async => _client.patchUrl(_buildUri(path)), body: body);
+
+  Future<Map<String, dynamic>> putRequest(
+    String endpoint, {
+    Map<String, dynamic>? body,
+    Map<String, String>? headers,
+  }) async => _handleRequest(
+    () async => _client.putUrl(_buildUri(endpoint)),
+    body: body,
+    headers: headers,
+  );
 
   Future<Map<String, dynamic>> postRequestWithTimeout(
     String path, {
@@ -405,6 +444,7 @@ class HttpApiService {
   Future<Map<String, dynamic>> _handleRequest(
     Future<HttpClientRequest> Function() requestBuilder, {
     dynamic body,
+    Map<String, String>? headers,
     Duration? timeout,
     void Function(dynamic staleBody)? onStaleSessionResponse,
   }) async {
@@ -418,6 +458,7 @@ class HttpApiService {
         throw const UnauthorizedError();
       }
       _headers.forEach(request.headers.set);
+      headers?.forEach(request.headers.set);
 
       AppLogger.d(
         'HTTP',
@@ -453,6 +494,7 @@ class HttpApiService {
           body,
           epoch,
           timeout,
+          headers: headers,
           onStaleSessionResponse: onStaleSessionResponse,
         );
         if (epoch != _authEpoch) {
@@ -530,7 +572,14 @@ class HttpApiService {
     };
     final socialNotFound =
         statusCode == HttpStatus.notFound && _isSocialRoute(uri);
-    if ((rejected.contains(statusCode) || socialNotFound) &&
+    final dreamYogaNotFound =
+        statusCode == HttpStatus.notFound && _isDreamYogaRoute(uri);
+    final accountEmailBadRequest =
+        statusCode == HttpStatus.badRequest && _isAccountEmailRoute(uri);
+    if ((rejected.contains(statusCode) ||
+            socialNotFound ||
+            dreamYogaNotFound ||
+            accountEmailBadRequest) &&
         content.isNotEmpty) {
       try {
         final decoded = jsonDecode(content);
@@ -567,6 +616,25 @@ class HttpApiService {
     final segments = uri.pathSegments;
     final index = segments.indexOf('community');
     return index >= 0 && index < segments.length - 1;
+  }
+
+  /// Rutas de Yoga de los Sueños (`.../dream-yoga/...`): conservan códigos 404
+  /// distintos como `feature_disabled`, `entry_not_found`, `prospective_day_not_found`
+  /// y `target_not_found`.
+  static bool _isDreamYogaRoute(Uri uri) {
+    return uri.pathSegments.contains('dream-yoga') ||
+        uri.path.contains('dream-yoga');
+  }
+
+  /// Rutas de vinculación/recuperación por correo (`.../account/link-email/...`):
+  /// conservan rechazos 400 con código estructurado como `invalid_otp`.
+  static bool _isAccountEmailRoute(Uri uri) {
+    final path = uri.path.toLowerCase();
+    return path.contains('/account/link-email/') ||
+        path.contains('/account/email/') ||
+        (uri.pathSegments.contains('account') &&
+            (uri.pathSegments.contains('link-email') ||
+                uri.pathSegments.contains('email')));
   }
 
   Future<(HttpClientResponse, String)> _readResponse(
@@ -638,6 +706,7 @@ class HttpApiService {
     dynamic body,
     int epoch,
     Duration? timeout, {
+    Map<String, String>? headers,
     void Function(dynamic staleBody)? onStaleSessionResponse,
   }) async {
     AppLogger.w(
@@ -696,6 +765,7 @@ class HttpApiService {
         throw const UnauthorizedError();
       }
       _headers.forEach(request.headers.set);
+      headers?.forEach(request.headers.set);
 
       if (body != null) {
         final encodedBody = jsonEncode(body);

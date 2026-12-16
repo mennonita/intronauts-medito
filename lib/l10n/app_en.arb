@@ -3508,5 +3508,290 @@
   "attentionHistoryEmpty": "No attention check-ins recorded yet.",
   "attentionLoadError": "We could not load attention check-ins.",
   "settingsHealthTitle": "Health (Apple Health / Health Connect)",
-  "settingsHealthSubtitle": "Sync your meditation minutes with your device health app"
+  "settingsHealthSubtitle": "Sync your meditation minutes with your device health app",
+  "moreDreamYogaTitle": "Dream Yoga",
+  "moreDreamYogaSubtitle": "Dream journal, daytime awareness & night ritual",
+  "dreamYogaTitle": "Dream Yoga",
+  "dreamYogaUnavailable": "Dream Yoga is not available for this account right now.",
+  "dreamYogaLaunchUnavailable": "This Dream Yoga reminder is no longer active or available.",
+  "dreamYogaSettingsTooltip": "Dream Yoga settings",
+  "dreamYogaTabWake": "Wake",
+  "dreamYogaTabDaytime": "Day",
+  "dreamYogaTabNight": "Night",
+  "dreamYogaTabPatterns": "Patterns",
+  "dreamYogaHeroWakeTitle": "Wake — Record your dream before moving",
+  "dreamYogaHeroWakeBody": "Stay still for a few breaths and capture images, feelings, or dream signs while they are fresh.",
+  "dreamYogaHeroWakeCta": "Record dream",
+  "dreamYogaHeroDaytimeTitle": "Day — Prospective memory & illusory nature",
+  "dreamYogaHeroDaytimeBody": "Pause through the day to recognize your 4 daily targets and notice the dreamlike quality of experience.",
+  "dreamYogaHeroDaytimeCta": "Open daytime practice",
+  "dreamYogaHeroNightTitle": "Night — Prepare your evening ritual",
+  "dreamYogaHeroNightBody": "Settle your posture, visualize clarity at the throat, and carry a calm lucid intention into sleep.",
+  "dreamYogaHeroNightCta": "Start night ritual",
+  "dreamYogaRecordDreamCta": "Record dream",
+  "dreamYogaLoadError": "We could not load Dream Yoga right now.",
+  "dreamYogaEmptyJournalTitle": "Your dream journal is empty",
+  "dreamYogaEmptyJournalBody": "Record even a brief fragment or note “No recall” each morning to build dream memory.",
+  "dreamYogaUntitledEntry": "Untitled dream",
+  "dreamYogaFilterAll": "All",
+  "dreamYogaFilterLucidityLabel": "Lucidity",
+  "dreamYogaFilterCategoryLabel": "Dream sign",
+  "dreamYogaLocalAudioBadge": "Local voice note",
+  "dreamYogaLoadMore": "Load more",
+  "dreamYogaDeleteEntryTooltip": "Delete dream entry",
+  "dreamYogaDeleteConfirmTitle": "Delete dream entry?",
+  "dreamYogaDeleteConfirmBody": "This will permanently delete the entry and any local voice note linked to it on this device.",
+  "dreamYogaDeleteConfirmAction": "Delete",
+  "dreamYogaEntryDeleted": "Dream entry deleted.",
+  "dreamYogaDeleteError": "We could not delete this entry. Your local note was kept.",
+  "dreamYogaSessionSyncing": "Confirming your account session. Try again in a moment.",
+  "dreamYogaRecallNone": "No recall",
+  "dreamYogaRecallFragment": "Fragment",
+  "dreamYogaRecallPartial": "Partial",
+  "dreamYogaRecallVivid": "Vivid",
+  "dreamYogaLucidityNonLucid": "Non-lucid",
+  "dreamYogaLucidityPreLucid": "Pre-lucid",
+  "dreamYogaLucidityLucid": "Lucid",
+  "dreamYogaLucidityClearLight": "Clear light",
+  "dreamYogaSignCatInnerAwareness": "Inner awareness",
+  "dreamYogaSignCatAction": "Action",
+  "dreamYogaSignCatForm": "Form",
+  "dreamYogaSignCatContext": "Context",
+  "dreamYogaStageRecall": "Recall",
+  "dreamYogaStageRecognition": "Recognition",
+  "dreamYogaStageStabilization": "Stabilization",
+  "dreamYogaStageTransformation": "Transformation",
+  "dreamYogaStageIllusoryEmptiness": "Illusory nature",
+  "dreamYogaStageClearLightSleep": "Clear light in deep sleep",
+  "dreamYogaCaptureModeText": "Text",
+  "dreamYogaCaptureModeDictation": "On-device dictation",
+  "dreamYogaCaptureModeAudioLocal": "Local voice note",
+  "dreamYogaCaptureTitleNew": "Wake dream capture",
+  "dreamYogaCaptureTitleEdit": "Edit dream entry",
+  "dreamYogaCapturePrivacyNote": "Private to you. Voice memos stay only on this device and are never uploaded.",
+  "dreamYogaDictateOnDevice": "Dictate (on device)",
+  "dreamYogaDictateStop": "Stop dictation",
+  "dreamYogaSttUnavailableNotice": "Local dictation is not available on this device; use the keyboard or a local voice note.",
+  "dreamYogaMicPermissionDenied": "Allow microphone access to use local voice capture.",
+  "dreamYogaVoiceNoteStart": "Local voice note",
+  "dreamYogaVoiceNoteStop": "Stop ({seconds} s)",
+  "@dreamYogaVoiceNoteStop": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaVoiceNoteReady": "Local voice note attached",
+  "dreamYogaVoiceNotePlay": "Play",
+  "dreamYogaVoiceNotePause": "Pause",
+  "dreamYogaVoiceNoteRemove": "Remove audio",
+  "dreamYogaFieldTitleLabel": "Title (optional)",
+  "dreamYogaFieldTitleHint": "Short anchor phrase...",
+  "dreamYogaFieldNarrativeLabel": "Dream narrative (optional)",
+  "dreamYogaFieldNarrativeHint": "Write images, sensations, or fragments...",
+  "dreamYogaSectionRecall": "Recall level",
+  "dreamYogaSectionLucidity": "Lucidity",
+  "dreamYogaSectionDreamSigns": "Dream signs (LaBerge)",
+  "dreamYogaDreamSignHint": "Add a recurring sign...",
+  "dreamYogaDreamSignAdd": "Add",
+  "dreamYogaDreamSignSuggestions": "Your frequent signs",
+  "dreamYogaSectionPracticeStage": "Contemplative stage (Wallace)",
+  "dreamYogaSectionContextToggles": "Practice context",
+  "dreamYogaToggleNightRitual": "Night ritual",
+  "dreamYogaToggleMild": "MILD intention",
+  "dreamYogaToggleWbtb": "WBTB",
+  "dreamYogaSaveEntryCta": "Save dream",
+  "dreamYogaEntrySaved": "Dream saved privately.",
+  "dreamYogaSaveError": "We could not save right now. Try again.",
+  "dreamYogaDaytimeCounterTitle": "Illusory nature",
+  "dreamYogaDaytimeChecksToday": "Illusory-nature pauses today: {count}",
+  "@dreamYogaDaytimeChecksToday": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaDaytimeCheckCta": "Is this a dream? (+1)",
+  "dreamYogaDaytimePauseTitle": "15-second contemplation pause",
+  "dreamYogaDaytimePauseStart": "Start 15 s pause",
+  "dreamYogaDaytimePauseRemaining": "{seconds} s remaining — rest in open awareness",
+  "@dreamYogaDaytimePauseRemaining": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaDaytimePauseDone": "Pause complete. Carry this clarity forward.",
+  "dreamYogaDaytimeNextPrompt": "Another cue",
+  "dreamYogaProspectiveTitle": "Prospective memory — 4 daily targets",
+  "dreamYogaProspectiveSubtitle": "Each time you notice one of today’s events, pause and ask whether you are dreaming.",
+  "dreamYogaTargetPending": "Pending",
+  "dreamYogaTargetHit": "Noticed it!",
+  "dreamYogaTargetMissed": "Missed",
+  "dreamYogaDaytimeRemindersCardTitle": "Daytime reminder window",
+  "dreamYogaDaytimeRemindersSummary": "{count} cues/day · {start}:00–{end}:00",
+  "@dreamYogaDaytimeRemindersSummary": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "start": {
+        "type": "int"
+      },
+      "end": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaDaytimeRemindersOff": "Daytime reminders are turned off",
+  "dreamYogaAdjustSettings": "Adjust",
+  "dreamYogaNightTabSummaryTitle": "Tonight’s contemplative ritual",
+  "dreamYogaNightTabSummaryBody": "Prepare sleeping-lion posture, throat visualization, MILD intention, and dedication in an ultra-dark amber view.",
+  "dreamYogaNightTabCompletedBadge": "Completed tonight",
+  "dreamYogaNightTabOpenCta": "Open night ritual",
+  "dreamYogaLinkedContentTitle": "Linked teachings & practices",
+  "dreamYogaLinkedAudiosLabel": "Guided audios",
+  "dreamYogaLinkedTextsLabel": "Sadhanas & study texts",
+  "dreamYogaLinkedJourneysLabel": "Guided journeys",
+  "dreamYogaNightScreenTitle": "Night ritual",
+  "dreamYogaNightWbtbBanner": "Optional WBTB awakening — stay calm, renew your lucid intention, and return gently to sleep.",
+  "dreamYogaNightStepTimerStart": "Soft timer ({seconds} s)",
+  "@dreamYogaNightStepTimerStart": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaNightStepTimerRunning": "{seconds} s remaining",
+  "@dreamYogaNightStepTimerRunning": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaNightStepTimerStop": "Stop",
+  "dreamYogaNightMildFocusLabel": "Dream sign for tonight’s MILD",
+  "dreamYogaNightMildFocusHint": "e.g. flying, familiar room, sudden emotion...",
+  "dreamYogaNightMildSuggestedHint": "Suggested from your recurring dream signs",
+  "dreamYogaNightMildAffirmationToggle": "MILD intention set: “Next time I am dreaming, I will remember I am dreaming.”",
+  "dreamYogaNightDedicationToggle": "Dedication of merit completed for the benefit of all beings",
+  "dreamYogaNightWbtbToggleTitle": "Optional WBTB wake-up tonight",
+  "dreamYogaNightWbtbToggleSubtitle": "Single-night local reminder on this device after {hours} h {minutes} min.",
+  "@dreamYogaNightWbtbToggleSubtitle": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaNightSaveCta": "Save tonight’s ritual",
+  "dreamYogaNightSaved": "Tonight’s ritual saved.",
+  "dreamYogaNightSavedWbtbArmed": "Ritual saved and tonight’s local WBTB reminder armed.",
+  "dreamYogaWbtbConsentTitle": "Sleep care & optional WBTB",
+  "dreamYogaWbtbConsentDisclosure": "This schedules a single-night, device-local reminder only. It does not detect sleep stages or REM. You can turn it off at any time.",
+  "dreamYogaWbtbConsentAccept": "I understand and opt in",
+  "dreamYogaPatternsPrivacyNote": "100% private — only you can see your dream patterns and statistics.",
+  "dreamYogaPatternsWindowDays": "{days} days",
+  "@dreamYogaPatternsWindowDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaMetricRecallRate": "Recall rate",
+  "dreamYogaMetricRecallDetail": "{recalled} of {total} entries",
+  "@dreamYogaMetricRecallDetail": {
+    "placeholders": {
+      "recalled": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaMetricStreak": "Recall streak",
+  "dreamYogaMetricStreakDays": "{days, plural, =1{1 day} other{{days} days}}",
+  "@dreamYogaMetricStreakDays": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaMetricLucid": "Lucid & clear light",
+  "dreamYogaMetricPreLucidDetail": "{count} pre-lucid",
+  "@dreamYogaMetricPreLucidDetail": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaMetricProspective": "Prospective memory",
+  "dreamYogaMetricProspectiveDetail": "{hits} of {total} targets",
+  "@dreamYogaMetricProspectiveDetail": {
+    "placeholders": {
+      "hits": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaMetricDaytimeChecks": "Illusory pauses",
+  "dreamYogaPatternsCategoriesTitle": "Dream sign categories (LaBerge)",
+  "dreamYogaPatternsTopSignsTitle": "Most frequent dream signs",
+  "dreamYogaPatternsTopSignsEmpty": "Add dream signs to your entries to discover recurring patterns.",
+  "dreamYogaPatternsUseForMild": "Use for my MILD",
+  "dreamYogaPatternsStagesTitle": "Contemplative stages (Wallace)",
+  "dreamYogaSettingsTitle": "Dream Yoga settings",
+  "dreamYogaSettingsDaytimeSection": "Daytime awareness reminders",
+  "dreamYogaSettingsDaytimeEnabled": "Enable daytime illusory-nature cues",
+  "dreamYogaSettingsFrequency": "Daily cues: {count}",
+  "@dreamYogaSettingsFrequency": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaSettingsStartHour": "Window start",
+  "dreamYogaSettingsEndHour": "Window end",
+  "dreamYogaSettingsDailyRemindersSection": "Wake & evening reminders",
+  "dreamYogaSettingsMorningReminder": "Morning capture reminder",
+  "dreamYogaSettingsNightReminder": "Night ritual reminder",
+  "dreamYogaSettingsNotSet": "Not set",
+  "dreamYogaSettingsClearTime": "Turn off",
+  "dreamYogaSettingsExperienceSection": "Night comfort & capture",
+  "dreamYogaSettingsUltraDarkTitle": "Ultra-dark amber mode",
+  "dreamYogaSettingsUltraDarkSubtitle": "Uses deep amber tones for wake capture and night ritual to protect your rest.",
+  "dreamYogaSettingsPreferredCapture": "Preferred capture mode",
+  "dreamYogaSettingsWbtbSection": "Optional WBTB awakening",
+  "dreamYogaSettingsWbtbOptIn": "Allow optional WBTB reminder",
+  "dreamYogaSettingsWbtbOptInSubtitle": "Off by default. Armed only per night from the night ritual.",
+  "dreamYogaSettingsWbtbDelay": "Delay after bedtime: {hours} h {minutes} min",
+  "@dreamYogaSettingsWbtbDelay": {
+    "placeholders": {
+      "hours": {
+        "type": "int"
+      },
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "dreamYogaSettingsSaveCta": "Save settings",
+  "dreamYogaSettingsSaved": "Dream Yoga settings saved.",
+  "dreamYogaSettingsWindowError": "End hour must be later than start hour."
 }

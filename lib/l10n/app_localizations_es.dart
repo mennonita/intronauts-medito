@@ -5499,4 +5499,593 @@ class AppLocalizationsEs extends AppLocalizations {
   @override
   String get settingsHealthSubtitle =>
       'Sincroniza tus minutos de meditación con la app de salud del dispositivo';
+
+  @override
+  String get moreDreamYogaTitle => 'Yoga de los Sueños';
+
+  @override
+  String get moreDreamYogaSubtitle =>
+      'Diario onírico, conciencia diurna y ritual nocturno';
+
+  @override
+  String get dreamYogaTitle => 'Yoga de los Sueños';
+
+  @override
+  String get dreamYogaUnavailable =>
+      'Yoga de los Sueños no está disponible para esta cuenta en este momento.';
+
+  @override
+  String get dreamYogaLaunchUnavailable =>
+      'Este recordatorio de Yoga de los Sueños ya no está activo o disponible.';
+
+  @override
+  String get dreamYogaSettingsTooltip => 'Ajustes de Yoga de los Sueños';
+
+  @override
+  String get dreamYogaTabWake => 'Despertar';
+
+  @override
+  String get dreamYogaTabDaytime => 'Día';
+
+  @override
+  String get dreamYogaTabNight => 'Noche';
+
+  @override
+  String get dreamYogaTabPatterns => 'Patrones';
+
+  @override
+  String get dreamYogaHeroWakeTitle =>
+      'Despertar — Registra tu sueño antes de moverte';
+
+  @override
+  String get dreamYogaHeroWakeBody =>
+      'Quédate inmóvil unas respiraciones y anota imágenes, sensaciones o signos oníricos mientras siguen frescos.';
+
+  @override
+  String get dreamYogaHeroWakeCta => 'Registrar sueño';
+
+  @override
+  String get dreamYogaHeroDaytimeTitle =>
+      'Día — Memoria prospectiva y naturaleza ilusoria';
+
+  @override
+  String get dreamYogaHeroDaytimeBody =>
+      'Haz pausas durante el día para reconocer tus 4 objetivos y notar la naturaleza ilusoria de la experiencia.';
+
+  @override
+  String get dreamYogaHeroDaytimeCta => 'Ir a práctica diurna';
+
+  @override
+  String get dreamYogaHeroNightTitle => 'Noche — Prepara tu ritual nocturno';
+
+  @override
+  String get dreamYogaHeroNightBody =>
+      'Acomoda tu postura del león durmiente, visualiza claridad en la garganta y lleva una intención lúcida serena al descanso.';
+
+  @override
+  String get dreamYogaHeroNightCta => 'Iniciar ritual nocturno';
+
+  @override
+  String get dreamYogaRecordDreamCta => 'Registrar sueño';
+
+  @override
+  String get dreamYogaLoadError =>
+      'No pudimos cargar Yoga de los Sueños en este momento.';
+
+  @override
+  String get dreamYogaEmptyJournalTitle => 'Tu diario onírico está vacío';
+
+  @override
+  String get dreamYogaEmptyJournalBody =>
+      'Anota aunque sea un fragmento breve o registra «Sin recuerdo» cada mañana para fortalecer tu memoria onírica.';
+
+  @override
+  String get dreamYogaUntitledEntry => 'Sueño sin título';
+
+  @override
+  String get dreamYogaFilterAll => 'Todos';
+
+  @override
+  String get dreamYogaFilterLucidityLabel => 'Lucidez';
+
+  @override
+  String get dreamYogaFilterCategoryLabel => 'Signo onírico';
+
+  @override
+  String get dreamYogaLocalAudioBadge => 'Nota de voz local';
+
+  @override
+  String get dreamYogaLoadMore => 'Cargar más';
+
+  @override
+  String get dreamYogaDeleteEntryTooltip => 'Eliminar registro de sueño';
+
+  @override
+  String get dreamYogaDeleteConfirmTitle => '¿Eliminar este sueño?';
+
+  @override
+  String get dreamYogaDeleteConfirmBody =>
+      'Se eliminará de forma permanente este registro y cualquier nota de voz local asociada en este dispositivo.';
+
+  @override
+  String get dreamYogaDeleteConfirmAction => 'Eliminar';
+
+  @override
+  String get dreamYogaEntryDeleted => 'Registro de sueño eliminado.';
+
+  @override
+  String get dreamYogaDeleteError =>
+      'No pudimos eliminar este registro. Tu nota local se conservó.';
+
+  @override
+  String get dreamYogaSessionSyncing =>
+      'Confirmando tu sesión de cuenta. Intenta en un momento.';
+
+  @override
+  String get dreamYogaRecallNone => 'Sin recuerdo';
+
+  @override
+  String get dreamYogaRecallFragment => 'Fragmento';
+
+  @override
+  String get dreamYogaRecallPartial => 'Parcial';
+
+  @override
+  String get dreamYogaRecallVivid => 'Vívido';
+
+  @override
+  String get dreamYogaLucidityNonLucid => 'No lúcido';
+
+  @override
+  String get dreamYogaLucidityPreLucid => 'Semi-lúcido';
+
+  @override
+  String get dreamYogaLucidityLucid => 'Lúcido';
+
+  @override
+  String get dreamYogaLucidityClearLight => 'Luz clara';
+
+  @override
+  String get dreamYogaSignCatInnerAwareness => 'Conciencia interna';
+
+  @override
+  String get dreamYogaSignCatAction => 'Acción';
+
+  @override
+  String get dreamYogaSignCatForm => 'Forma';
+
+  @override
+  String get dreamYogaSignCatContext => 'Contexto';
+
+  @override
+  String get dreamYogaStageRecall => 'Recuerdo';
+
+  @override
+  String get dreamYogaStageRecognition => 'Reconocimiento';
+
+  @override
+  String get dreamYogaStageStabilization => 'Estabilización';
+
+  @override
+  String get dreamYogaStageTransformation => 'Transformación';
+
+  @override
+  String get dreamYogaStageIllusoryEmptiness => 'Naturaleza ilusoria';
+
+  @override
+  String get dreamYogaStageClearLightSleep => 'Luz clara en sueño profundo';
+
+  @override
+  String get dreamYogaCaptureModeText => 'Texto';
+
+  @override
+  String get dreamYogaCaptureModeDictation => 'Dictado en dispositivo';
+
+  @override
+  String get dreamYogaCaptureModeAudioLocal => 'Nota de voz local';
+
+  @override
+  String get dreamYogaCaptureTitleNew => 'Registro al despertar';
+
+  @override
+  String get dreamYogaCaptureTitleEdit => 'Editar registro de sueño';
+
+  @override
+  String get dreamYogaCapturePrivacyNote =>
+      'Solo visible para ti. Las notas de voz se quedan únicamente en este dispositivo y nunca se suben.';
+
+  @override
+  String get dreamYogaDictateOnDevice => 'Dictar (en dispositivo)';
+
+  @override
+  String get dreamYogaDictateStop => 'Detener dictado';
+
+  @override
+  String get dreamYogaSttUnavailableNotice =>
+      'Dictado local no disponible en este dispositivo; usa el teclado o nota de voz local.';
+
+  @override
+  String get dreamYogaMicPermissionDenied =>
+      'Permite el acceso al micrófono para usar la captura de voz local.';
+
+  @override
+  String get dreamYogaVoiceNoteStart => 'Nota de voz local';
+
+  @override
+  String dreamYogaVoiceNoteStop(int seconds) {
+    return 'Detener ($seconds s)';
+  }
+
+  @override
+  String get dreamYogaVoiceNoteReady => 'Nota de voz local adjunta';
+
+  @override
+  String get dreamYogaVoiceNotePlay => 'Reproducir';
+
+  @override
+  String get dreamYogaVoiceNotePause => 'Pausar';
+
+  @override
+  String get dreamYogaVoiceNoteRemove => 'Quitar audio';
+
+  @override
+  String get dreamYogaFieldTitleLabel => 'Título (opcional)';
+
+  @override
+  String get dreamYogaFieldTitleHint => 'Una frase breve para recordarlo...';
+
+  @override
+  String get dreamYogaFieldNarrativeLabel => 'Relato del sueño (opcional)';
+
+  @override
+  String get dreamYogaFieldNarrativeHint =>
+      'Escribe imágenes, sensaciones o fragmentos...';
+
+  @override
+  String get dreamYogaSectionRecall => 'Nivel de recuerdo';
+
+  @override
+  String get dreamYogaSectionLucidity => 'Lucidez';
+
+  @override
+  String get dreamYogaSectionDreamSigns => 'Signos oníricos (LaBerge)';
+
+  @override
+  String get dreamYogaDreamSignHint => 'Agrega un signo onírico...';
+
+  @override
+  String get dreamYogaDreamSignAdd => 'Agregar';
+
+  @override
+  String get dreamYogaDreamSignSuggestions => 'Tus signos frecuentes';
+
+  @override
+  String get dreamYogaSectionPracticeStage => 'Etapa contemplativa (Wallace)';
+
+  @override
+  String get dreamYogaSectionContextToggles => 'Contexto de práctica';
+
+  @override
+  String get dreamYogaToggleNightRitual => 'Ritual nocturno';
+
+  @override
+  String get dreamYogaToggleMild => 'Intención MILD';
+
+  @override
+  String get dreamYogaToggleWbtb => 'WBTB';
+
+  @override
+  String get dreamYogaSaveEntryCta => 'Guardar sueño';
+
+  @override
+  String get dreamYogaEntrySaved => 'Sueño guardado en privado.';
+
+  @override
+  String get dreamYogaSaveError =>
+      'No pudimos guardar en este momento. Intenta de nuevo.';
+
+  @override
+  String get dreamYogaDaytimeCounterTitle => 'Naturaleza ilusoria';
+
+  @override
+  String dreamYogaDaytimeChecksToday(int count) {
+    return 'Pausas de naturaleza ilusoria hoy: $count';
+  }
+
+  @override
+  String get dreamYogaDaytimeCheckCta => '¿Es esto un sueño? (+1)';
+
+  @override
+  String get dreamYogaDaytimePauseTitle => 'Pausa contemplativa de 15 segundos';
+
+  @override
+  String get dreamYogaDaytimePauseStart => 'Iniciar pausa de 15 s';
+
+  @override
+  String dreamYogaDaytimePauseRemaining(int seconds) {
+    return '$seconds s restantes — descansa en presencia abierta';
+  }
+
+  @override
+  String get dreamYogaDaytimePauseDone =>
+      'Pausa completa. Lleva esta claridad contigo.';
+
+  @override
+  String get dreamYogaDaytimeNextPrompt => 'Otro recordatorio';
+
+  @override
+  String get dreamYogaProspectiveTitle =>
+      'Memoria prospectiva — 4 objetivos de hoy';
+
+  @override
+  String get dreamYogaProspectiveSubtitle =>
+      'Cada vez que notes uno de los eventos de hoy, haz una pausa y pregúntate si estás soñando.';
+
+  @override
+  String get dreamYogaTargetPending => 'Pendiente';
+
+  @override
+  String get dreamYogaTargetHit => '¡Lo noté!';
+
+  @override
+  String get dreamYogaTargetMissed => 'Se pasó';
+
+  @override
+  String get dreamYogaDaytimeRemindersCardTitle =>
+      'Ventana de recordatorios diurnos';
+
+  @override
+  String dreamYogaDaytimeRemindersSummary(int count, int start, int end) {
+    return '$count avisos/día · $start:00–$end:00';
+  }
+
+  @override
+  String get dreamYogaDaytimeRemindersOff =>
+      'Los recordatorios diurnos están desactivados';
+
+  @override
+  String get dreamYogaAdjustSettings => 'Ajustar';
+
+  @override
+  String get dreamYogaNightTabSummaryTitle => 'Ritual nocturno de hoy';
+
+  @override
+  String get dreamYogaNightTabSummaryBody =>
+      'Prepara la postura del león durmiente, visualización en la garganta, intención MILD y dedicación de mérito en modo ultra-oscuro sin luz azul.';
+
+  @override
+  String get dreamYogaNightTabCompletedBadge => 'Completado esta noche';
+
+  @override
+  String get dreamYogaNightTabOpenCta => 'Abrir ritual nocturno';
+
+  @override
+  String get dreamYogaLinkedContentTitle => 'Enseñanzas vinculadas';
+
+  @override
+  String get dreamYogaLinkedAudiosLabel => 'Audios guiados';
+
+  @override
+  String get dreamYogaLinkedTextsLabel => 'Sadhanas y textos';
+
+  @override
+  String get dreamYogaLinkedJourneysLabel => 'Rutas guiadas';
+
+  @override
+  String get dreamYogaNightScreenTitle => 'Ritual nocturno';
+
+  @override
+  String get dreamYogaNightWbtbBanner =>
+      'Despertar opcional WBTB — mantén la calma, renueva tu intención lúcida y vuelve con suavidad al descanso.';
+
+  @override
+  String dreamYogaNightStepTimerStart(int seconds) {
+    return 'Temporizador suave ($seconds s)';
+  }
+
+  @override
+  String dreamYogaNightStepTimerRunning(int seconds) {
+    return '$seconds s restantes';
+  }
+
+  @override
+  String get dreamYogaNightStepTimerStop => 'Detener';
+
+  @override
+  String get dreamYogaNightMildFocusLabel =>
+      'Signo onírico para tu MILD de hoy';
+
+  @override
+  String get dreamYogaNightMildFocusHint =>
+      'Ej. volar, lugar conocido, emoción súbita...';
+
+  @override
+  String get dreamYogaNightMildSuggestedHint =>
+      'Sugerido a partir de tus signos oníricos frecuentes';
+
+  @override
+  String get dreamYogaNightMildAffirmationToggle =>
+      'Intención MILD establecida: «La próxima vez que sueñe, recordaré que estoy soñando».';
+
+  @override
+  String get dreamYogaNightDedicationToggle =>
+      'Dedicación de mérito realizada por el beneficio de todos los seres';
+
+  @override
+  String get dreamYogaNightWbtbToggleTitle =>
+      'Despertar opcional WBTB esta noche';
+
+  @override
+  String dreamYogaNightWbtbToggleSubtitle(int hours, int minutes) {
+    return 'Recordatorio local de una sola noche en este dispositivo tras $hours h $minutes min.';
+  }
+
+  @override
+  String get dreamYogaNightSaveCta => 'Guardar ritual de esta noche';
+
+  @override
+  String get dreamYogaNightSaved => 'Ritual de esta noche guardado.';
+
+  @override
+  String get dreamYogaNightSavedWbtbArmed =>
+      'Ritual guardado y recordatorio local WBTB armado solo para esta noche.';
+
+  @override
+  String get dreamYogaWbtbConsentTitle =>
+      'Cuidado del sueño y despertar opcional WBTB';
+
+  @override
+  String get dreamYogaWbtbConsentDisclosure =>
+      'Esto programa un recordatorio local de una sola noche únicamente en este dispositivo. No detecta fases del sueño ni REM. Puedes desactivarlo cuando quieras.';
+
+  @override
+  String get dreamYogaWbtbConsentAccept => 'Entiendo y acepto activar';
+
+  @override
+  String get dreamYogaPatternsPrivacyNote =>
+      '100 % privado — solo tú puedes ver tus patrones y estadísticas oníricas.';
+
+  @override
+  String dreamYogaPatternsWindowDays(int days) {
+    return '$days días';
+  }
+
+  @override
+  String get dreamYogaMetricRecallRate => 'Tasa de recuerdo';
+
+  @override
+  String dreamYogaMetricRecallDetail(int recalled, int total) {
+    return '$recalled de $total registros';
+  }
+
+  @override
+  String get dreamYogaMetricStreak => 'Racha de recuerdo';
+
+  @override
+  String dreamYogaMetricStreakDays(int days) {
+    String _temp0 = intl.Intl.pluralLogic(
+      days,
+      locale: localeName,
+      other: '$days días',
+      one: '1 día',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String get dreamYogaMetricLucid => 'Lúcidos y luz clara';
+
+  @override
+  String dreamYogaMetricPreLucidDetail(int count) {
+    return '$count semi-lúcidos';
+  }
+
+  @override
+  String get dreamYogaMetricProspective => 'Memoria prospectiva';
+
+  @override
+  String dreamYogaMetricProspectiveDetail(int hits, int total) {
+    return '$hits de $total objetivos';
+  }
+
+  @override
+  String get dreamYogaMetricDaytimeChecks => 'Pausas ilusorias';
+
+  @override
+  String get dreamYogaPatternsCategoriesTitle =>
+      'Categorías de signos oníricos (LaBerge)';
+
+  @override
+  String get dreamYogaPatternsTopSignsTitle => 'Signos oníricos frecuentes';
+
+  @override
+  String get dreamYogaPatternsTopSignsEmpty =>
+      'Agrega signos oníricos a tus registros para descubrir tus patrones recurrentes.';
+
+  @override
+  String get dreamYogaPatternsUseForMild => 'Usar en mi MILD';
+
+  @override
+  String get dreamYogaPatternsStagesTitle => 'Etapas contemplativas (Wallace)';
+
+  @override
+  String get dreamYogaSettingsTitle => 'Ajustes de Yoga de los Sueños';
+
+  @override
+  String get dreamYogaSettingsDaytimeSection => 'Recordatorios diurnos';
+
+  @override
+  String get dreamYogaSettingsDaytimeEnabled =>
+      'Activar recordatorios de naturaleza ilusoria';
+
+  @override
+  String dreamYogaSettingsFrequency(int count) {
+    return 'Frecuencia diaria: $count';
+  }
+
+  @override
+  String get dreamYogaSettingsStartHour => 'Hora de inicio';
+
+  @override
+  String get dreamYogaSettingsEndHour => 'Hora de fin';
+
+  @override
+  String get dreamYogaSettingsDailyRemindersSection =>
+      'Recordatorios de mañana y noche';
+
+  @override
+  String get dreamYogaSettingsMorningReminder =>
+      'Recordatorio matutino de diario';
+
+  @override
+  String get dreamYogaSettingsNightReminder =>
+      'Recordatorio de ritual nocturno';
+
+  @override
+  String get dreamYogaSettingsNotSet => 'Desactivado';
+
+  @override
+  String get dreamYogaSettingsClearTime => 'Quitar';
+
+  @override
+  String get dreamYogaSettingsExperienceSection =>
+      'Descanso nocturno y captura';
+
+  @override
+  String get dreamYogaSettingsUltraDarkTitle =>
+      'Modo ultra-oscuro sin luz azul';
+
+  @override
+  String get dreamYogaSettingsUltraDarkSubtitle =>
+      'Usa tonos ámbar oscuros al despertar y en el ritual nocturno para cuidar tu descanso.';
+
+  @override
+  String get dreamYogaSettingsPreferredCapture => 'Modo de captura preferido';
+
+  @override
+  String get dreamYogaSettingsWbtbSection => 'Despertar opcional WBTB';
+
+  @override
+  String get dreamYogaSettingsWbtbOptIn =>
+      'Permitir recordatorio opcional WBTB';
+
+  @override
+  String get dreamYogaSettingsWbtbOptInSubtitle =>
+      'Desactivado por defecto. Se arma únicamente por noche desde el ritual nocturno.';
+
+  @override
+  String dreamYogaSettingsWbtbDelay(int hours, int minutes) {
+    return 'Tiempo tras acostarte: $hours h $minutes min';
+  }
+
+  @override
+  String get dreamYogaSettingsSaveCta => 'Guardar ajustes';
+
+  @override
+  String get dreamYogaSettingsSaved =>
+      'Ajustes de Yoga de los Sueños guardados.';
+
+  @override
+  String get dreamYogaSettingsWindowError =>
+      'La hora de fin debe ser posterior a la hora de inicio.';
 }

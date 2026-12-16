@@ -9367,6 +9367,1020 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Sync your meditation minutes with your device health app'**
   String get settingsHealthSubtitle;
+
+  /// No description provided for @moreDreamYogaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream Yoga'**
+  String get moreDreamYogaTitle;
+
+  /// No description provided for @moreDreamYogaSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream journal, daytime awareness & night ritual'**
+  String get moreDreamYogaSubtitle;
+
+  /// No description provided for @dreamYogaTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream Yoga'**
+  String get dreamYogaTitle;
+
+  /// No description provided for @dreamYogaUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream Yoga is not available for this account right now.'**
+  String get dreamYogaUnavailable;
+
+  /// No description provided for @dreamYogaLaunchUnavailable.
+  ///
+  /// In en, this message translates to:
+  /// **'This Dream Yoga reminder is no longer active or available.'**
+  String get dreamYogaLaunchUnavailable;
+
+  /// No description provided for @dreamYogaSettingsTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream Yoga settings'**
+  String get dreamYogaSettingsTooltip;
+
+  /// No description provided for @dreamYogaTabWake.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake'**
+  String get dreamYogaTabWake;
+
+  /// No description provided for @dreamYogaTabDaytime.
+  ///
+  /// In en, this message translates to:
+  /// **'Day'**
+  String get dreamYogaTabDaytime;
+
+  /// No description provided for @dreamYogaTabNight.
+  ///
+  /// In en, this message translates to:
+  /// **'Night'**
+  String get dreamYogaTabNight;
+
+  /// No description provided for @dreamYogaTabPatterns.
+  ///
+  /// In en, this message translates to:
+  /// **'Patterns'**
+  String get dreamYogaTabPatterns;
+
+  /// No description provided for @dreamYogaHeroWakeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake — Record your dream before moving'**
+  String get dreamYogaHeroWakeTitle;
+
+  /// No description provided for @dreamYogaHeroWakeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Stay still for a few breaths and capture images, feelings, or dream signs while they are fresh.'**
+  String get dreamYogaHeroWakeBody;
+
+  /// No description provided for @dreamYogaHeroWakeCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Record dream'**
+  String get dreamYogaHeroWakeCta;
+
+  /// No description provided for @dreamYogaHeroDaytimeTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Day — Prospective memory & illusory nature'**
+  String get dreamYogaHeroDaytimeTitle;
+
+  /// No description provided for @dreamYogaHeroDaytimeBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause through the day to recognize your 4 daily targets and notice the dreamlike quality of experience.'**
+  String get dreamYogaHeroDaytimeBody;
+
+  /// No description provided for @dreamYogaHeroDaytimeCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Open daytime practice'**
+  String get dreamYogaHeroDaytimeCta;
+
+  /// No description provided for @dreamYogaHeroNightTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Night — Prepare your evening ritual'**
+  String get dreamYogaHeroNightTitle;
+
+  /// No description provided for @dreamYogaHeroNightBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Settle your posture, visualize clarity at the throat, and carry a calm lucid intention into sleep.'**
+  String get dreamYogaHeroNightBody;
+
+  /// No description provided for @dreamYogaHeroNightCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Start night ritual'**
+  String get dreamYogaHeroNightCta;
+
+  /// No description provided for @dreamYogaRecordDreamCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Record dream'**
+  String get dreamYogaRecordDreamCta;
+
+  /// No description provided for @dreamYogaLoadError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not load Dream Yoga right now.'**
+  String get dreamYogaLoadError;
+
+  /// No description provided for @dreamYogaEmptyJournalTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Your dream journal is empty'**
+  String get dreamYogaEmptyJournalTitle;
+
+  /// No description provided for @dreamYogaEmptyJournalBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Record even a brief fragment or note “No recall” each morning to build dream memory.'**
+  String get dreamYogaEmptyJournalBody;
+
+  /// No description provided for @dreamYogaUntitledEntry.
+  ///
+  /// In en, this message translates to:
+  /// **'Untitled dream'**
+  String get dreamYogaUntitledEntry;
+
+  /// No description provided for @dreamYogaFilterAll.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get dreamYogaFilterAll;
+
+  /// No description provided for @dreamYogaFilterLucidityLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Lucidity'**
+  String get dreamYogaFilterLucidityLabel;
+
+  /// No description provided for @dreamYogaFilterCategoryLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream sign'**
+  String get dreamYogaFilterCategoryLabel;
+
+  /// No description provided for @dreamYogaLocalAudioBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Local voice note'**
+  String get dreamYogaLocalAudioBadge;
+
+  /// No description provided for @dreamYogaLoadMore.
+  ///
+  /// In en, this message translates to:
+  /// **'Load more'**
+  String get dreamYogaLoadMore;
+
+  /// No description provided for @dreamYogaDeleteEntryTooltip.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete dream entry'**
+  String get dreamYogaDeleteEntryTooltip;
+
+  /// No description provided for @dreamYogaDeleteConfirmTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete dream entry?'**
+  String get dreamYogaDeleteConfirmTitle;
+
+  /// No description provided for @dreamYogaDeleteConfirmBody.
+  ///
+  /// In en, this message translates to:
+  /// **'This will permanently delete the entry and any local voice note linked to it on this device.'**
+  String get dreamYogaDeleteConfirmBody;
+
+  /// No description provided for @dreamYogaDeleteConfirmAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete'**
+  String get dreamYogaDeleteConfirmAction;
+
+  /// No description provided for @dreamYogaEntryDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream entry deleted.'**
+  String get dreamYogaEntryDeleted;
+
+  /// No description provided for @dreamYogaDeleteError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not delete this entry. Your local note was kept.'**
+  String get dreamYogaDeleteError;
+
+  /// No description provided for @dreamYogaSessionSyncing.
+  ///
+  /// In en, this message translates to:
+  /// **'Confirming your account session. Try again in a moment.'**
+  String get dreamYogaSessionSyncing;
+
+  /// No description provided for @dreamYogaRecallNone.
+  ///
+  /// In en, this message translates to:
+  /// **'No recall'**
+  String get dreamYogaRecallNone;
+
+  /// No description provided for @dreamYogaRecallFragment.
+  ///
+  /// In en, this message translates to:
+  /// **'Fragment'**
+  String get dreamYogaRecallFragment;
+
+  /// No description provided for @dreamYogaRecallPartial.
+  ///
+  /// In en, this message translates to:
+  /// **'Partial'**
+  String get dreamYogaRecallPartial;
+
+  /// No description provided for @dreamYogaRecallVivid.
+  ///
+  /// In en, this message translates to:
+  /// **'Vivid'**
+  String get dreamYogaRecallVivid;
+
+  /// No description provided for @dreamYogaLucidityNonLucid.
+  ///
+  /// In en, this message translates to:
+  /// **'Non-lucid'**
+  String get dreamYogaLucidityNonLucid;
+
+  /// No description provided for @dreamYogaLucidityPreLucid.
+  ///
+  /// In en, this message translates to:
+  /// **'Pre-lucid'**
+  String get dreamYogaLucidityPreLucid;
+
+  /// No description provided for @dreamYogaLucidityLucid.
+  ///
+  /// In en, this message translates to:
+  /// **'Lucid'**
+  String get dreamYogaLucidityLucid;
+
+  /// No description provided for @dreamYogaLucidityClearLight.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear light'**
+  String get dreamYogaLucidityClearLight;
+
+  /// No description provided for @dreamYogaSignCatInnerAwareness.
+  ///
+  /// In en, this message translates to:
+  /// **'Inner awareness'**
+  String get dreamYogaSignCatInnerAwareness;
+
+  /// No description provided for @dreamYogaSignCatAction.
+  ///
+  /// In en, this message translates to:
+  /// **'Action'**
+  String get dreamYogaSignCatAction;
+
+  /// No description provided for @dreamYogaSignCatForm.
+  ///
+  /// In en, this message translates to:
+  /// **'Form'**
+  String get dreamYogaSignCatForm;
+
+  /// No description provided for @dreamYogaSignCatContext.
+  ///
+  /// In en, this message translates to:
+  /// **'Context'**
+  String get dreamYogaSignCatContext;
+
+  /// No description provided for @dreamYogaStageRecall.
+  ///
+  /// In en, this message translates to:
+  /// **'Recall'**
+  String get dreamYogaStageRecall;
+
+  /// No description provided for @dreamYogaStageRecognition.
+  ///
+  /// In en, this message translates to:
+  /// **'Recognition'**
+  String get dreamYogaStageRecognition;
+
+  /// No description provided for @dreamYogaStageStabilization.
+  ///
+  /// In en, this message translates to:
+  /// **'Stabilization'**
+  String get dreamYogaStageStabilization;
+
+  /// No description provided for @dreamYogaStageTransformation.
+  ///
+  /// In en, this message translates to:
+  /// **'Transformation'**
+  String get dreamYogaStageTransformation;
+
+  /// No description provided for @dreamYogaStageIllusoryEmptiness.
+  ///
+  /// In en, this message translates to:
+  /// **'Illusory nature'**
+  String get dreamYogaStageIllusoryEmptiness;
+
+  /// No description provided for @dreamYogaStageClearLightSleep.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear light in deep sleep'**
+  String get dreamYogaStageClearLightSleep;
+
+  /// No description provided for @dreamYogaCaptureModeText.
+  ///
+  /// In en, this message translates to:
+  /// **'Text'**
+  String get dreamYogaCaptureModeText;
+
+  /// No description provided for @dreamYogaCaptureModeDictation.
+  ///
+  /// In en, this message translates to:
+  /// **'On-device dictation'**
+  String get dreamYogaCaptureModeDictation;
+
+  /// No description provided for @dreamYogaCaptureModeAudioLocal.
+  ///
+  /// In en, this message translates to:
+  /// **'Local voice note'**
+  String get dreamYogaCaptureModeAudioLocal;
+
+  /// No description provided for @dreamYogaCaptureTitleNew.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake dream capture'**
+  String get dreamYogaCaptureTitleNew;
+
+  /// No description provided for @dreamYogaCaptureTitleEdit.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit dream entry'**
+  String get dreamYogaCaptureTitleEdit;
+
+  /// No description provided for @dreamYogaCapturePrivacyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'Private to you. Voice memos stay only on this device and are never uploaded.'**
+  String get dreamYogaCapturePrivacyNote;
+
+  /// No description provided for @dreamYogaDictateOnDevice.
+  ///
+  /// In en, this message translates to:
+  /// **'Dictate (on device)'**
+  String get dreamYogaDictateOnDevice;
+
+  /// No description provided for @dreamYogaDictateStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop dictation'**
+  String get dreamYogaDictateStop;
+
+  /// No description provided for @dreamYogaSttUnavailableNotice.
+  ///
+  /// In en, this message translates to:
+  /// **'Local dictation is not available on this device; use the keyboard or a local voice note.'**
+  String get dreamYogaSttUnavailableNotice;
+
+  /// No description provided for @dreamYogaMicPermissionDenied.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow microphone access to use local voice capture.'**
+  String get dreamYogaMicPermissionDenied;
+
+  /// No description provided for @dreamYogaVoiceNoteStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Local voice note'**
+  String get dreamYogaVoiceNoteStart;
+
+  /// No description provided for @dreamYogaVoiceNoteStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop ({seconds} s)'**
+  String dreamYogaVoiceNoteStop(int seconds);
+
+  /// No description provided for @dreamYogaVoiceNoteReady.
+  ///
+  /// In en, this message translates to:
+  /// **'Local voice note attached'**
+  String get dreamYogaVoiceNoteReady;
+
+  /// No description provided for @dreamYogaVoiceNotePlay.
+  ///
+  /// In en, this message translates to:
+  /// **'Play'**
+  String get dreamYogaVoiceNotePlay;
+
+  /// No description provided for @dreamYogaVoiceNotePause.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause'**
+  String get dreamYogaVoiceNotePause;
+
+  /// No description provided for @dreamYogaVoiceNoteRemove.
+  ///
+  /// In en, this message translates to:
+  /// **'Remove audio'**
+  String get dreamYogaVoiceNoteRemove;
+
+  /// No description provided for @dreamYogaFieldTitleLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Title (optional)'**
+  String get dreamYogaFieldTitleLabel;
+
+  /// No description provided for @dreamYogaFieldTitleHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Short anchor phrase...'**
+  String get dreamYogaFieldTitleHint;
+
+  /// No description provided for @dreamYogaFieldNarrativeLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream narrative (optional)'**
+  String get dreamYogaFieldNarrativeLabel;
+
+  /// No description provided for @dreamYogaFieldNarrativeHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Write images, sensations, or fragments...'**
+  String get dreamYogaFieldNarrativeHint;
+
+  /// No description provided for @dreamYogaSectionRecall.
+  ///
+  /// In en, this message translates to:
+  /// **'Recall level'**
+  String get dreamYogaSectionRecall;
+
+  /// No description provided for @dreamYogaSectionLucidity.
+  ///
+  /// In en, this message translates to:
+  /// **'Lucidity'**
+  String get dreamYogaSectionLucidity;
+
+  /// No description provided for @dreamYogaSectionDreamSigns.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream signs (LaBerge)'**
+  String get dreamYogaSectionDreamSigns;
+
+  /// No description provided for @dreamYogaDreamSignHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Add a recurring sign...'**
+  String get dreamYogaDreamSignHint;
+
+  /// No description provided for @dreamYogaDreamSignAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Add'**
+  String get dreamYogaDreamSignAdd;
+
+  /// No description provided for @dreamYogaDreamSignSuggestions.
+  ///
+  /// In en, this message translates to:
+  /// **'Your frequent signs'**
+  String get dreamYogaDreamSignSuggestions;
+
+  /// No description provided for @dreamYogaSectionPracticeStage.
+  ///
+  /// In en, this message translates to:
+  /// **'Contemplative stage (Wallace)'**
+  String get dreamYogaSectionPracticeStage;
+
+  /// No description provided for @dreamYogaSectionContextToggles.
+  ///
+  /// In en, this message translates to:
+  /// **'Practice context'**
+  String get dreamYogaSectionContextToggles;
+
+  /// No description provided for @dreamYogaToggleNightRitual.
+  ///
+  /// In en, this message translates to:
+  /// **'Night ritual'**
+  String get dreamYogaToggleNightRitual;
+
+  /// No description provided for @dreamYogaToggleMild.
+  ///
+  /// In en, this message translates to:
+  /// **'MILD intention'**
+  String get dreamYogaToggleMild;
+
+  /// No description provided for @dreamYogaToggleWbtb.
+  ///
+  /// In en, this message translates to:
+  /// **'WBTB'**
+  String get dreamYogaToggleWbtb;
+
+  /// No description provided for @dreamYogaSaveEntryCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Save dream'**
+  String get dreamYogaSaveEntryCta;
+
+  /// No description provided for @dreamYogaEntrySaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream saved privately.'**
+  String get dreamYogaEntrySaved;
+
+  /// No description provided for @dreamYogaSaveError.
+  ///
+  /// In en, this message translates to:
+  /// **'We could not save right now. Try again.'**
+  String get dreamYogaSaveError;
+
+  /// No description provided for @dreamYogaDaytimeCounterTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Illusory nature'**
+  String get dreamYogaDaytimeCounterTitle;
+
+  /// No description provided for @dreamYogaDaytimeChecksToday.
+  ///
+  /// In en, this message translates to:
+  /// **'Illusory-nature pauses today: {count}'**
+  String dreamYogaDaytimeChecksToday(int count);
+
+  /// No description provided for @dreamYogaDaytimeCheckCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Is this a dream? (+1)'**
+  String get dreamYogaDaytimeCheckCta;
+
+  /// No description provided for @dreamYogaDaytimePauseTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'15-second contemplation pause'**
+  String get dreamYogaDaytimePauseTitle;
+
+  /// No description provided for @dreamYogaDaytimePauseStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Start 15 s pause'**
+  String get dreamYogaDaytimePauseStart;
+
+  /// No description provided for @dreamYogaDaytimePauseRemaining.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s remaining — rest in open awareness'**
+  String dreamYogaDaytimePauseRemaining(int seconds);
+
+  /// No description provided for @dreamYogaDaytimePauseDone.
+  ///
+  /// In en, this message translates to:
+  /// **'Pause complete. Carry this clarity forward.'**
+  String get dreamYogaDaytimePauseDone;
+
+  /// No description provided for @dreamYogaDaytimeNextPrompt.
+  ///
+  /// In en, this message translates to:
+  /// **'Another cue'**
+  String get dreamYogaDaytimeNextPrompt;
+
+  /// No description provided for @dreamYogaProspectiveTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Prospective memory — 4 daily targets'**
+  String get dreamYogaProspectiveTitle;
+
+  /// No description provided for @dreamYogaProspectiveSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Each time you notice one of today’s events, pause and ask whether you are dreaming.'**
+  String get dreamYogaProspectiveSubtitle;
+
+  /// No description provided for @dreamYogaTargetPending.
+  ///
+  /// In en, this message translates to:
+  /// **'Pending'**
+  String get dreamYogaTargetPending;
+
+  /// No description provided for @dreamYogaTargetHit.
+  ///
+  /// In en, this message translates to:
+  /// **'Noticed it!'**
+  String get dreamYogaTargetHit;
+
+  /// No description provided for @dreamYogaTargetMissed.
+  ///
+  /// In en, this message translates to:
+  /// **'Missed'**
+  String get dreamYogaTargetMissed;
+
+  /// No description provided for @dreamYogaDaytimeRemindersCardTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Daytime reminder window'**
+  String get dreamYogaDaytimeRemindersCardTitle;
+
+  /// No description provided for @dreamYogaDaytimeRemindersSummary.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} cues/day · {start}:00–{end}:00'**
+  String dreamYogaDaytimeRemindersSummary(int count, int start, int end);
+
+  /// No description provided for @dreamYogaDaytimeRemindersOff.
+  ///
+  /// In en, this message translates to:
+  /// **'Daytime reminders are turned off'**
+  String get dreamYogaDaytimeRemindersOff;
+
+  /// No description provided for @dreamYogaAdjustSettings.
+  ///
+  /// In en, this message translates to:
+  /// **'Adjust'**
+  String get dreamYogaAdjustSettings;
+
+  /// No description provided for @dreamYogaNightTabSummaryTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Tonight’s contemplative ritual'**
+  String get dreamYogaNightTabSummaryTitle;
+
+  /// No description provided for @dreamYogaNightTabSummaryBody.
+  ///
+  /// In en, this message translates to:
+  /// **'Prepare sleeping-lion posture, throat visualization, MILD intention, and dedication in an ultra-dark amber view.'**
+  String get dreamYogaNightTabSummaryBody;
+
+  /// No description provided for @dreamYogaNightTabCompletedBadge.
+  ///
+  /// In en, this message translates to:
+  /// **'Completed tonight'**
+  String get dreamYogaNightTabCompletedBadge;
+
+  /// No description provided for @dreamYogaNightTabOpenCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Open night ritual'**
+  String get dreamYogaNightTabOpenCta;
+
+  /// No description provided for @dreamYogaLinkedContentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Linked teachings & practices'**
+  String get dreamYogaLinkedContentTitle;
+
+  /// No description provided for @dreamYogaLinkedAudiosLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided audios'**
+  String get dreamYogaLinkedAudiosLabel;
+
+  /// No description provided for @dreamYogaLinkedTextsLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Sadhanas & study texts'**
+  String get dreamYogaLinkedTextsLabel;
+
+  /// No description provided for @dreamYogaLinkedJourneysLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Guided journeys'**
+  String get dreamYogaLinkedJourneysLabel;
+
+  /// No description provided for @dreamYogaNightScreenTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Night ritual'**
+  String get dreamYogaNightScreenTitle;
+
+  /// No description provided for @dreamYogaNightWbtbBanner.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional WBTB awakening — stay calm, renew your lucid intention, and return gently to sleep.'**
+  String get dreamYogaNightWbtbBanner;
+
+  /// No description provided for @dreamYogaNightStepTimerStart.
+  ///
+  /// In en, this message translates to:
+  /// **'Soft timer ({seconds} s)'**
+  String dreamYogaNightStepTimerStart(int seconds);
+
+  /// No description provided for @dreamYogaNightStepTimerRunning.
+  ///
+  /// In en, this message translates to:
+  /// **'{seconds} s remaining'**
+  String dreamYogaNightStepTimerRunning(int seconds);
+
+  /// No description provided for @dreamYogaNightStepTimerStop.
+  ///
+  /// In en, this message translates to:
+  /// **'Stop'**
+  String get dreamYogaNightStepTimerStop;
+
+  /// No description provided for @dreamYogaNightMildFocusLabel.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream sign for tonight’s MILD'**
+  String get dreamYogaNightMildFocusLabel;
+
+  /// No description provided for @dreamYogaNightMildFocusHint.
+  ///
+  /// In en, this message translates to:
+  /// **'e.g. flying, familiar room, sudden emotion...'**
+  String get dreamYogaNightMildFocusHint;
+
+  /// No description provided for @dreamYogaNightMildSuggestedHint.
+  ///
+  /// In en, this message translates to:
+  /// **'Suggested from your recurring dream signs'**
+  String get dreamYogaNightMildSuggestedHint;
+
+  /// No description provided for @dreamYogaNightMildAffirmationToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'MILD intention set: “Next time I am dreaming, I will remember I am dreaming.”'**
+  String get dreamYogaNightMildAffirmationToggle;
+
+  /// No description provided for @dreamYogaNightDedicationToggle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dedication of merit completed for the benefit of all beings'**
+  String get dreamYogaNightDedicationToggle;
+
+  /// No description provided for @dreamYogaNightWbtbToggleTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional WBTB wake-up tonight'**
+  String get dreamYogaNightWbtbToggleTitle;
+
+  /// No description provided for @dreamYogaNightWbtbToggleSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Single-night local reminder on this device after {hours} h {minutes} min.'**
+  String dreamYogaNightWbtbToggleSubtitle(int hours, int minutes);
+
+  /// No description provided for @dreamYogaNightSaveCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Save tonight’s ritual'**
+  String get dreamYogaNightSaveCta;
+
+  /// No description provided for @dreamYogaNightSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Tonight’s ritual saved.'**
+  String get dreamYogaNightSaved;
+
+  /// No description provided for @dreamYogaNightSavedWbtbArmed.
+  ///
+  /// In en, this message translates to:
+  /// **'Ritual saved and tonight’s local WBTB reminder armed.'**
+  String get dreamYogaNightSavedWbtbArmed;
+
+  /// No description provided for @dreamYogaWbtbConsentTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Sleep care & optional WBTB'**
+  String get dreamYogaWbtbConsentTitle;
+
+  /// No description provided for @dreamYogaWbtbConsentDisclosure.
+  ///
+  /// In en, this message translates to:
+  /// **'This schedules a single-night, device-local reminder only. It does not detect sleep stages or REM. You can turn it off at any time.'**
+  String get dreamYogaWbtbConsentDisclosure;
+
+  /// No description provided for @dreamYogaWbtbConsentAccept.
+  ///
+  /// In en, this message translates to:
+  /// **'I understand and opt in'**
+  String get dreamYogaWbtbConsentAccept;
+
+  /// No description provided for @dreamYogaPatternsPrivacyNote.
+  ///
+  /// In en, this message translates to:
+  /// **'100% private — only you can see your dream patterns and statistics.'**
+  String get dreamYogaPatternsPrivacyNote;
+
+  /// No description provided for @dreamYogaPatternsWindowDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{days} days'**
+  String dreamYogaPatternsWindowDays(int days);
+
+  /// No description provided for @dreamYogaMetricRecallRate.
+  ///
+  /// In en, this message translates to:
+  /// **'Recall rate'**
+  String get dreamYogaMetricRecallRate;
+
+  /// No description provided for @dreamYogaMetricRecallDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{recalled} of {total} entries'**
+  String dreamYogaMetricRecallDetail(int recalled, int total);
+
+  /// No description provided for @dreamYogaMetricStreak.
+  ///
+  /// In en, this message translates to:
+  /// **'Recall streak'**
+  String get dreamYogaMetricStreak;
+
+  /// No description provided for @dreamYogaMetricStreakDays.
+  ///
+  /// In en, this message translates to:
+  /// **'{days, plural, =1{1 day} other{{days} days}}'**
+  String dreamYogaMetricStreakDays(int days);
+
+  /// No description provided for @dreamYogaMetricLucid.
+  ///
+  /// In en, this message translates to:
+  /// **'Lucid & clear light'**
+  String get dreamYogaMetricLucid;
+
+  /// No description provided for @dreamYogaMetricPreLucidDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{count} pre-lucid'**
+  String dreamYogaMetricPreLucidDetail(int count);
+
+  /// No description provided for @dreamYogaMetricProspective.
+  ///
+  /// In en, this message translates to:
+  /// **'Prospective memory'**
+  String get dreamYogaMetricProspective;
+
+  /// No description provided for @dreamYogaMetricProspectiveDetail.
+  ///
+  /// In en, this message translates to:
+  /// **'{hits} of {total} targets'**
+  String dreamYogaMetricProspectiveDetail(int hits, int total);
+
+  /// No description provided for @dreamYogaMetricDaytimeChecks.
+  ///
+  /// In en, this message translates to:
+  /// **'Illusory pauses'**
+  String get dreamYogaMetricDaytimeChecks;
+
+  /// No description provided for @dreamYogaPatternsCategoriesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream sign categories (LaBerge)'**
+  String get dreamYogaPatternsCategoriesTitle;
+
+  /// No description provided for @dreamYogaPatternsTopSignsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Most frequent dream signs'**
+  String get dreamYogaPatternsTopSignsTitle;
+
+  /// No description provided for @dreamYogaPatternsTopSignsEmpty.
+  ///
+  /// In en, this message translates to:
+  /// **'Add dream signs to your entries to discover recurring patterns.'**
+  String get dreamYogaPatternsTopSignsEmpty;
+
+  /// No description provided for @dreamYogaPatternsUseForMild.
+  ///
+  /// In en, this message translates to:
+  /// **'Use for my MILD'**
+  String get dreamYogaPatternsUseForMild;
+
+  /// No description provided for @dreamYogaPatternsStagesTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Contemplative stages (Wallace)'**
+  String get dreamYogaPatternsStagesTitle;
+
+  /// No description provided for @dreamYogaSettingsTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream Yoga settings'**
+  String get dreamYogaSettingsTitle;
+
+  /// No description provided for @dreamYogaSettingsDaytimeSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Daytime awareness reminders'**
+  String get dreamYogaSettingsDaytimeSection;
+
+  /// No description provided for @dreamYogaSettingsDaytimeEnabled.
+  ///
+  /// In en, this message translates to:
+  /// **'Enable daytime illusory-nature cues'**
+  String get dreamYogaSettingsDaytimeEnabled;
+
+  /// No description provided for @dreamYogaSettingsFrequency.
+  ///
+  /// In en, this message translates to:
+  /// **'Daily cues: {count}'**
+  String dreamYogaSettingsFrequency(int count);
+
+  /// No description provided for @dreamYogaSettingsStartHour.
+  ///
+  /// In en, this message translates to:
+  /// **'Window start'**
+  String get dreamYogaSettingsStartHour;
+
+  /// No description provided for @dreamYogaSettingsEndHour.
+  ///
+  /// In en, this message translates to:
+  /// **'Window end'**
+  String get dreamYogaSettingsEndHour;
+
+  /// No description provided for @dreamYogaSettingsDailyRemindersSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Wake & evening reminders'**
+  String get dreamYogaSettingsDailyRemindersSection;
+
+  /// No description provided for @dreamYogaSettingsMorningReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Morning capture reminder'**
+  String get dreamYogaSettingsMorningReminder;
+
+  /// No description provided for @dreamYogaSettingsNightReminder.
+  ///
+  /// In en, this message translates to:
+  /// **'Night ritual reminder'**
+  String get dreamYogaSettingsNightReminder;
+
+  /// No description provided for @dreamYogaSettingsNotSet.
+  ///
+  /// In en, this message translates to:
+  /// **'Not set'**
+  String get dreamYogaSettingsNotSet;
+
+  /// No description provided for @dreamYogaSettingsClearTime.
+  ///
+  /// In en, this message translates to:
+  /// **'Turn off'**
+  String get dreamYogaSettingsClearTime;
+
+  /// No description provided for @dreamYogaSettingsExperienceSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Night comfort & capture'**
+  String get dreamYogaSettingsExperienceSection;
+
+  /// No description provided for @dreamYogaSettingsUltraDarkTitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Ultra-dark amber mode'**
+  String get dreamYogaSettingsUltraDarkTitle;
+
+  /// No description provided for @dreamYogaSettingsUltraDarkSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Uses deep amber tones for wake capture and night ritual to protect your rest.'**
+  String get dreamYogaSettingsUltraDarkSubtitle;
+
+  /// No description provided for @dreamYogaSettingsPreferredCapture.
+  ///
+  /// In en, this message translates to:
+  /// **'Preferred capture mode'**
+  String get dreamYogaSettingsPreferredCapture;
+
+  /// No description provided for @dreamYogaSettingsWbtbSection.
+  ///
+  /// In en, this message translates to:
+  /// **'Optional WBTB awakening'**
+  String get dreamYogaSettingsWbtbSection;
+
+  /// No description provided for @dreamYogaSettingsWbtbOptIn.
+  ///
+  /// In en, this message translates to:
+  /// **'Allow optional WBTB reminder'**
+  String get dreamYogaSettingsWbtbOptIn;
+
+  /// No description provided for @dreamYogaSettingsWbtbOptInSubtitle.
+  ///
+  /// In en, this message translates to:
+  /// **'Off by default. Armed only per night from the night ritual.'**
+  String get dreamYogaSettingsWbtbOptInSubtitle;
+
+  /// No description provided for @dreamYogaSettingsWbtbDelay.
+  ///
+  /// In en, this message translates to:
+  /// **'Delay after bedtime: {hours} h {minutes} min'**
+  String dreamYogaSettingsWbtbDelay(int hours, int minutes);
+
+  /// No description provided for @dreamYogaSettingsSaveCta.
+  ///
+  /// In en, this message translates to:
+  /// **'Save settings'**
+  String get dreamYogaSettingsSaveCta;
+
+  /// No description provided for @dreamYogaSettingsSaved.
+  ///
+  /// In en, this message translates to:
+  /// **'Dream Yoga settings saved.'**
+  String get dreamYogaSettingsSaved;
+
+  /// No description provided for @dreamYogaSettingsWindowError.
+  ///
+  /// In en, this message translates to:
+  /// **'End hour must be later than start hour.'**
+  String get dreamYogaSettingsWindowError;
 }
 
 class _AppLocalizationsDelegate

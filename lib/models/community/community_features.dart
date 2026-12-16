@@ -22,6 +22,7 @@ class CommunityFeatures {
     this.journal = false,
     this.signals = false,
     this.subscriptions = false,
+    this.dreamYoga = false,
   });
 
   static const none = CommunityFeatures();
@@ -47,6 +48,7 @@ class CommunityFeatures {
   final bool journal;
   final bool signals;
   final bool subscriptions;
+  final bool dreamYoga;
 
   /// La entrada «Comunidad» aparece si al menos una sección social está activa.
   bool get hasSocial =>
@@ -84,6 +86,7 @@ class CommunityFeatures {
       journal: jsonBool(json['journal']),
       signals: jsonBool(json['signals']),
       subscriptions: jsonBool(json['subscriptions']),
+      dreamYoga: jsonBool(json['dreamYoga']),
     );
   }
 
@@ -104,6 +107,7 @@ class CommunityFeatures {
     'journal': journal,
     'signals': signals,
     'subscriptions': subscriptions,
+    'dreamYoga': dreamYoga,
   };
 
   @override
@@ -124,7 +128,8 @@ class CommunityFeatures {
       other.journeys == journeys &&
       other.journal == journal &&
       other.signals == signals &&
-      other.subscriptions == subscriptions;
+      other.subscriptions == subscriptions &&
+      other.dreamYoga == dreamYoga;
 
   @override
   int get hashCode => Object.hash(
@@ -144,5 +149,6 @@ class CommunityFeatures {
     journal,
     signals,
     subscriptions,
+    dreamYoga,
   );
 }

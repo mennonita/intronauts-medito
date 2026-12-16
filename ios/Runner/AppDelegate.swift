@@ -8,6 +8,8 @@ import AppTrackingTransparency
 import AdServices
 import FBSDKCoreKit
 import WatchConnectivity
+import Speech
+import AVFoundation
 
 @main
 class AppDelegate: FlutterAppDelegate {
@@ -156,6 +158,7 @@ class AppDelegate: FlutterAppDelegate {
         }
 
         WatchPresence.shared.register(with: controller.binaryMessenger)
+        DreamYogaNativeBridge.shared.register(with: controller.binaryMessenger)
     }
 
     private func presentAddVoiceShortcutUI(title: String, id: String, url: String) {
@@ -254,4 +257,362 @@ final class WatchPresence: NSObject, WatchPresenceApi, WCSessionDelegate {
     }
     func sessionDidBecomeInactive(_ session: WCSession) {}
     func sessionDidDeactivate(_ session: WCSession) { session.activate() }
+}
+
+/// Native bridge for Casa Tíbet / Intronauts Dream Yoga:
+/// 1) `com.intronauts/dream_yoga_storage`: no-backup local audio storage excluded from iCloud/iTunes backup.
+/// 2) `com.intronauts/dream_yoga_voice`: strictly on-device speech recognition (NEVER cloud fallback).
+final class DreamYogaNativeBridge: NSObject {
+    static let shared = DreamYogaNativeBridge()
+
+    private static let storageChannelName = "com.intronauts/dream_yoga_storage"
+    private static let voiceChannelName = "com.intronauts/dream_yoga_voice"
+
+    private var voiceChannel: FlutterMethodChannel?
+    private var audioEngine: AVAudioEngine?
+    private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    private var recognitionTask: SFSpeechRecognitionTask?
+    private var isStopping = false
+    private var dictationRequestToken: UInt64 = 0
+
+    func register(with messenger: FlutterBinaryMessenger) {
+        let storageChannel = FlutterMethodChannel(
+            name: Self.storageChannelName,
+            binaryMessenger: messenger
+        )
+        storageChannel.setMethodCallHandler { [weak self] call, result in
+            self?.handleStorageCall(call, result: result)
+        }
+
+        let voice = FlutterMethodChannel(
+            name: Self.voiceChannelName,
+            binaryMessenger: messenger
+        )
+        voiceChannel = voice
+        voice.setMethodCallHandler { [weak self] call, result in
+            self?.handleVoiceCall(call, result: result)
+        }
+    }
+
+    private func handleStorageCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        switch call.method {
+        case "getNoBackupAudioDir":
+            do {
+                let appSupport = try FileManager.default.url(
+                    for: .applicationSupportDirectory,
+                    in: .userDomainMask,
+                    appropriateFor: nil,
+                    create: true
+                )
+                var dirUrl = appSupport.appendingPathComponent("dream_yoga_audio", isDirectory: true)
+                try FileManager.default.createDirectory(
+                    at: dirUrl,
+                    withIntermediateDirectories: true,
+                    attributes: nil
+                )
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try dirUrl.setResourceValues(values)
+                result(dirUrl.path)
+            } catch {
+                result(
+                    FlutterError(
+                        code: "storage_error",
+                        message: "No se pudo preparar el directorio local sin respaldo.",
+                        details: error.localizedDescription
+                    )
+                )
+            }
+
+        case "excludePathFromBackup":
+            let path: String?
+            if let direct = call.arguments as? String {
+                path = direct
+            } else if let args = call.arguments as? [String: Any] {
+                path = args["path"] as? String
+            } else {
+                path = nil
+            }
+            guard let targetPath = path, !targetPath.isEmpty else {
+                result(
+                    FlutterError(
+                        code: "invalid_argument",
+                        message: "Se requiere una ruta válida.",
+                        details: nil
+                    )
+                )
+                return
+            }
+            do {
+                var url = URL(fileURLWithPath: targetPath)
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try url.setResourceValues(values)
+                result(true)
+            } catch {
+                result(
+                    FlutterError(
+                        code: "exclude_backup_failed",
+                        message: "No se pudo excluir el archivo del respaldo.",
+                        details: error.localizedDescription
+                    )
+                )
+            }
+
+        default:
+            result(FlutterMethodNotImplemented)
+        }
+    }
+
+    private func handleVoiceCall(_ call: FlutterMethodCall, result: @escaping FlutterResult) {
+        let localeId = extractLocale(from: call.arguments)
+        switch call.method {
+        case "isOnDeviceSttAvailable":
+            guard let recognizer = makeRecognizer(localeId: localeId) else {
+                result(false)
+                return
+            }
+            result(recognizer.supportsOnDeviceRecognition)
+
+        case "startOnDeviceDictation":
+            startOnDeviceDictation(localeId: localeId, result: result)
+
+        case "stopOnDeviceDictation":
+            stopOnDeviceDictation(emitDone: true)
+            result(true)
+
+        default:
+            result(FlutterMethodNotImplemented)
+        }
+    }
+
+    private func extractLocale(from arguments: Any?) -> String? {
+        if let direct = arguments as? String, !direct.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return direct.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        if let map = arguments as? [String: Any],
+           let raw = map["locale"] as? String,
+           !raw.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        }
+        return nil
+    }
+
+    private func makeRecognizer(localeId: String?) -> SFSpeechRecognizer? {
+        if let localeId = localeId, !localeId.isEmpty {
+            return SFSpeechRecognizer(locale: Locale(identifier: localeId))
+        }
+        return SFSpeechRecognizer()
+    }
+
+    private func startOnDeviceDictation(localeId: String?, result: @escaping FlutterResult) {
+        dictationRequestToken &+= 1
+        let requestToken = dictationRequestToken
+
+        guard let recognizer = makeRecognizer(localeId: localeId),
+              recognizer.supportsOnDeviceRecognition else {
+            result(
+                FlutterError(
+                    code: "on_device_unavailable",
+                    message: "El dictado sin conexión no está disponible en este dispositivo.",
+                    details: nil
+                )
+            )
+            return
+        }
+
+        SFSpeechRecognizer.requestAuthorization { [weak self] authStatus in
+            DispatchQueue.main.async {
+                guard let self = self else { return }
+                guard self.dictationRequestToken == requestToken else {
+                    result(
+                        FlutterError(
+                            code: "cancelled",
+                            message: "La solicitud de dictado fue cancelada.",
+                            details: nil
+                        )
+                    )
+                    return
+                }
+                guard authStatus == .authorized else {
+                    result(
+                        FlutterError(
+                            code: "permission_denied",
+                            message: "Se requiere permiso de reconocimiento de voz local.",
+                            details: nil
+                        )
+                    )
+                    return
+                }
+
+                AVAudioSession.sharedInstance().requestRecordPermission { [weak self] granted in
+                    DispatchQueue.main.async {
+                        guard let self = self else { return }
+                        guard self.dictationRequestToken == requestToken else {
+                            result(
+                                FlutterError(
+                                    code: "cancelled",
+                                    message: "La solicitud de dictado fue cancelada.",
+                                    details: nil
+                                )
+                            )
+                            return
+                        }
+                        guard granted else {
+                            result(
+                                FlutterError(
+                                    code: "permission_denied",
+                                    message: "Se requiere permiso de micrófono para dictar.",
+                                    details: nil
+                                )
+                            )
+                            return
+                        }
+                        self.beginOnDeviceSession(
+                            recognizer: recognizer,
+                            requestToken: requestToken,
+                            result: result
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    private func beginOnDeviceSession(
+        recognizer: SFSpeechRecognizer,
+        requestToken: UInt64,
+        result: @escaping FlutterResult
+    ) {
+        guard dictationRequestToken == requestToken else {
+            result(
+                FlutterError(
+                    code: "cancelled",
+                    message: "La solicitud de dictado fue cancelada.",
+                    details: nil
+                )
+            )
+            return
+        }
+        guard recognizer.supportsOnDeviceRecognition else {
+            result(
+                FlutterError(
+                    code: "on_device_unavailable",
+                    message: "El dictado sin conexión no está disponible en este dispositivo.",
+                    details: nil
+                )
+            )
+            return
+        }
+
+        stopOnDeviceDictation(emitDone: false, invalidatePending: false)
+        isStopping = false
+
+        let audioSession = AVAudioSession.sharedInstance()
+        do {
+            try audioSession.setCategory(.record, mode: .measurement, options: [.duckOthers])
+            try audioSession.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            result(
+                FlutterError(
+                    code: "audio_session_failed",
+                    message: "No se pudo iniciar la sesión de audio local.",
+                    details: error.localizedDescription
+                )
+            )
+            return
+        }
+
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        // Enforce strict on-device recognition only — never fall back to cloud.
+        request.requiresOnDeviceRecognition = true
+        request.shouldReportPartialResults = true
+        recognitionRequest = request
+
+        let engine = AVAudioEngine()
+        audioEngine = engine
+        let inputNode = engine.inputNode
+        let format = inputNode.outputFormat(forBus: 0)
+        inputNode.removeTap(onBus: 0)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            request.append(buffer)
+        }
+
+        engine.prepare()
+        do {
+            try engine.start()
+        } catch {
+            stopOnDeviceDictation(emitDone: false)
+            result(
+                FlutterError(
+                    code: "audio_engine_failed",
+                    message: "No se pudo iniciar el micrófono.",
+                    details: error.localizedDescription
+                )
+            )
+            return
+        }
+
+        recognitionTask = recognizer.recognitionTask(with: request) { [weak self] speechResult, error in
+            guard let self = self else { return }
+            if let speechResult = speechResult {
+                let text = speechResult.bestTranscription.formattedString
+                let isFinal = speechResult.isFinal
+                DispatchQueue.main.async {
+                    self.voiceChannel?.invokeMethod(
+                        "onTranscript",
+                        arguments: [
+                            "text": text,
+                            "isFinal": isFinal
+                        ]
+                    )
+                    if isFinal {
+                        self.stopOnDeviceDictation(emitDone: true)
+                    }
+                }
+            }
+            if let error = error {
+                DispatchQueue.main.async {
+                    if !self.isStopping {
+                        self.voiceChannel?.invokeMethod(
+                            "onError",
+                            arguments: [
+                                "code": "recognition_error",
+                                "message": error.localizedDescription
+                            ]
+                        )
+                    }
+                    self.stopOnDeviceDictation(emitDone: true)
+                }
+            }
+        }
+
+        result(true)
+    }
+
+    private func stopOnDeviceDictation(emitDone: Bool, invalidatePending: Bool = true) {
+        if invalidatePending {
+            dictationRequestToken &+= 1
+        }
+        let hadActiveSession = audioEngine != nil || recognitionRequest != nil || recognitionTask != nil
+        isStopping = true
+
+        audioEngine?.stop()
+        audioEngine?.inputNode.removeTap(onBus: 0)
+        audioEngine = nil
+
+        recognitionRequest?.endAudio()
+        recognitionRequest = nil
+
+        recognitionTask?.cancel()
+        recognitionTask = nil
+
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+
+        if emitDone && hadActiveSession {
+            DispatchQueue.main.async { [weak self] in
+                self?.voiceChannel?.invokeMethod("onDone", arguments: nil)
+            }
+        }
+    }
 }

@@ -12,6 +12,7 @@ import 'package:medito/views/bottom_navigation/bottom_navigation_bar_view.dart';
 import 'package:medito/views/bottom_navigation/widgets/medito_nav_bar.dart';
 import 'package:medito/views/bottom_navigation/widgets/medito_sidebar.dart';
 import 'package:medito/views/donation/contextual_donation_screen.dart';
+import 'package:medito/views/dream_yoga/dream_yoga_hub_screen.dart';
 import 'package:medito/views/legal/policy_viewer_screen.dart';
 import 'package:medito/views/more/more_tab_view.dart';
 import 'package:medito/views/previews/preview_support.dart';
@@ -183,4 +184,73 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(PolicyViewerScreen), findsOneWidget);
   });
+
+  testWidgets(
+    'MoreTabView oculta more_entry_dream_yoga cuando features.dreamYoga es false y lo muestra cuando es true',
+    (tester) async {
+      tester.view.physicalSize = const Size(430, 1000);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.reset);
+
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+
+      // Caso 1: dreamYoga deshabilitado -> oculto.
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('more_scope_dy_off'),
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            featuresProvider.overrideWith(
+              () => _StaticFeaturesNotifier(
+                const CommunityFeatures(texts: true, dreamYoga: false),
+              ),
+            ),
+            meProvider.overrideWith((ref) async => const MeModel(id: 'u-1')),
+          ],
+          child: const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MoreTabView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('more_entry_dream_yoga')), findsNothing);
+
+      // Caso 2: dreamYoga habilitado -> visible y navega a DreamYogaHubScreen.
+      await tester.pumpWidget(
+        ProviderScope(
+          key: const ValueKey('more_scope_dy_on'),
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            featuresProvider.overrideWith(
+              () => _StaticFeaturesNotifier(
+                const CommunityFeatures(texts: true, dreamYoga: true),
+              ),
+            ),
+            meProvider.overrideWith((ref) async => const MeModel(id: 'u-1')),
+          ],
+          child: const MaterialApp(
+            locale: Locale('es'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: MoreTabView(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('more_entry_dream_yoga')),
+        findsOneWidget,
+      );
+      expect(find.text('Yoga de los Sueños'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('more_entry_dream_yoga')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(DreamYogaHubScreen), findsOneWidget);
+    },
+  );
 }

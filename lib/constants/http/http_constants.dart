@@ -199,6 +199,16 @@ class HTTPConstants {
   static const String billingProducts = 'billing/products';
   static const String billingSubscription = 'billing/subscription';
 
+  // YOGA DE LOS SUEÑOS (`/medito/v1/dream-yoga/*`)
+  static const String dreamYogaConfig = 'dream-yoga/config';
+  static const String dreamYogaSettings = 'dream-yoga/settings';
+  static const String dreamYogaEntries = 'dream-yoga/entries';
+  static const String dreamYogaEntriesVerifyIds =
+      'dream-yoga/entries/verify-ids';
+  static const String dreamYogaProspectiveDays = 'dream-yoga/prospective-days';
+  static const String dreamYogaNightSessions = 'dream-yoga/night-sessions';
+  static const String dreamYogaPatterns = 'dream-yoga/patterns';
+
   // AUTH END POINTS
   static const String authSignIn = 'signin';
   static const String authOtpRequest = 'otp/request';

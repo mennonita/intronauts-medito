@@ -181,6 +181,9 @@ class FirebaseMessagingHandler {
     );
 
     void onBodyTap(NotificationResponse response) {
+      if (ReminderLaunchAction.dispatchDreamYogaResponseIfMatched(response)) {
+        return;
+      }
       final data = _decodePayload(response.payload);
       if (data != null && !isPayloadAllowedForCurrentSession(data)) {
         return;
@@ -203,7 +206,11 @@ class FirebaseMessagingHandler {
     _flutterLocalNotificationsPlugin.initialize(
       settings: initializationSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) {
-        // Los botones del aviso diario van al mismo manejador de siempre.
+        // Los avisos de Yoga de los Sueños y los botones del aviso diario
+        // comparten la compuerta unificada de ReminderLaunchAction (DY-17).
+        if (ReminderLaunchAction.dispatchDreamYogaResponseIfMatched(response)) {
+          return;
+        }
         final actionId = response.actionId;
         if (actionId != null && actionId.isNotEmpty) {
           ReminderLaunchAction.handleResponse(response);
@@ -222,6 +229,24 @@ class FirebaseMessagingHandler {
     if (kDebugMode) {
       AppLogger.d('FIREBASE_NOTIFICATIONS', "Local notifications initialized");
     }
+  }
+
+  /// Expone el despacho local de [FirebaseMessagingHandler] para verificar
+  /// ambos órdenes de inicialización y toques con Firebase activo en pruebas.
+  @visibleForTesting
+  static void dispatchLocalNotificationResponseForTesting(
+    NotificationResponse response, {
+    void Function(NotificationResponse response)? onFallbackBodyTap,
+  }) {
+    if (ReminderLaunchAction.dispatchDreamYogaResponseIfMatched(response)) {
+      return;
+    }
+    final actionId = response.actionId;
+    if (actionId != null && actionId.isNotEmpty) {
+      ReminderLaunchAction.handleResponse(response);
+      return;
+    }
+    onFallbackBodyTap?.call(response);
   }
 
   /// Decodes a notification payload without ever throwing. Returns null for a
