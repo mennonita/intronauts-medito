@@ -72,10 +72,11 @@ void main() {
   });
 
   group('configuración nativa iOS multimarca', () {
-    test('elimina Runner copy-Info.plist y no declara micrófono innecesario', () {
+    test('elimina Runner copy-Info.plist y declara permisos locales de voz para Yoga de los Sueños', () {
       expect(File('ios/Runner copy-Info.plist').existsSync(), isFalse);
       final infoPlist = File('ios/Runner/Info.plist').readAsStringSync();
-      expect(infoPlist, isNot(contains('NSMicrophoneUsageDescription')));
+      expect(infoPlist, contains('NSMicrophoneUsageDescription'));
+      expect(infoPlist, contains('NSSpeechRecognitionUsageDescription'));
       expect(infoPlist, contains(r'$(APP_DISPLAY_NAME)'));
       expect(infoPlist, contains(r'$(APP_URL_SCHEME)'));
       expect(infoPlist, contains(r'$(APP_GROUP_ID)'));
